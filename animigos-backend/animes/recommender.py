@@ -285,6 +285,29 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'nihilismo': ['Philosophy', 'Anti-Hero', 'Tragedy', 'Noir'],
     'mind game': ['Philosophy', 'Psychological', 'Plot Twist', 'Gambling'],
     'juegos mentales': ['Philosophy', 'Psychological', 'Plot Twist', 'Gambling'],
+    # Espacio, Sci-Fi y Relatividad (ej: Interstellar, The Martian, Dune, Star Wars, Arrival)
+    'espacial': ['Space', 'Space Opera', 'Sci-Fi', 'Survival', 'Philosophy'],
+    'espaciales': ['Space', 'Space Opera', 'Sci-Fi', 'Survival', 'Philosophy'],
+    'agujero de gusano': ['Space', 'Time Manipulation', 'Sci-Fi', 'Philosophy', 'Space Opera'],
+    'wormhole': ['Space', 'Time Manipulation', 'Sci-Fi', 'Philosophy', 'Space Opera'],
+    'agujero negro': ['Space', 'Time Manipulation', 'Sci-Fi', 'Philosophy'],
+    'black hole': ['Space', 'Time Manipulation', 'Sci-Fi', 'Philosophy'],
+    'interestelar': ['Space', 'Space Opera', 'Time Manipulation', 'Sci-Fi', 'Philosophy'],
+    'interstellar': ['Space', 'Space Opera', 'Time Manipulation', 'Sci-Fi', 'Philosophy'],
+    'spacecraft': ['Space', 'Space Opera', 'Sci-Fi', 'Survival'],
+    'spaceship': ['Space', 'Space Opera', 'Sci-Fi'],
+    'space travel': ['Space', 'Space Opera', 'Sci-Fi', 'Travel'],
+    'space station': ['Space', 'Space Opera', 'Sci-Fi'],
+    'astronaut': ['Space', 'Sci-Fi', 'Survival', 'Work'],
+    'astronauta': ['Space', 'Sci-Fi', 'Survival', 'Work'],
+    'cosmos': ['Space', 'Space Opera', 'Philosophy', 'Sci-Fi'],
+    'universo': ['Space', 'Space Opera', 'Sci-Fi', 'Philosophy'],
+    'time paradox': ['Time Manipulation', 'Sci-Fi', 'Psychological', 'Plot Twist'],
+    'time warp': ['Time Manipulation', 'Sci-Fi', 'Space'],
+    'time-manipulation': ['Time Manipulation', 'Sci-Fi', 'Psychological'],
+    'gravedad': ['Space', 'Sci-Fi', 'Survival'],
+    'gravity': ['Space', 'Sci-Fi', 'Survival'],
+    'ciencia ficción': ['Sci-Fi', 'Space', 'Philosophy'],
     'estrategia': ['Military', 'Politics', 'Philosophy', 'War'],
     'strategy': ['Military', 'Politics', 'Philosophy', 'War'],
 
@@ -559,6 +582,43 @@ def _resolve_external_reference(raw_title: str, tmdb_id: Any = None) -> Optional
     return None
 
 
+STRICT_REF_GENRE_MAP: Dict[str, List[str]] = {
+    'Action': ['Action'],
+    'Acción': ['Action'],
+    'Adventure': ['Adventure'],
+    'Aventura': ['Adventure'],
+    'Drama': ['Drama'],
+    'Comedy': ['Comedy'],
+    'Comedia': ['Comedy'],
+    'Science Fiction': ['Sci-Fi'],
+    'Ciencia ficción': ['Sci-Fi'],
+    'Sci-Fi & Fantasy': ['Sci-Fi', 'Fantasy'],
+    'Fantasy': ['Fantasy'],
+    'Fantasía': ['Fantasy'],
+    'Horror': ['Horror'],
+    'Terror': ['Horror'],
+    'Mystery': ['Mystery'],
+    'Misterio': ['Mystery'],
+    'Romance': ['Romance'],
+    'Thriller': ['Thriller', 'Suspense'],
+    'Suspense': ['Suspense', 'Thriller'],
+    'Crime': ['Crime'],
+    'Crimen': ['Crime'],
+    'Animation': [],
+    'Animación': [],
+    'Family': ['Slice of Life'],
+    'Familia': ['Slice of Life'],
+    'History': ['Historical'],
+    'Historia': ['Historical'],
+    'War': ['War'],
+    'Bélica': ['War'],
+    'War & Politics': ['War', 'Politics'],
+    'Music': ['Music'],
+    'Música': ['Music'],
+    'Western': ['Action', 'Adventure'],
+}
+
+
 def _extract_reference_profile(
     ref_item: Dict[str, Any],
     seen_ids: Set[int],
@@ -612,8 +672,12 @@ def _extract_reference_profile(
                     genres_pool.append(g)
 
         for mg in genres_pool:
-            for ag in TMDB_TO_ANIME_GENRES.get(mg, [mg]):
-                ref_genres.add(ag)
+            mapped_gs = STRICT_REF_GENRE_MAP.get(mg)
+            if mapped_gs is None:
+                mapped_gs = TMDB_TO_ANIME_GENRES.get(mg, [mg])
+            for ag in mapped_gs:
+                if ag:
+                    ref_genres.add(ag)
 
         overview_text = str(ref_item.get('overview') or '')
         if ext_obj and ext_obj.overview:
