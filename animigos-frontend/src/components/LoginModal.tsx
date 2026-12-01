@@ -28,6 +28,24 @@ const GOOGLE_CLIENT_ID = (
     import.meta.env.VITE_GOOGLE_CLIENT_ID || DEFAULT_PUBLIC_GOOGLE_CLIENT_ID
 ).trim()
 
+const AUTH_MODAL_EVENT = 'animigos-open-auth-modal'
+
+export type AuthModalMode = 'login' | 'register'
+
+export function openAuthModal(mode: AuthModalMode = 'login') {
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+            new CustomEvent<{ mode: AuthModalMode }>(AUTH_MODAL_EVENT, {
+                detail: { mode },
+            })
+        )
+    }
+    const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
+    if (dialog && !dialog.open) {
+        dialog.showModal()
+    }
+}
+
 export function LoginModal() {
     const { login, loginWithGoogle, register } = useAuth()
     const [showPassword, setShowPassword] = useState(false)
@@ -72,6 +90,21 @@ export function LoginModal() {
 
     useEffect(() => {
         return () => clearCloseTimers()
+    }, [])
+
+    // Escuchar solicitudes externas para abrir explícitamente en pestaña Login o Registro
+    useEffect(() => {
+        const handleOpenMode = (e: Event) => {
+            const custom = e as CustomEvent<{ mode?: AuthModalMode }>
+            const mode = custom.detail?.mode === 'register' ? 'register' : 'login'
+            clearCloseTimers()
+            setIsClosing(false)
+            setErrorMsg(null)
+            setSuccessMsg(null)
+            setIsRegister(mode === 'register')
+        }
+        window.addEventListener(AUTH_MODAL_EVENT, handleOpenMode)
+        return () => window.removeEventListener(AUTH_MODAL_EVENT, handleOpenMode)
     }, [])
 
     // Cargar Google Identity Services y renderizar botón oficial solo en modo Registro
@@ -226,6 +259,13 @@ export function LoginModal() {
         <dialog
             id="loginDialog"
             className={`dialog dialog-slide-down modal-anime login-modal-shell text-white ${isClosing ? 'is-closing' : ''}`}
+            onClose={() => {
+                clearCloseTimers()
+                setIsClosing(false)
+                setErrorMsg(null)
+                setSuccessMsg(null)
+                setIsRegister(false)
+            }}
             onClick={(e) => {
                 if (e.target === e.currentTarget && !isSubmitting) {
                     handleClose()

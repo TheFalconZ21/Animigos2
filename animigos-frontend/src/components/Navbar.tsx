@@ -25,6 +25,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../context/AuthContext'
 import { AnimigosLogo } from './AnimigosLogo'
+import { openAuthModal, type AuthModalMode } from './LoginModal'
 import { useCatExpression } from '../hooks/useCatExpression'
 import { navigate } from '../utils/navigation'
 import {
@@ -194,10 +195,9 @@ export function Navbar({
         setIsMobileMenuOpen(false)
     }
 
-    const openLoginModal = () => {
+    const openLoginModal = (mode: AuthModalMode = 'login') => {
         setIsMobileMenuOpen(false)
-        const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
-        dialog?.showModal()
+        openAuthModal(mode)
     }
 
     return (
@@ -875,14 +875,14 @@ export function Navbar({
                             <div className="nav-desktop-only align-items-center gap-2">
                                 <button
                                     className="btn btn-outline-light btn-sm px-3"
-                                    onClick={openLoginModal}
+                                    onClick={() => openLoginModal('login')}
                                 >
                                     Log in
                                 </button>
 
                                 <button
                                     className="btn btn-primary btn-sm px-3"
-                                    onClick={openLoginModal}
+                                    onClick={() => openLoginModal('register')}
                                 >
                                     Regístrate
                                 </button>
@@ -893,7 +893,7 @@ export function Navbar({
                                 <button
                                     className="btn btn-outline-light btn-sm px-3 py-1"
                                     style={{ fontSize: '0.85rem', fontWeight: 600 }}
-                                    onClick={openLoginModal}
+                                    onClick={() => openLoginModal('login')}
                                 >
                                     Log in
                                 </button>
@@ -1073,13 +1073,13 @@ export function Navbar({
                         <div className="d-flex gap-2 pt-1">
                             <button
                                 className="btn btn-outline-light btn-sm flex-grow-1 py-2"
-                                onClick={openLoginModal}
+                                onClick={() => openLoginModal('login')}
                             >
                                 Log in
                             </button>
                             <button
                                 className="btn btn-primary btn-sm flex-grow-1 py-2"
-                                onClick={openLoginModal}
+                                onClick={() => openLoginModal('register')}
                             >
                                 Regístrate
                             </button>
