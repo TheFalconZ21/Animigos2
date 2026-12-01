@@ -174,9 +174,13 @@ export interface TopRatedAnimeRecItem {
 export interface RecommendationSatisfaction {
   overall_satisfaction_pct: number;
   avg_rating: number;
+  avg_score_10?: number;
   total_evaluations: number;
   personal_evaluations?: number;
   group_evaluations?: number;
+  personal_avg_rating?: number;
+  group_avg_rating?: number;
+  star_counts?: Record<'5' | '4' | '3' | '2' | '1', number>;
   total_list_entries?: number;
   acceptance_rate: number;
   breakdown: {

@@ -818,7 +818,7 @@ def import_mal_xml_view(request):
         score_val = None
         if sc_node is not None and sc_node.text:
             try:
-                sc_int = int(sc_node.text.strip())
+                sc_int = int(round(float(sc_node.text.strip())))
                 if 1 <= sc_int <= 10:
                     score_val = sc_int
             except ValueError:

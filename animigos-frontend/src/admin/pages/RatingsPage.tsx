@@ -11,13 +11,15 @@ import {
     SlidersHorizontal
 } from 'lucide-react'
 import { getAlgorithm } from '../services/adminApi'
-import type { IndividualRatingItem } from '../services/adminApi'
+import type { IndividualRatingItem, RecommendationSatisfaction } from '../services/adminApi'
 import { AdminSubViewBar, useAdminSubView, type SubViewOption } from '../components/AdminSubViewBar'
 
 type RatingsSubView = 'explorer' | 'accuracy-cross'
 
 export function RatingsPage() {
     const [ratingsData, setRatingsData] = useState<IndividualRatingItem[]>([])
+    const [satSummary, setSatSummary] = useState<RecommendationSatisfaction | null>(null)
+    const [visibleLimit, setVisibleLimit] = useState<number>(120)
     const [isLoading, setIsLoading] = useState(false)
     const [activeSubView, setActiveSubView] = useAdminSubView<RatingsSubView>()
     const [hoveredStar, setHoveredStar] = useState<number | null>(null)
@@ -31,7 +33,9 @@ export function RatingsPage() {
         setIsLoading(true)
         getAlgorithm()
             .then(data => {
+                setSatSummary(data.recommendation_satisfaction || null)
                 setRatingsData(data.recommendation_satisfaction?.individual_ratings || [])
+                setVisibleLimit(120)
             })
             .catch(err => console.error('Error fetching ratings:', err))
             .finally(() => setIsLoading(false))
@@ -65,14 +69,20 @@ export function RatingsPage() {
     }, [ratingsData, modalityFilter, ratingFilter, actionFilter, searchQuery])
 
     const metrics = useMemo(() => {
-        const total = ratingsData.length
-        const avg = total > 0 ? Number((ratingsData.reduce((acc, r) => acc + r.rating, 0) / total).toFixed(2)) : 0
-        const scale10Avg = total > 0
-            ? (ratingsData.reduce((acc, r) => acc + r.score10, 0) / total).toFixed(1)
-            : '0.0'
+        const hasBackendAgg = Boolean(satSummary?.star_counts && satSummary.total_evaluations > 0)
+        const total = hasBackendAgg ? satSummary!.total_evaluations : ratingsData.length
+        const avg = hasBackendAgg
+            ? Number(satSummary!.avg_rating.toFixed(2))
+            : (total > 0 ? Number((ratingsData.reduce((acc, r) => acc + r.rating, 0) / total).toFixed(2)) : 0)
+        const scale10Avg = hasBackendAgg && typeof satSummary!.avg_score_10 === 'number'
+            ? satSummary!.avg_score_10.toFixed(1)
+            : (total > 0 ? (ratingsData.reduce((acc, r) => acc + r.score10, 0) / total).toFixed(1) : '0.0')
 
-        const countByStars = (s: number) => ratingsData.filter(r => r.rating === s).length
-        const pctByStars = (s: number) => total > 0 ? Number(((countByStars(s) / total) * 100).toFixed(1)) : 0
+        const countByStars = (s: 5 | 4 | 3 | 2 | 1) =>
+            hasBackendAgg
+                ? (satSummary!.star_counts![String(s) as '5' | '4' | '3' | '2' | '1'] ?? 0)
+                : ratingsData.filter(r => r.rating === s).length
+        const pctByStars = (s: 5 | 4 | 3 | 2 | 1) => total > 0 ? Number(((countByStars(s) / total) * 100).toFixed(1)) : 0
 
         const c5 = countByStars(5)
         const c4 = countByStars(4)
@@ -85,12 +95,22 @@ export function RatingsPage() {
 
         const personalItems = ratingsData.filter(r => r.modality === 'personal')
         const groupItems = ratingsData.filter(r => r.modality === 'group')
-        const personalAvg = personalItems.length > 0
-            ? (personalItems.reduce((acc, r) => acc + r.rating, 0) / personalItems.length).toFixed(2)
-            : '0.00'
-        const groupAvg = groupItems.length > 0
-            ? (groupItems.reduce((acc, r) => acc + r.rating, 0) / groupItems.length).toFixed(2)
-            : '0.00'
+        const personalCount = hasBackendAgg && typeof satSummary!.personal_evaluations === 'number'
+            ? satSummary!.personal_evaluations
+            : personalItems.length
+        const groupCount = hasBackendAgg && typeof satSummary!.group_evaluations === 'number'
+            ? satSummary!.group_evaluations
+            : groupItems.length
+        const personalAvg = hasBackendAgg && typeof satSummary!.personal_avg_rating === 'number'
+            ? satSummary!.personal_avg_rating.toFixed(2)
+            : (personalItems.length > 0
+                ? (personalItems.reduce((acc, r) => acc + r.rating, 0) / personalItems.length).toFixed(2)
+                : '0.00')
+        const groupAvg = hasBackendAgg && typeof satSummary!.group_avg_rating === 'number'
+            ? satSummary!.group_avg_rating.toFixed(2)
+            : (groupItems.length > 0
+                ? (groupItems.reduce((acc, r) => acc + r.rating, 0) / groupItems.length).toFixed(2)
+                : '0.00')
 
         return {
             total,
@@ -99,9 +119,9 @@ export function RatingsPage() {
             perfectPct,
             perfectCount: c5,
             approvedPct,
-            personalCount: personalItems.length,
+            personalCount,
             personalAvg,
-            groupCount: groupItems.length,
+            groupCount,
             groupAvg,
             starDistribution: [
                 { stars: 5, pct: perfectPct, count: c5, color: '#10B981', desc: 'Acierto sobresaliente: calificación máxima (9-10 pts)' },
@@ -111,7 +131,7 @@ export function RatingsPage() {
                 { stars: 1, pct: pctByStars(1), count: c1, color: '#EF4444', desc: 'Rechazo directo: calificación mínima (1-2 pts)' }
             ]
         }
-    }, [ratingsData])
+    }, [ratingsData, satSummary])
 
     const subViewOptions: SubViewOption<RatingsSubView>[] = [
         { id: 'explorer', label: 'Explorador Nominal de Notas', badge: `${filteredRatings.length}` },
@@ -232,15 +252,24 @@ export function RatingsPage() {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {filteredRatings.map(item => (
+                                        {filteredRatings.slice(0, visibleLimit).map(item => (
                                             <tr key={item.id} className="border-bottom" style={{ borderColor: 'var(--admin-border-subtle)' }}>
                                                 <td>
                                                     <div className="d-flex align-items-center gap-2.5">
-                                                        <img
-                                                            src={item.userAvatar}
-                                                            alt={item.userName}
-                                                            style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover' }}
-                                                        />
+                                                        {item.userAvatar ? (
+                                                            <img
+                                                                src={item.userAvatar}
+                                                                alt={item.userName}
+                                                                style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover' }}
+                                                            />
+                                                        ) : (
+                                                            <div
+                                                                className="d-flex align-items-center justify-content-center fw-bold text-white"
+                                                                style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--admin-surface-3)', fontSize: '0.75rem' }}
+                                                            >
+                                                                {(item.userName || '?').slice(0, 1).toUpperCase()}
+                                                            </div>
+                                                        )}
                                                         <div>
                                                             <div className="d-flex align-items-center gap-1">
                                                                 <span className="text-white fw-semibold">{item.userName}</span>
@@ -298,7 +327,19 @@ export function RatingsPage() {
                         </div>
 
                         <div className="pt-3 border-top d-flex justify-content-between align-items-center" style={{ borderColor: 'var(--admin-border-subtle)', fontSize: '0.78rem', color: 'var(--admin-text-secondary)' }}>
-                            <span>Mostrando {filteredRatings.length} de {ratingsData.length} registros reales</span>
+                            <div className="d-flex align-items-center gap-3">
+                                <span>Mostrando {Math.min(visibleLimit, filteredRatings.length)} de {filteredRatings.length} filtrados ({metrics.total} totales en PostgreSQL)</span>
+                                {filteredRatings.length > visibleLimit && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setVisibleLimit(prev => prev + 150)}
+                                        className="admin-btn admin-btn-secondary py-1 px-2.5"
+                                        style={{ fontSize: '0.74rem' }}
+                                    >
+                                        Cargar más (+150)
+                                    </button>
+                                )}
+                            </div>
                             <span style={{ color: 'var(--admin-emerald)' }}>{metrics.approvedPct}% de calificaciones positivas (≥4★)</span>
                         </div>
                     </div>

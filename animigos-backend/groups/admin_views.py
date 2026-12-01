@@ -619,14 +619,26 @@ def algorithm_analytics(request):
             'win_rate_pct': win_rate
         }
 
-    # Votos reales de salas + calificaciones reales en listas personales
-    room_votes_qs = SharedListVote.objects.select_related('candidate__anime', 'candidate__shared_list').order_by('-voted_at')
-    all_room_scores = [v.interest_score for v in room_votes_qs]
-    user_entries_qs = UserAnimeEntry.objects.select_related('user', 'anime').order_by('-updated_at')
-    scored_entries = [e for e in user_entries_qs if e.score is not None]
+    # Votos reales de salas + calificaciones reales en listas personales (sin truncar totales)
+    room_votes_qs = SharedListVote.objects.select_related(
+        'candidate__anime', 'candidate__shared_list'
+    ).order_by('-voted_at')
+    all_room_votes = list(room_votes_qs)
+    all_room_scores = [v.interest_score for v in all_room_votes]
+
+    total_list_entries = UserAnimeEntry.objects.count()
+    scored_entries = list(
+        UserAnimeEntry.objects.filter(score__isnull=False)
+        .select_related('user', 'user__profile', 'anime')
+        .order_by('-updated_at')
+    )
 
     combined_scores_10 = all_room_scores + [int(e.score) for e in scored_entries if e.score is not None]
     avg_score_10 = round(sum(combined_scores_10) / len(combined_scores_10), 2) if combined_scores_10 else 0.0
+
+    # Conversión consistente escala 1-10 -> 1-5 estrellas (9-10=5★, 7-8=4★, 5-6=3★, 3-4=2★, 1-2=1★)
+    def score10_to_stars5(val):
+        return max(1, min(5, (int(round(float(val))) + 1) // 2))
 
     # Felicidad grupal promedio real sobre candidatos con votos
     candidate_happiness_scores = []
@@ -669,90 +681,131 @@ def algorithm_analytics(request):
         })
 
     # Construcción de calificaciones individuales reales (Personal 1:1 + Salas Grupales)
-    individual_ratings = []
-    for e in scored_entries[:40]:
-        stars_5 = max(1, min(5, round(float(e.score) / 2.0)))
-        u_name = getattr(getattr(e.user, 'profile', None), 'display_name', '') or e.user.first_name or e.user.username
-        u_avatar = getattr(getattr(e.user, 'profile', None), 'avatar_url', '') or ''
-        genres_str = ' · '.join((e.anime.genres or [])[:2]) if isinstance(e.anime.genres, list) else 'Anime'
-        action_label = 'Añadido a Favoritos' if e.is_favorite else f'En Mi Lista ({e.get_status_display()})'
-        individual_ratings.append({
-            'id': f'entry-{e.id}',
-            'userName': u_name,
-            'userHandle': f'@{e.user.username}',
-            'userAvatar': u_avatar,
-            'isVerified': True,
-            'animeTitle': e.anime.title,
-            'animeGenre': genres_str,
-            'animePoster': e.anime.image_url or e.anime.banner_url or '',
-            'modality': 'personal',
-            'criterion': e.notes if e.notes else 'Calificación en Mi Lista personal',
-            'rating': stars_5,
-            'score10': float(e.score),
-            'predictedAffinity': min(99, max(50, int(float(e.score) * 10))),
-            'actionTaken': action_label,
-            'timeAgo': e.updated_at.strftime('%d/%m %H:%M')
-        })
+    # Agregados exactos sobre el 100% de registros en PostgreSQL (sin truncar)
+    star_counts = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0}
+    personal_stars_sum = 0
+    group_stars_sum = 0
+    sortable_ratings = []
 
-    for v in room_votes_qs[:40]:
-        stars_5 = max(1, min(5, round(float(v.interest_score) / 2.0)))
-        anime_obj = v.candidate.anime
-        room_obj = v.candidate.shared_list
-        genres_str = ' · '.join((anime_obj.genres or [])[:2]) if isinstance(anime_obj.genres, list) else 'Anime'
-        individual_ratings.append({
-            'id': f'vote-{v.id}',
-            'userName': v.voter_name,
-            'userHandle': f'@{v.voter_name.lower().replace(" ", "_")}',
-            'userAvatar': '',
-            'isVerified': False,
-            'animeTitle': anime_obj.title,
-            'animeGenre': genres_str,
-            'animePoster': anime_obj.image_url or anime_obj.banner_url or '',
-            'modality': 'group',
-            'groupRoomName': room_obj.name,
-            'criterion': f'Voto en sala "{room_obj.name}"',
-            'rating': stars_5,
-            'score10': float(v.interest_score),
-            'predictedAffinity': min(99, max(50, int(float(v.interest_score) * 10))),
-            'actionTaken': 'Consenso Grupal' if room_obj.selected_anime_id == anime_obj.mal_id else 'Votado en Sala',
-            'timeAgo': v.voted_at.strftime('%d/%m %H:%M') if v.voted_at else ''
-        })
+    MAX_EXPLORER_ITEMS = 2000
 
-    total_evals = len(individual_ratings)
-    avg_rating_5 = round(sum(r['rating'] for r in individual_ratings) / total_evals, 2) if total_evals > 0 else 0.0
-    excellent_cnt = sum(1 for r in individual_ratings if r['rating'] == 5)
-    good_cnt = sum(1 for r in individual_ratings if r['rating'] == 4)
-    poor_cnt = sum(1 for r in individual_ratings if r['rating'] <= 3)
+    for e in scored_entries:
+        stars_5 = score10_to_stars5(e.score)
+        star_counts[stars_5] += 1
+        personal_stars_sum += stars_5
+        if len(sortable_ratings) < MAX_EXPLORER_ITEMS:
+            profile_obj = getattr(e.user, 'profile', None)
+            u_name = (profile_obj.display_name if profile_obj and profile_obj.display_name else '') or e.user.first_name or e.user.username
+            u_avatar = (profile_obj.avatar_url if profile_obj and profile_obj.avatar_url else '')
+            genres_str = ' · '.join((e.anime.genres or [])[:2]) if isinstance(e.anime.genres, list) else 'Anime'
+            action_label = 'Añadido a Favoritos' if e.is_favorite else f'En Mi Lista ({e.get_status_display()})'
+            sortable_ratings.append((
+                e.updated_at.timestamp() if e.updated_at else 0,
+                {
+                    'id': f'entry-{e.id}',
+                    'userName': u_name,
+                    'userHandle': f'@{e.user.username}',
+                    'userAvatar': u_avatar,
+                    'isVerified': True,
+                    'animeTitle': e.anime.title,
+                    'animeGenre': genres_str,
+                    'animePoster': e.anime.image_url or e.anime.banner_url or '',
+                    'modality': 'personal',
+                    'criterion': e.notes if e.notes else 'Calificación en Mi Lista personal',
+                    'rating': stars_5,
+                    'score10': float(e.score),
+                    'predictedAffinity': min(99, max(50, int(float(e.score) * 10))),
+                    'actionTaken': action_label,
+                    'timeAgo': e.updated_at.strftime('%d/%m %H:%M') if e.updated_at else ''
+                }
+            ))
 
-    excellent_pct = round((excellent_cnt / total_evals) * 100) if total_evals > 0 else 0
-    good_pct = round((good_cnt / total_evals) * 100) if total_evals > 0 else 0
-    poor_pct = max(0, 100 - excellent_pct - good_pct) if total_evals > 0 else 0
-    overall_sat_pct = excellent_pct + good_pct
+    for v in all_room_votes:
+        stars_5 = score10_to_stars5(v.interest_score)
+        star_counts[stars_5] += 1
+        group_stars_sum += stars_5
+        if len(sortable_ratings) < MAX_EXPLORER_ITEMS:
+            anime_obj = v.candidate.anime
+            room_obj = v.candidate.shared_list
+            genres_str = ' · '.join((anime_obj.genres or [])[:2]) if isinstance(anime_obj.genres, list) else 'Anime'
+            sortable_ratings.append((
+                v.voted_at.timestamp() if v.voted_at else 0,
+                {
+                    'id': f'vote-{v.id}',
+                    'userName': v.voter_name,
+                    'userHandle': f'@{v.voter_name.lower().replace(" ", "_")}',
+                    'userAvatar': '',
+                    'isVerified': False,
+                    'animeTitle': anime_obj.title,
+                    'animeGenre': genres_str,
+                    'animePoster': anime_obj.image_url or anime_obj.banner_url or '',
+                    'modality': 'group',
+                    'groupRoomName': room_obj.name,
+                    'criterion': f'Voto en sala "{room_obj.name}"',
+                    'rating': stars_5,
+                    'score10': float(v.interest_score),
+                    'predictedAffinity': min(99, max(50, int(float(v.interest_score) * 10))),
+                    'actionTaken': 'Consenso Grupal' if room_obj.selected_anime_id == anime_obj.mal_id else 'Votado en Sala',
+                    'timeAgo': v.voted_at.strftime('%d/%m %H:%M') if v.voted_at else ''
+                }
+            ))
 
-    total_list_entries = user_entries_qs.count()
-    conversion_rate_pct = round((len(scored_entries) / total_list_entries) * 100, 1) if total_list_entries > 0 else (high_consensus_pct if total_rooms_count > 0 else 0.0)
+    sortable_ratings.sort(key=lambda pair: pair[0], reverse=True)
+    individual_ratings = [item for _, item in sortable_ratings]
 
-    # Top animes reales evaluados (o mejor valorados en listas/salas)
+    personal_count = len(scored_entries)
+    group_count = len(all_room_votes)
+    total_evals = personal_count + group_count
+    avg_rating_5 = round((personal_stars_sum + group_stars_sum) / total_evals, 2) if total_evals > 0 else 0.0
+    personal_avg_5 = round(personal_stars_sum / personal_count, 2) if personal_count > 0 else 0.0
+    group_avg_5 = round(group_stars_sum / group_count, 2) if group_count > 0 else 0.0
+
+    excellent_cnt = star_counts[5]
+    good_cnt = star_counts[4]
+    poor_cnt = star_counts[3] + star_counts[2] + star_counts[1]
+
+    excellent_pct = round((excellent_cnt / total_evals) * 100, 1) if total_evals > 0 else 0.0
+    good_pct = round((good_cnt / total_evals) * 100, 1) if total_evals > 0 else 0.0
+    poor_pct = round(max(0.0, 100.0 - excellent_pct - good_pct), 1) if total_evals > 0 else 0.0
+    overall_sat_pct = round(excellent_pct + good_pct, 1)
+
+    conversion_rate_pct = round((personal_count / total_list_entries) * 100, 1) if total_list_entries > 0 else (high_consensus_pct if total_rooms_count > 0 else 0.0)
+
+    # Top animes reales evaluados (agregados por promedio real y volumen de notas, sin N+1)
+    anime_score_buckets = {}
+    for e in scored_entries:
+        aid = e.anime.mal_id
+        bucket = anime_score_buckets.get(aid)
+        if bucket is None:
+            bucket = {'anime': e.anime, 'sum': 0.0, 'count': 0}
+            anime_score_buckets[aid] = bucket
+        bucket['sum'] += float(e.score)
+        bucket['count'] += 1
+
+    ranked_buckets = sorted(
+        anime_score_buckets.values(),
+        key=lambda b: (b['sum'] / b['count'], b['count']),
+        reverse=True
+    )[:6]
+
     top_rated_animes = []
     seen_anime_ids = set()
-    for e in scored_entries:
-        if e.anime.mal_id in seen_anime_ids:
-            continue
-        seen_anime_ids.add(e.anime.mal_id)
-        genres_str = ' · '.join((e.anime.genres or [])[:3]) if isinstance(e.anime.genres, list) else 'Anime'
+    for b in ranked_buckets:
+        a_obj = b['anime']
+        seen_anime_ids.add(a_obj.mal_id)
+        avg_sc = b['sum'] / b['count']
+        genres_str = ' · '.join((a_obj.genres or [])[:3]) if isinstance(a_obj.genres, list) else 'Anime'
         top_rated_animes.append({
-            'id': str(e.anime.mal_id),
-            'title': e.anime.title,
+            'id': str(a_obj.mal_id),
+            'title': a_obj.title,
             'genre': genres_str,
-            'poster': e.anime.image_url or e.anime.banner_url or '',
-            'avgRating': round(float(e.score) / 2.0, 2),
-            'satisfactionPct': min(100, round(float(e.score) * 10, 1)),
-            'totalRecs': UserAnimeEntry.objects.filter(anime=e.anime).count() + SharedListCandidate.objects.filter(anime=e.anime).count(),
-            'preferredReason': 'Valorado en listas de usuarios',
+            'poster': a_obj.image_url or a_obj.banner_url or '',
+            'avgRating': round(avg_sc / 2.0, 2),
+            'satisfactionPct': min(100, round(avg_sc * 10, 1)),
+            'totalRecs': b['count'],
+            'preferredReason': f'Valorado en {b["count"]} listas de usuarios',
             'sourceType': 'profile'
         })
-        if len(top_rated_animes) >= 6:
-            break
 
     if not top_rated_animes:
         for c in SharedListCandidate.objects.select_related('anime')[:6]:
@@ -805,9 +858,19 @@ def algorithm_analytics(request):
         'recommendation_satisfaction': {
             'overall_satisfaction_pct': overall_sat_pct,
             'avg_rating': avg_rating_5,
+            'avg_score_10': avg_score_10,
             'total_evaluations': total_evals,
-            'personal_evaluations': len(scored_entries),
-            'group_evaluations': len(all_room_scores),
+            'personal_evaluations': personal_count,
+            'group_evaluations': group_count,
+            'personal_avg_rating': personal_avg_5,
+            'group_avg_rating': group_avg_5,
+            'star_counts': {
+                '5': star_counts[5],
+                '4': star_counts[4],
+                '3': star_counts[3],
+                '2': star_counts[2],
+                '1': star_counts[1],
+            },
             'total_list_entries': total_list_entries,
             'acceptance_rate': conversion_rate_pct,
             'breakdown': {
