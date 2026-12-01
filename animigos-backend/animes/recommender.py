@@ -23,6 +23,9 @@ DEFAULT_RECOMMENDER_WEIGHTS: Dict[str, float] = {
     'pacing_bonus': 5.0,
     'year_proximity_bonus': 3.0,
     'reference_boost_multiplier': 1.0,
+    'reference_min_similarity': 0.28,
+    'reference_user_blend': 0.45,
+    'reference_specificity_bonus': 1.5,
 }
 
 RECOMMENDER_WEIGHT_BOUNDS: Dict[str, tuple[float, float]] = {
@@ -35,6 +38,9 @@ RECOMMENDER_WEIGHT_BOUNDS: Dict[str, tuple[float, float]] = {
     'pacing_bonus': (0.0, 15.0),
     'year_proximity_bonus': (0.0, 12.0),
     'reference_boost_multiplier': (0.0, 2.0),
+    'reference_min_similarity': (0.0, 0.80),
+    'reference_user_blend': (0.0, 1.0),
+    'reference_specificity_bonus': (1.0, 2.5),
 }
 
 _WEIGHTS_CACHE: Dict[str, Any] = {'mtime': None, 'data': dict(DEFAULT_RECOMMENDER_WEIGHTS)}
@@ -191,6 +197,41 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'dinastía': ['Historical', 'Politics', 'Royalty', 'Family Life'],
     'guerra': ['War', 'Military', 'Politics', 'Tragedy', 'Historical'],
     'war': ['War', 'Military', 'Politics', 'Tragedy', 'Historical'],
+    'gladiator': ['Historical', 'Swordplay', 'War', 'Slavery', 'Revenge', 'Tournament', 'Primarily Adult Cast'],
+    'gladiador': ['Historical', 'Swordplay', 'War', 'Slavery', 'Revenge', 'Tournament', 'Primarily Adult Cast'],
+    'roman': ['Historical', 'War', 'Military', 'Politics', 'Swordplay', 'Tragedy'],
+    'romano': ['Historical', 'War', 'Military', 'Politics', 'Swordplay', 'Tragedy'],
+    'rome': ['Historical', 'War', 'Military', 'Politics', 'Swordplay'],
+    'roma': ['Historical', 'War', 'Military', 'Politics', 'Swordplay'],
+    'colosseum': ['Tournament', 'Martial Arts', 'Swordplay', 'Survival', 'Historical'],
+    'coliseo': ['Tournament', 'Martial Arts', 'Swordplay', 'Survival', 'Historical'],
+    'arena': ['Tournament', 'Martial Arts', 'Swordplay', 'Survival', 'Battle Royale'],
+    'emperor': ['Politics', 'Royalty', 'Historical', 'Conspiracy', 'War'],
+    'emperador': ['Politics', 'Royalty', 'Historical', 'Conspiracy', 'War'],
+    'senate': ['Politics', 'Historical', 'Conspiracy', 'Royalty'],
+    'senado': ['Politics', 'Historical', 'Conspiracy', 'Royalty'],
+    'slave': ['Slavery', 'Revenge', 'Tragedy', 'Historical', 'Survival'],
+    'esclavo': ['Slavery', 'Revenge', 'Tragedy', 'Historical', 'Survival'],
+    'slavery': ['Slavery', 'Revenge', 'Tragedy', 'Historical'],
+    'esclavitud': ['Slavery', 'Revenge', 'Tragedy', 'Historical'],
+    'sword': ['Swordplay', 'Historical', 'Martial Arts'],
+    'espada': ['Swordplay', 'Historical', 'Martial Arts'],
+    'general': ['Military', 'War', 'Historical', 'Politics'],
+    'legion': ['Military', 'War', 'Historical'],
+    'legión': ['Military', 'War', 'Historical'],
+    'soldier': ['Military', 'War', 'Tragedy'],
+    'soldado': ['Military', 'War', 'Tragedy'],
+    'army': ['Military', 'War', 'Politics'],
+    'ejército': ['Military', 'War', 'Politics'],
+    'spartan': ['War', 'Historical', 'Military', 'Swordplay', 'Tragedy'],
+    'espartano': ['War', 'Historical', 'Military', 'Swordplay', 'Tragedy'],
+    'epic': ['Historical', 'War', 'Swordplay', 'Tragedy'],
+    'épico': ['Historical', 'War', 'Swordplay', 'Tragedy'],
+    'samurai': ['Samurai', 'Swordplay', 'Historical', 'War', 'Revenge'],
+    'shogun': ['Samurai', 'Swordplay', 'Historical', 'Politics', 'War'],
+    'feudal': ['Historical', 'Swordplay', 'War', 'Politics', 'Samurai'],
+    'betrayal': ['Revenge', 'Tragedy', 'Politics'],
+    'traición': ['Revenge', 'Tragedy', 'Politics'],
     'magic': ['Magic', 'Fantasy', 'Witch', 'Supernatural'],
     'magia': ['Magic', 'Fantasy', 'Witch', 'Supernatural'],
     'witch': ['Witch', 'Magic', 'Dark Fantasy', 'Supernatural'],
@@ -249,6 +290,184 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
 }
 
 
+GENERIC_REFERENCE_TAGS: Set[str] = {
+    'action',
+    'adventure',
+    'drama',
+    'comedy',
+    'fantasy',
+    'anti-hero',
+    'male protagonist',
+    'female protagonist',
+    'primarily male cast',
+    'primarily teen cast',
+    'ensemble cast',
+    'shounen',
+    'seinen',
+    'tragedy',
+    'family life',
+}
+
+
+def _resolve_external_reference(raw_title: str, tmdb_id: Any = None) -> Optional[ExternalReferenceMedia]:
+    """Resuelve ExternalReferenceMedia manejando títulos con paréntesis/años (ej: 'Gladiador (Gladiator)')."""
+    if tmdb_id is not None:
+        try:
+            obj = ExternalReferenceMedia.objects.filter(tmdb_id=int(tmdb_id)).first()
+            if obj:
+                return obj
+        except (ValueError, TypeError):
+            pass
+
+    title_str = (raw_title or '').strip()
+    if not title_str:
+        return None
+
+    # Extraer variantes: completo, contenido entre paréntesis (si no es año), parte previa a paréntesis
+    variants: List[str] = [title_str]
+    paren_matches = re.findall(r'\(([^)]+)\)', title_str)
+    for pm in paren_matches:
+        pm_clean = pm.strip()
+        if pm_clean and not re.fullmatch(r'\d{4}', pm_clean) and pm_clean not in variants:
+            variants.append(pm_clean)
+    base_no_paren = re.sub(r'\s*\([^)]*\)\s*', ' ', title_str).strip()
+    if base_no_paren and base_no_paren not in variants:
+        variants.append(base_no_paren)
+
+    # 1. Coincidencia exacta ordenada por popularidad (vote_count desc para preferir Gladiator 2000 sobre 1992)
+    for v in variants:
+        obj = (
+            ExternalReferenceMedia.objects.filter(Q(title__iexact=v) | Q(original_title__iexact=v))
+            .order_by('-vote_count')
+            .first()
+        )
+        if obj:
+            return obj
+
+    # 2. Coincidencia parcial tolerante
+    for v in variants:
+        if len(v) < 3:
+            continue
+        obj = (
+            ExternalReferenceMedia.objects.filter(
+                Q(title__icontains=v) | Q(original_title__icontains=v) | Q(title__icontains=v.replace('-', ' '))
+            )
+            .order_by('-vote_count')
+            .first()
+        )
+        if obj:
+            return obj
+
+    # 3. Normalización alfanumérica (ej: 'spiderman' -> 'Spider-Man')
+    norm_clean = re.sub(r'[^a-zA-Z0-9]', '', variants[-1].lower())
+    if len(norm_clean) >= 4:
+        for top_m in ExternalReferenceMedia.objects.filter(title__icontains=variants[-1][:4]).order_by('-vote_count')[:40]:
+            top_clean = re.sub(r'[^a-zA-Z0-9]', '', (top_m.title or '').lower())
+            if norm_clean in top_clean or top_clean in norm_clean:
+                return top_m
+    return None
+
+
+def _extract_reference_profile(
+    ref_item: Dict[str, Any],
+    seen_ids: Set[int],
+    seen_title_prefixes: List[str],
+) -> Optional[Dict[str, Any]]:
+    """Extrae la huella semántica completa (géneros, tags específicos/genéricos, co-recs, estudio) de una obra referencia."""
+    if not isinstance(ref_item, dict):
+        return None
+    ref_title = str(ref_item.get('title') or ref_item.get('original_title') or ref_item.get('originalTitle') or '').strip()
+    if not ref_title and not ref_item.get('mal_id'):
+        return None
+
+    ref_kind = str(ref_item.get('kind', 'movie')).lower()
+    ref_genres: Set[str] = set()
+    ref_tags: Dict[str, str] = {}
+    ref_co_recs: Dict[int, int] = {}
+    ref_studio: str = ''
+
+    if ref_kind == 'anime' and ref_item.get('mal_id'):
+        try:
+            ref_mal_id = int(ref_item['mal_id'])
+            seen_ids.add(ref_mal_id)
+            ref_anime_obj = Anime.objects.filter(mal_id=ref_mal_id).only(
+                'mal_id', 'title', 'studio', 'genres', 'tags_data'
+            ).first()
+            if ref_anime_obj:
+                ref_title = ref_anime_obj.title or ref_title
+                if len(ref_title) >= 5:
+                    seen_title_prefixes.append(ref_title.lower().strip())
+                if ref_anime_obj.studio:
+                    ref_studio = ref_anime_obj.studio
+                if isinstance(ref_anime_obj.genres, list):
+                    for g in ref_anime_obj.genres:
+                        ref_genres.add(g)
+                if isinstance(ref_anime_obj.tags_data, list):
+                    for t in ref_anime_obj.tags_data:
+                        if not t.get('spoiler') and t.get('name'):
+                            ref_tags[t['name'].lower()] = t['name']
+                for cr in AnimeRecommendation.objects.filter(source_id=ref_mal_id).values('target_id', 'strength'):
+                    tid = cr['target_id']
+                    if tid not in seen_ids:
+                        ref_co_recs[tid] = ref_co_recs.get(tid, 0) + cr['strength']
+        except (ValueError, TypeError):
+            pass
+    else:
+        ext_obj = _resolve_external_reference(ref_title, ref_item.get('tmdb_id') or ref_item.get('id'))
+        genres_pool = list(ref_item.get('genres', []) or [])
+        if ext_obj and ext_obj.genres:
+            for g in ext_obj.genres:
+                if g not in genres_pool:
+                    genres_pool.append(g)
+
+        for mg in genres_pool:
+            for ag in TMDB_TO_ANIME_GENRES.get(mg, [mg]):
+                ref_genres.add(ag)
+
+        overview_text = str(ref_item.get('overview') or '')
+        if ext_obj and ext_obj.overview:
+            overview_text = f"{overview_text} {ext_obj.overview}".strip()
+
+        raw_kws = list(ref_item.get('keywords', []) or [])
+        if ext_obj and ext_obj.keywords:
+            raw_kws.extend(ext_obj.keywords)
+
+        ref_ov = f"{overview_text} {ref_title}".lower()
+        for kw_key, mapped_tags in TMDB_KEYWORD_TO_ANILIST_TAGS.items():
+            is_matched = False
+            if len(kw_key) <= 5:
+                if re.search(r'\b' + re.escape(kw_key) + r'\b', ref_ov):
+                    is_matched = True
+            else:
+                if kw_key in ref_ov:
+                    is_matched = True
+
+            if not is_matched and raw_kws:
+                for k in raw_kws:
+                    kl = str(k).lower().strip()
+                    if kw_key == kl or (len(kw_key) > 4 and kw_key in kl) or (len(kl) > 4 and kl in kw_key):
+                        is_matched = True
+                        break
+
+            if is_matched:
+                for mt in mapped_tags:
+                    ref_tags[mt.lower()] = mt
+
+    specific_tags = {k: v for k, v in ref_tags.items() if k not in GENERIC_REFERENCE_TAGS}
+    generic_tags = {k: v for k, v in ref_tags.items() if k in GENERIC_REFERENCE_TAGS}
+
+    return {
+        'title': ref_title,
+        'kind': ref_kind,
+        'genres': ref_genres,
+        'tags': ref_tags,
+        'specific_tags': specific_tags,
+        'generic_tags': generic_tags,
+        'co_recs': ref_co_recs,
+        'studio': ref_studio,
+    }
+
+
 def is_sequel_anime(anime: Anime) -> bool:
     """
     Determina de forma estricta si un anime es una secuela, temporada 2+ o parte posterior.
@@ -276,6 +495,7 @@ def calibrate_and_recommend(
     preferred_year_min: Optional[int] = None,
     preferred_year_max: Optional[int] = None,
     reference_work: Optional[Dict[str, Any]] = None,
+    reference_works: Optional[List[Dict[str, Any]]] = None,
     netflix_mode: bool = False,
     exclude_ids: Optional[List[int]] = None,
     limit: int = 5,
@@ -447,94 +667,24 @@ def calibrate_and_recommend(
             if tid not in seen_ids:
                 co_rec_scores[tid] = co_rec_scores.get(tid, 0) + cr['strength']
 
-    # 4B. Procesar Referencia Puntual ingresada por el usuario en el Recomendador
-    ref_title: str = ''
-    ref_genres: Set[str] = set()
-    ref_tags: Dict[str, str] = {}
-    ref_co_recs: Dict[int, int] = {}
-    ref_studio: str = ''
+    # 4B. Procesar Referencia(s) Puntuales ingresadas por el usuario (soporta 1 o múltiples referencias)
+    raw_refs: List[Dict[str, Any]] = []
+    if isinstance(reference_work, dict) and (reference_work.get('title') or reference_work.get('mal_id')):
+        raw_refs.append(reference_work)
+    if isinstance(reference_works, list):
+        for rw in reference_works:
+            if isinstance(rw, dict) and (rw.get('title') or rw.get('mal_id')):
+                raw_refs.append(rw)
 
-    if isinstance(reference_work, dict) and reference_work.get('title'):
-        ref_title = str(reference_work.get('title', '')).strip()
-        ref_kind = str(reference_work.get('kind', 'movie')).lower()
-
-        if ref_kind == 'anime' and reference_work.get('mal_id'):
-            try:
-                ref_mal_id = int(reference_work['mal_id'])
-                seen_ids.add(ref_mal_id)
-                ref_anime_obj = Anime.objects.filter(mal_id=ref_mal_id).only(
-                    'mal_id', 'title', 'studio', 'genres', 'tags_data'
-                ).first()
-                if ref_anime_obj:
-                    ref_title = ref_anime_obj.title or ref_title
-                    if len(ref_title) >= 5:
-                        seen_title_prefixes.append(ref_title.lower().strip())
-                    if ref_anime_obj.studio:
-                        ref_studio = ref_anime_obj.studio
-                    if isinstance(ref_anime_obj.genres, list):
-                        for g in ref_anime_obj.genres:
-                            ref_genres.add(g)
-                    if isinstance(ref_anime_obj.tags_data, list):
-                        for t in ref_anime_obj.tags_data:
-                            if not t.get('spoiler') and t.get('name'):
-                                ref_tags[t['name'].lower()] = t['name']
-
-                    for cr in AnimeRecommendation.objects.filter(source_id=ref_mal_id).values('target_id', 'strength'):
-                        tid = cr['target_id']
-                        if tid not in seen_ids:
-                            ref_co_recs[tid] = ref_co_recs.get(tid, 0) + cr['strength']
-            except (ValueError, TypeError):
-                pass
-        else:
-            # Película o Serie de Cine/TV puntual
-            ext_obj = None
-            if ref_title:
-                ext_obj = ExternalReferenceMedia.objects.filter(
-                    Q(title__iexact=ref_title) | Q(original_title__iexact=ref_title)
-                ).first()
-
-                # Búsqueda tolerante a variaciones de título (ej: 'spiderman' -> 'Spider-Man')
-                if not ext_obj:
-                    norm_clean = re.sub(r'[^a-zA-Z0-9]', '', ref_title.lower())
-                    ext_obj = (
-                        ExternalReferenceMedia.objects.filter(
-                            Q(title__icontains=ref_title) |
-                            Q(original_title__icontains=ref_title) |
-                            Q(title__icontains=ref_title.replace('-', ' '))
-                        ).order_by('-vote_count').first()
-                    )
-                    if not ext_obj and len(norm_clean) >= 4:
-                        for top_m in ExternalReferenceMedia.objects.filter(title__icontains=ref_title[:4]).order_by('-vote_count')[:40]:
-                            top_clean = re.sub(r'[^a-zA-Z0-9]', '', top_m.title.lower())
-                            if norm_clean in top_clean or top_clean in norm_clean:
-                                ext_obj = top_m
-                                break
-
-            genres_pool = list(reference_work.get('genres', []))
-            if ext_obj and ext_obj.genres and not genres_pool:
-                genres_pool = ext_obj.genres
-
-            for mg in genres_pool:
-                for ag in TMDB_TO_ANIME_GENRES.get(mg, [mg]):
-                    ref_genres.add(ag)
-
-            overview_text = str(reference_work.get('overview', ''))
-            if ext_obj and ext_obj.overview and len(overview_text) < 20:
-                overview_text = ext_obj.overview
-
-            ref_ov = f"{overview_text} {ref_title}".lower()
-            for kw_key, mapped_tags in TMDB_KEYWORD_TO_ANILIST_TAGS.items():
-                is_matched = False
-                if len(kw_key) <= 5:
-                    if re.search(r'\b' + re.escape(kw_key) + r'\b', ref_ov):
-                        is_matched = True
-                else:
-                    if kw_key in ref_ov:
-                        is_matched = True
-
-                if is_matched:
-                    for mt in mapped_tags:
-                        ref_tags[mt.lower()] = mt
+    active_refs: List[Dict[str, Any]] = []
+    seen_ref_titles: Set[str] = set()
+    for rw in raw_refs:
+        prof = _extract_reference_profile(rw, seen_ids, seen_title_prefixes)
+        if prof:
+            t_key = prof['title'].lower().strip()
+            if t_key not in seen_ref_titles:
+                seen_ref_titles.add(t_key)
+                active_refs.append(prof)
 
     # 5. Filtrado de Universo de Candidatos en Base de Datos
     candidates_qs = (
@@ -542,20 +692,6 @@ def calibrate_and_recommend(
         .exclude(mal_id__in=seen_ids)
         .exclude(tags_cache__contains='|_is_sequel_|')
     )
-
-    # Si hay una referencia puntual, exigir que el candidato comparta relación temática con la referencia
-    if ref_title and (ref_genres or ref_tags or ref_co_recs):
-        ref_q = Q()
-        for rg in list(ref_genres)[:4]:
-            ref_q |= Q(genres__icontains=rg)
-        for rt_low in list(ref_tags.keys())[:5]:
-            ref_q |= Q(tags_cache__icontains=f"|{rt_low}|")
-        if ref_co_recs:
-            ref_q |= Q(mal_id__in=list(ref_co_recs.keys())[:40])
-        if ref_q:
-            filtered_by_ref = candidates_qs.filter(ref_q)
-            if filtered_by_ref.exists():
-                candidates_qs = filtered_by_ref
 
     # Aplicar filtro de Formato si no es 'sorprendeme'
     fmt_clean = (preferred_format or '').strip()
@@ -574,7 +710,6 @@ def calibrate_and_recommend(
         mapped_fmt = format_map.get(fmt_clean.lower(), fmt_clean)
         candidates_qs = candidates_qs.filter(type__iexact=mapped_fmt)
     elif pacing == 'movies':
-        # Si en el test eligió películas y dejó "Sorpréndeme", damos prioridad suave en el scoring pero no bloqueamos si cambia filtro
         pass
 
     # Aplicar filtro de Género / Preferencia específica si no es 'sorprendeme'
@@ -602,10 +737,59 @@ def calibrate_and_recommend(
         except (ValueError, TypeError):
             pass
 
-    # Tomar los mejores 450 candidatos que cumplen los filtros base para scoring híbrido profundo
-    candidates_list = list(
-        candidates_qs.order_by(F('score').desc(nulls_last=True), '-scored_by')[:450]
-    )
+    # ETAPA 1 (Pool de candidatos orientado a Referencias cuando existen):
+    # Evita que géneros ultra-genéricos (Action OR Drama) desplacen a los verdaderos matches temáticos.
+    if active_refs:
+        union_specific_tags: List[str] = []
+        union_all_tags: List[str] = []
+        union_genres: List[str] = []
+        union_corec_ids: List[int] = []
+
+        for rp in active_refs:
+            for st in rp['specific_tags'].keys():
+                if st not in union_specific_tags:
+                    union_specific_tags.append(st)
+            for at in rp['tags'].keys():
+                if at not in union_all_tags:
+                    union_all_tags.append(at)
+            for rg in rp['genres']:
+                if rg not in union_genres:
+                    union_genres.append(rg)
+            for cid in sorted(rp['co_recs'].keys(), key=lambda x: rp['co_recs'][x], reverse=True)[:40]:
+                if cid not in union_corec_ids:
+                    union_corec_ids.append(cid)
+
+        candidates_map: Dict[int, Anime] = {}
+
+        # 1A. Prioridad absoluta: co-recomendaciones directas y tags definitorios/específicos
+        if union_corec_ids or union_specific_tags:
+            strict_q = Q()
+            if union_corec_ids:
+                strict_q |= Q(mal_id__in=union_corec_ids[:80])
+            for st in union_specific_tags[:16]:
+                strict_q |= Q(tags_cache__icontains=f"|{st}|")
+            for a in candidates_qs.filter(strict_q).order_by(F('score').desc(nulls_last=True), '-scored_by')[:650]:
+                candidates_map[a.mal_id] = a
+
+        # 1B. Respaldo si el pool estricto es pequeño: todos los tags o géneros de referencia
+        if len(candidates_map) < 80:
+            broad_q = Q()
+            for at in union_all_tags[:12]:
+                broad_q |= Q(tags_cache__icontains=f"|{at}|")
+            for rg in union_genres[:4]:
+                broad_q |= Q(genres__icontains=rg)
+            if broad_q:
+                for a in candidates_qs.filter(broad_q).order_by(F('score').desc(nulls_last=True), '-scored_by')[:350]:
+                    if a.mal_id not in candidates_map:
+                        candidates_map[a.mal_id] = a
+
+        candidates_list = list(candidates_map.values()) if candidates_map else list(
+            candidates_qs.order_by(F('score').desc(nulls_last=True), '-scored_by')[:450]
+        )
+    else:
+        candidates_list = list(
+            candidates_qs.order_by(F('score').desc(nulls_last=True), '-scored_by')[:450]
+        )
 
     w = get_recommender_weights()
     w_tags = w['tags_max_weight']
@@ -617,6 +801,9 @@ def calibrate_and_recommend(
     w_pacing = w['pacing_bonus']
     w_year = w['year_proximity_bonus']
     w_ref_mult = w['reference_boost_multiplier']
+    w_ref_min_sim = w['reference_min_similarity']
+    w_ref_user_blend = w['reference_user_blend']
+    w_ref_spec = w['reference_specificity_bonus']
 
     base_max_theoretical = (
         w_tags
@@ -628,8 +815,11 @@ def calibrate_and_recommend(
         + (w_pacing if pacing else 0.0)
         + (w_year if liked_years else 0.0)
     )
-    ref_max_theoretical = (22.0 + 24.0 + 8.0 + 28.0) * w_ref_mult if ref_title else 0.0
-    max_theoretical = max(1.0, base_max_theoretical + ref_max_theoretical)
+    ref_max_points_per_item = 100.0 * w_ref_mult
+    if active_refs:
+        max_theoretical = max(1.0, ref_max_points_per_item + base_max_theoretical * w_ref_user_blend)
+    else:
+        max_theoretical = max(1.0, base_max_theoretical)
 
     scored_candidates = []
 
@@ -650,15 +840,14 @@ def calibrate_and_recommend(
             if not genre_clean or genre_clean not in disliked_genres:
                 continue
 
-        total_affinity = 0.0
         reasons: List[str] = []
         matched_tags_for_card: List[Dict[str, Any]] = []
+        anime_tag_ranks: Dict[str, tuple[str, float]] = {}
 
-        # A) Similitud por Tags Granulares Ponderados de AniList (hasta w_tags pts)
+        # A) Extraer tags del candidato y calcular afinidad con el perfil del usuario
         tag_score_acc = 0.0
         top_matched_tag_names: List[str] = []
         tmdb_matched_tag_names: List[str] = []
-        ref_matched_features: List[str] = []
 
         if isinstance(anime.tags_data, list):
             for t in anime.tags_data:
@@ -667,6 +856,8 @@ def calibrate_and_recommend(
                 t_name = t.get('name', '')
                 tl = t_name.lower()
                 t_rank = float(t.get('rank') or 60) / 100.0  # 0.45 a 1.0
+                if tl:
+                    anime_tag_ranks[tl] = (t_name, t_rank)
 
                 if len(matched_tags_for_card) < 5:
                     matched_tags_for_card.append({
@@ -674,20 +865,6 @@ def calibrate_and_recommend(
                         'category': t.get('category', 'Theme'),
                         'rank': int(t.get('rank') or 60),
                     })
-
-                if tl in ref_tags:
-                    if tl == 'superhero':
-                        total_affinity += 28.0 * t_rank * w_ref_mult
-                        if 'Superhero' not in ref_matched_features:
-                            ref_matched_features.insert(0, 'Superhero')
-                    elif tl == 'super power':
-                        total_affinity += 18.0 * t_rank * w_ref_mult
-                        if 'Super Power' not in ref_matched_features:
-                            ref_matched_features.append('Super Power')
-                    else:
-                        total_affinity += 14.0 * t_rank * w_ref_mult
-                        if len(ref_matched_features) < 3 and t_name not in ref_matched_features:
-                            ref_matched_features.append(t_name)
 
                 if tl in user_tag_weights:
                     contribution = user_tag_weights[tl] * t_rank * 0.55
@@ -697,53 +874,112 @@ def calibrate_and_recommend(
                     if tl in tmdb_target_tags and len(tmdb_matched_tag_names) < 2:
                         tmdb_matched_tag_names.append(t_name)
 
-        tag_scale = (w_tags / 38.0) if w_tags > 0 else 0.0
-        total_affinity += min(w_tags, tag_score_acc * tag_scale)
+        # Evaluar similitud directa contra cada referencia dada (Etapa 1: Gate de Referencia)
+        best_ref_sim = 0.0
+        best_ref_pts = 0.0
+        best_ref_idx = -1
+        best_ref_title = ''
+        best_ref_features: List[str] = []
 
-        # A2) Similitud directa con la Referencia Puntual ingresada por el usuario
-        if ref_title:
-            shared_ref_g = list(ref_genres.intersection(anime_genres))
-            if shared_ref_g:
-                total_affinity += min(22.0, len(shared_ref_g) * 8.5) * w_ref_mult
-                for sg in shared_ref_g[:2]:
-                    if sg not in ref_matched_features:
-                        ref_matched_features.append(sg)
-            if anime.mal_id in ref_co_recs and ref_co_recs[anime.mal_id] > 0:
-                total_affinity += min(24.0, math.log2(ref_co_recs[anime.mal_id] + 1) * 6.0) * w_ref_mult
-            if ref_studio and anime.studio == ref_studio:
-                total_affinity += 8.0 * w_ref_mult
-            if ref_matched_features or anime.mal_id in ref_co_recs:
-                feat_txt = ', '.join(ref_matched_features[:3]) if ref_matched_features else 'temática y narrativa'
-                reasons.append(f"Parecido a '{ref_title}' ({feat_txt}) + afín a tu perfil")
+        if active_refs:
+            for r_idx, rp in enumerate(active_refs):
+                spec_hits_pts = 0.0
+                gen_hits_pts = 0.0
+                spec_matched_names: List[str] = []
+                gen_matched_names: List[str] = []
+
+                for stl, st_disp in rp['specific_tags'].items():
+                    if stl in anime_tag_ranks:
+                        disp_name, t_rank = anime_tag_ranks[stl]
+                        # Tags definitorios (Historical, War, Swordplay, Cyberpunk, Superhero...) pesan mucho más
+                        weight_unit = 26.0 if stl == 'superhero' else (18.0 if stl == 'super power' else 16.0 * w_ref_spec)
+                        spec_hits_pts += weight_unit * t_rank
+                        spec_matched_names.append(disp_name or st_disp)
+
+                for gtl, gt_disp in rp['generic_tags'].items():
+                    if gtl in anime_tag_ranks:
+                        disp_name, t_rank = anime_tag_ranks[gtl]
+                        gen_hits_pts += 6.5 * t_rank
+                        gen_matched_names.append(disp_name or gt_disp)
+
+                # Normalizar similitud de tags específicos (esperar 3+ tags específicos fuertes = 100% de señal temática)
+                spec_denom = max(1.0, min(3.5, float(len(rp['specific_tags']))) * 14.0 * w_ref_spec) if rp['specific_tags'] else 1.0
+                spec_ratio = min(1.0, spec_hits_pts / spec_denom) if rp['specific_tags'] else 0.0
+                gen_ratio = min(1.0, gen_hits_pts / 16.0) if rp['generic_tags'] else 0.0
+
+                shared_ref_g = list(rp['genres'].intersection(anime_genres))
+                genre_ratio = (len(shared_ref_g) / max(1, min(3, len(rp['genres'])))) if rp['genres'] else 0.0
+
+                corec_strength = rp['co_recs'].get(anime.mal_id, 0)
+                corec_ratio = min(1.0, math.log2(corec_strength + 1) / 4.0) if corec_strength > 0 else 0.0
+                studio_hit = 1.0 if (rp['studio'] and anime.studio == rp['studio']) else 0.0
+
+                if rp['specific_tags']:
+                    # Si la referencia tiene tags específicos, la similitud depende principalmente de ellos y co-recs
+                    ref_sim = (
+                        0.62 * spec_ratio
+                        + 0.14 * gen_ratio
+                        + 0.12 * genre_ratio
+                        + 0.12 * max(corec_ratio, studio_hit * 0.7)
+                    )
+                    # Penalizar si NO coincide ningún tag específico ni co-recomendación (evita falsos positivos de Action+Revenge)
+                    if not spec_matched_names and corec_strength == 0:
+                        ref_sim *= 0.40
+                else:
+                    ref_sim = 0.45 * genre_ratio + 0.35 * gen_ratio + 0.20 * max(corec_ratio, studio_hit)
+
+                ref_sim = min(1.0, max(0.0, ref_sim))
+                ref_pts = ref_sim * 100.0
+
+                if ref_sim > best_ref_sim:
+                    best_ref_sim = ref_sim
+                    best_ref_pts = ref_pts
+                    best_ref_idx = r_idx
+                    best_ref_title = rp['title']
+                    ordered_feats = spec_matched_names[:3] + [x for x in gen_matched_names if x not in spec_matched_names][:2]
+                    if len(ordered_feats) < 3:
+                        for sg in shared_ref_g:
+                            if sg not in ordered_feats:
+                                ordered_feats.append(sg)
+                    best_ref_features = ordered_feats[:3]
+
+            if best_ref_title:
+                feat_txt = ', '.join(best_ref_features[:3]) if best_ref_features else 'temática y narrativa'
+                reasons.append(f"Parecido a '{best_ref_title}' ({feat_txt})")
+
+        # ETAPA 2: Calcular puntaje del perfil del usuario (para variar y ordenar según gustos personales)
+        user_profile_pts = 0.0
+
+        tag_scale = (w_tags / 38.0) if w_tags > 0 else 0.0
+        user_profile_pts += min(w_tags, tag_score_acc * tag_scale)
 
         # B) Similitud por Géneros y Preferencia Activa (hasta w_genres pts)
         genre_pts = sum(genre_weights.get(g, 0.0) for g in anime_genres) * 0.65
         if genre_clean and genre_clean.lower() not in ('sorprendeme', 'sorpréndeme', ''):
-            # Bonus por cumplir explícitamente la preferencia activa
             genre_pts += 8.0
         genre_scale = (w_genres / 20.0) if w_genres > 0 else 0.0
-        total_affinity += min(w_genres, genre_pts * genre_scale)
+        user_profile_pts += min(w_genres, genre_pts * genre_scale)
 
         # C) Co-recomendaciones comunitarias y Estudio (hasta w_corec + w_studio pts)
         if anime.mal_id in co_rec_scores and co_rec_scores[anime.mal_id] > 0:
             corec_scale = (w_corec / 14.0) if w_corec > 0 else 0.0
             co_pts = min(w_corec, math.log2(co_rec_scores[anime.mal_id] + 1) * 3.8 * corec_scale)
-            total_affinity += co_pts
+            user_profile_pts += co_pts
             if not netflix_mode:
                 reasons.append("Altamente co-recomendado por quienes vieron tus favoritos")
 
         if anime.studio and anime.studio in liked_studios:
-            total_affinity += w_studio
+            user_profile_pts += w_studio
             if not netflix_mode:
                 reasons.append(f"Producido por {anime.studio}, estudio de tus obras favoritas")
 
         # D) Explicación por cruce de Películas TMDb (Estilo Netflix) y Tags
-        if netflix_mode and tmdb_movie_titles:
+        if netflix_mode and tmdb_movie_titles and not active_refs:
             chosen_movie = tmdb_movie_titles[anime.mal_id % len(tmdb_movie_titles)]
             shared_movie_feats = tmdb_matched_tag_names + list(tmdb_target_genres.intersection(anime_genres))
             feat_str = ', '.join(shared_movie_feats[:3]) if shared_movie_feats else 'su atmósfera y ritmo'
             reasons.insert(0, f"Porque te gustó '{chosen_movie}': comparte {feat_str}")
-        elif tmdb_matched_tag_names and tmdb_movie_titles:
+        elif tmdb_matched_tag_names and tmdb_movie_titles and not active_refs:
             chosen_movie = tmdb_movie_titles[anime.mal_id % len(tmdb_movie_titles)]
             reasons.append(
                 f"Conecta con tu gusto por '{chosen_movie}' a través de {', '.join(tmdb_matched_tag_names)}"
@@ -756,11 +992,11 @@ def calibrate_and_recommend(
         # E) Ritmo / Duración (Pacing)
         if pacing and w_pacing > 0:
             if pacing == 'fast_12' and anime.episodes and 1 <= anime.episodes <= 13:
-                total_affinity += w_pacing
+                user_profile_pts += w_pacing
             elif pacing in ('deep_24', 'standard_24') and anime.episodes and 14 <= anime.episodes <= 30:
-                total_affinity += w_pacing
+                user_profile_pts += w_pacing
             elif pacing == 'movies' and (anime.type or '').lower() == 'movie':
-                total_affinity += w_pacing
+                user_profile_pts += w_pacing
 
         # F) Calidad objetiva y Consenso (Score + Miembros)
         score_val = float(anime.score) if anime.score else 7.2
@@ -768,13 +1004,18 @@ def calibrate_and_recommend(
         pop_scale = (w_pop / 6.0) if w_pop > 0 else 0.0
         score_pts = max(0.0, min(w_score, (score_val - 6.5) * 5.2 * score_scale))
         members_pts = min(w_pop, math.log10(max(10, anime.scored_by)) * 1.1 * pop_scale)
-        total_affinity += score_pts + members_pts
+        user_profile_pts += score_pts + members_pts
 
         # Proximidad temporal suave
         if liked_years and anime.season_year and w_year > 0:
             min_dist = min(abs(anime.season_year - y) for y in liked_years)
             if min_dist <= 3:
-                total_affinity += w_year
+                user_profile_pts += w_year
+
+        if active_refs:
+            total_affinity = best_ref_pts * w_ref_mult + user_profile_pts * w_ref_user_blend
+        else:
+            total_affinity = user_profile_pts
 
         # Escalar a porcentaje de afinidad realista con curva suave sobre techo teórico (52% a 98%)
         ratio = max(0.0, min(1.0, total_affinity / max_theoretical))
@@ -802,16 +1043,62 @@ def calibrate_and_recommend(
             'tags': matched_tags_for_card,
             'affinity_score': final_percentage,
             'match_reason': ' · '.join(reasons[:2]),
-            '_raw_score': (round(total_affinity, 3), score_val),
+            '_ref_sim': best_ref_sim,
+            '_ref_idx': best_ref_idx,
+            '_raw_score': (round(total_affinity, 3), round(best_ref_sim, 4), score_val),
         })
 
-    # Ordenar por afinidad descendente y nota
-    scored_candidates.sort(key=lambda x: x['_raw_score'], reverse=True)
+    # Aplicar Compuerta de Referencia (Etapa 1) + Balance Multireferencia (si hay varias referencias)
+    if active_refs:
+        gated = [c for c in scored_candidates if c['_ref_sim'] >= w_ref_min_sim]
+        if len(gated) >= limit:
+            pool_to_rank = gated
+        else:
+            # Fallback suave si el umbral es muy estricto: priorizar los más cercanos a la referencia
+            pool_to_rank = sorted(
+                scored_candidates,
+                key=lambda x: (round(x['_ref_sim'], 3), x['_raw_score']),
+                reverse=True,
+            )[:max(limit * 3, 15)]
 
-    # Limpiar campo interno y entregar exactamente `limit` (por defecto 5)
+        pool_to_rank.sort(key=lambda x: x['_raw_score'], reverse=True)
+
+        if len(active_refs) > 1:
+            # Selección equilibrada round-robin entre referencias, variando según perfil del usuario
+            buckets: Dict[int, List[Dict[str, Any]]] = {i: [] for i in range(len(active_refs))}
+            for item in pool_to_rank:
+                r_i = item['_ref_idx'] if item['_ref_idx'] in buckets else 0
+                buckets[r_i].append(item)
+
+            selected: List[Dict[str, Any]] = []
+            selected_ids: Set[int] = set()
+            while len(selected) < limit:
+                progressed = False
+                for r_i in range(len(active_refs)):
+                    while buckets[r_i] and buckets[r_i][0]['anime_id'] in selected_ids:
+                        buckets[r_i].pop(0)
+                    if buckets[r_i]:
+                        chosen = buckets[r_i].pop(0)
+                        selected.append(chosen)
+                        selected_ids.add(chosen['anime_id'])
+                        progressed = True
+                        if len(selected) >= limit:
+                            break
+                if not progressed:
+                    break
+            chosen_list = selected
+        else:
+            chosen_list = pool_to_rank[:limit]
+    else:
+        scored_candidates.sort(key=lambda x: x['_raw_score'], reverse=True)
+        chosen_list = scored_candidates[:limit]
+
+    # Limpiar campos internos y entregar exactamente `limit` (por defecto 5)
     final_results = []
-    for item in scored_candidates[:limit]:
+    for item in chosen_list:
         item.pop('_raw_score', None)
+        item.pop('_ref_sim', None)
+        item.pop('_ref_idx', None)
         final_results.append(item)
 
     return final_results

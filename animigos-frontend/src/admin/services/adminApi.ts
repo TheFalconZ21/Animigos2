@@ -471,6 +471,9 @@ export interface RecommenderWeights {
   pacing_bonus: number;
   year_proximity_bonus: number;
   reference_boost_multiplier: number;
+  reference_min_similarity: number;
+  reference_user_blend: number;
+  reference_specificity_bonus: number;
 }
 
 export async function getRecommenderWeights(): Promise<{

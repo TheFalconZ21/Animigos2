@@ -42,7 +42,7 @@ export const ADMIN_SEARCH_INDEX: SearchableAdminEntry[] = [
 
     // 4. Recomendador IA
     { id: 'sec-rec', tab: 'recommender', sectionLabel: 'Recomendador IA', categoryLabel: 'Motores & Algoritmos', title: 'Recomendador IA (Panorama Vital)', keywords: 'recomendador ia ab testing veredictos dona' },
-    { id: 'sub-rc-weights', tab: 'recommender', sectionLabel: 'Recomendador IA', categoryLabel: 'Sub-Vista', subViewId: 'weights', title: 'Laboratorio de Pesos (9 Sliders)', keywords: 'sliders calibrar pesos recomendador tags generos corec estudio score popularidad pacing referencia' },
+    { id: 'sub-rc-weights', tab: 'recommender', sectionLabel: 'Recomendador IA', categoryLabel: 'Sub-Vista', subViewId: 'weights', title: 'Laboratorio de Pesos (12 Sliders)', keywords: 'sliders calibrar pesos recomendador tags generos corec estudio score popularidad pacing referencia gate similitud' },
     { id: 'sub-rc-sat', tab: 'recommender', sectionLabel: 'Recomendador IA', categoryLabel: 'Sub-Vista', subViewId: 'satisfaction', title: 'Top Valoraciones & Análisis de Intención', keywords: 'top animes mejor valorados obras semilla intencion' },
     { id: 'sub-rc-conv', tab: 'recommender', sectionLabel: 'Recomendador IA', categoryLabel: 'Sub-Vista', subViewId: 'conversion', title: 'Conversión a Lista / Sesión', keywords: 'conversion mi lista watch party retencion' },
     { id: 'sub-rc-pref', tab: 'recommender', sectionLabel: 'Recomendador IA', categoryLabel: 'Sub-Vista', subViewId: 'preferences', title: 'Criterio: Similitud vs Gustos', keywords: 'similitud gustos perfil patrones busqueda' },

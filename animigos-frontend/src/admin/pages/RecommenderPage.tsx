@@ -33,6 +33,9 @@ const FALLBACK_REC_WEIGHTS: RecommenderWeights = {
     pacing_bonus: 5.0,
     year_proximity_bonus: 3.0,
     reference_boost_multiplier: 1.0,
+    reference_min_similarity: 0.28,
+    reference_user_blend: 0.45,
+    reference_specificity_bonus: 1.5,
 }
 
 interface RecommenderPageProps {
@@ -198,6 +201,9 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
                 pacing_bonus: 5.0,
                 year_proximity_bonus: 4.0,
                 reference_boost_multiplier: 1.2,
+                reference_min_similarity: 0.34,
+                reference_user_blend: 0.40,
+                reference_specificity_bonus: 1.8,
             })
         } else {
             setRecWeights({
@@ -209,7 +215,10 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
                 popularity_max_weight: 12.0,
                 pacing_bonus: 4.0,
                 year_proximity_bonus: 2.0,
-                reference_boost_multiplier: 0.9,
+                reference_boost_multiplier: 0.95,
+                reference_min_similarity: 0.26,
+                reference_user_blend: 0.55,
+                reference_specificity_bonus: 1.4,
             })
         }
     }
@@ -228,7 +237,7 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
     }, [recWeights])
 
     const subViewOptions: SubViewOption<RecommenderSubView>[] = [
-        { id: 'weights', label: 'Laboratorio de Pesos (9 Sliders)' },
+        { id: 'weights', label: 'Laboratorio de Pesos (12 Sliders)' },
         { id: 'satisfaction', label: 'Top Valoraciones & Intención', badge: `${stats.avgRating}★` },
         { id: 'conversion', label: 'Conversión a Lista / Sesión', badge: `${stats.conversionRate}%` },
         { id: 'preferences', label: 'Similitud vs Gustos', badge: `${stats.similarityChoicePct}%` },
@@ -314,9 +323,17 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
                                         { key: 'pacing_bonus', label: 'Ritmo / Duración Preferida (w_ritmo)', min: 0, max: 15, step: 0.5, unit: 'pts', desc: 'Bono cuando la duración del anime coincide con el pacing seleccionado (12 eps, 24 eps, películas).' },
                                         { key: 'year_proximity_bonus', label: 'Proximidad de Época (w_año)', min: 0, max: 12, step: 0.5, unit: 'pts', desc: 'Bono suave por estrenarse dentro de ±3 años respecto a tus favoritos.' },
                                         { key: 'reference_boost_multiplier', label: 'Multiplicador Obra Semilla (m_ref)', min: 0, max: 2, step: 0.05, unit: 'x', desc: 'Escala la influencia de la obra de referencia cuando el usuario busca "Parecido a...".' },
+                                        { key: 'reference_min_similarity', label: 'Compuerta Mínima de Referencia (g_min)', min: 0, max: 0.8, step: 0.02, unit: '%', desc: 'Similitud temática mínima obligatoria para que un candidato entre cuando el usuario da referencias.' },
+                                        { key: 'reference_user_blend', label: 'Balance Perfil vs Referencia (b_user)', min: 0, max: 1.0, step: 0.05, unit: '%', desc: 'Cuánto pesan las preferencias personales del usuario para variar/ordenar los candidatos que ya pasaron el filtro de referencia.' },
+                                        { key: 'reference_specificity_bonus', label: 'Especificidad de Tags Definitorios (s_idf)', min: 1.0, max: 2.5, step: 0.1, unit: 'x', desc: 'Prioriza tags clave (Historical, War, Swordplay, Cyberpunk) sobre tags genéricos (Action, Anti-Hero).' },
                                     ] as const).map((sl) => {
                                         const val = recWeights[sl.key]
-                                        const pctShare = sl.key !== 'reference_boost_multiplier' && theoreticalBaseMax > 0
+                                        const isRefControl =
+                                            sl.key === 'reference_boost_multiplier' ||
+                                            sl.key === 'reference_min_similarity' ||
+                                            sl.key === 'reference_user_blend' ||
+                                            sl.key === 'reference_specificity_bonus'
+                                        const pctShare = !isRefControl && theoreticalBaseMax > 0
                                             ? Math.round((val / theoreticalBaseMax) * 100)
                                             : null
                                         return (
@@ -331,7 +348,11 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
                                                                 </span>
                                                             )}
                                                             <span className="admin-badge admin-badge-info font-mono" style={{ fontSize: '0.78rem' }}>
-                                                                {sl.unit === 'x' ? `${val.toFixed(2)}x` : `${val.toFixed(1)} ${sl.unit}`}
+                                                                {sl.unit === 'x'
+                                                                    ? `${val.toFixed(2)}x`
+                                                                    : sl.unit === '%'
+                                                                        ? `${Math.round(val * 100)}%`
+                                                                        : `${val.toFixed(1)} ${sl.unit}`}
                                                             </span>
                                                         </div>
                                                     </div>
@@ -745,7 +766,7 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
                         style={{ backgroundColor: 'var(--admin-focus)', color: '#090B10', fontWeight: 600 }}
                     >
                         <SlidersHorizontal size={13} />
-                        <span>Calibrar Pesos (9 Sliders)</span>
+                        <span>Calibrar Pesos (12 Sliders)</span>
                     </button>
 
                     <button

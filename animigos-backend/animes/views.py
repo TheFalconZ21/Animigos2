@@ -1035,6 +1035,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
                 logging.getLogger(__name__).warning(f"Error sincronizando preferencias de calibración: {e}")
 
         reference_work = data.get('reference_work')
+        reference_works = data.get('reference_works')
         netflix_mode = bool(data.get('netflix_mode', False))
 
         recommendations = calibrate_and_recommend(
@@ -1050,6 +1051,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             preferred_year_min=preferred_year_min,
             preferred_year_max=preferred_year_max,
             reference_work=reference_work,
+            reference_works=reference_works,
             netflix_mode=netflix_mode,
             exclude_ids=exclude_ids,
             limit=limit,
