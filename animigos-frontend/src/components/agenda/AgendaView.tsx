@@ -124,9 +124,9 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
     }
     const formatoMinutos = formatoTiempo
 
-    // Filtrar animes con categoría 'esperando' (Esperando su estreno)
+    // Mostrar únicamente animes en categoría 'viendo'
     const activeItems = useMemo(() => {
-        return items.filter((it) => it.user_status !== 'esperando')
+        return items.filter((it) => it.user_status === 'viendo')
     }, [items])
 
     // 1. Cálculo del anime con el estreno más cercano para el KPI 2

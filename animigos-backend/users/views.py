@@ -590,10 +590,9 @@ def user_agenda_view(request):
         except Exception:
             pass
 
-        # Traer animes activos que el usuario está siguiendo (viendo, pendiente)
+        # Traer únicamente animes que el usuario tiene en categoría 'viendo'
         entries_qs = (
-            UserAnimeEntry.objects.filter(user=user)
-            .exclude(status__in=['dropeado', 'visto', 'esperando'])
+            UserAnimeEntry.objects.filter(user=user, status='viendo')
             .select_related('anime')
         )
         user_mal_ids = set(entries_qs.values_list('anime__mal_id', flat=True))

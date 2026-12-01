@@ -37,7 +37,7 @@ export function useAgenda() {
 
             if (previousData) {
                 const newItems = previousData.items
-                    .filter((item) => item.user_status !== 'esperando')
+                    .filter((item) => item.user_status === 'viendo')
                     .map((item) => {
                     if (item.entry_id === entryId) {
                         const newWatched = Math.max(0, episodesWatched)
@@ -127,7 +127,7 @@ export function useAgenda() {
 
     return {
         summary: data?.summary ?? { total_series: 0, total_episodes_behind: 0, up_to_date_count: 0, behind_count: 0, estimated_minutes: 0 },
-        items: (data?.items ?? []).filter((it) => it.user_status !== 'esperando'),
+        items: (data?.items ?? []).filter((it) => it.user_status === 'viendo'),
         suggestedAiring: data?.suggested_airing ?? [],
         isAuthenticated: Boolean(data?.is_authenticated ?? isAuthenticated),
         isLoading,
