@@ -847,6 +847,36 @@ def calibrate_algorithm(request):
     })
 
 
+@api_view(['GET', 'POST'])
+@permission_classes([IsAdminUser])
+def recommender_weights_view(request):
+    """
+    Obtiene o actualiza en vivo los pesos de cada variable del algoritmo Recomendador IA
+    (persiste en animes/data/recommender_weights.json y se aplica de inmediato en recommender.py).
+    """
+    from animes.recommender import (
+        DEFAULT_RECOMMENDER_WEIGHTS,
+        get_recommender_weights,
+        save_recommender_weights,
+    )
+
+    if request.method == 'POST':
+        payload = request.data.get('weights', request.data)
+        updated = save_recommender_weights(payload if isinstance(payload, dict) else {})
+        return Response({
+            'status': 'calibrated',
+            'message': 'Pesos del Recomendador IA actualizados y aplicados en vivo.',
+            'weights': updated,
+            'defaults': DEFAULT_RECOMMENDER_WEIGHTS,
+            'applied_at': timezone.now().isoformat(),
+        })
+
+    return Response({
+        'weights': get_recommender_weights(),
+        'defaults': DEFAULT_RECOMMENDER_WEIGHTS,
+    })
+
+
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def simulate_algorithm(request):

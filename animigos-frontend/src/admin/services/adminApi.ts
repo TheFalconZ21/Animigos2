@@ -461,6 +461,47 @@ export async function runRoomsCleanup(): Promise<{
   return res.json();
 }
 
+export interface RecommenderWeights {
+  tags_max_weight: number;
+  genres_max_weight: number;
+  corec_max_weight: number;
+  studio_bonus: number;
+  score_max_weight: number;
+  popularity_max_weight: number;
+  pacing_bonus: number;
+  year_proximity_bonus: number;
+  reference_boost_multiplier: number;
+}
+
+export async function getRecommenderWeights(): Promise<{
+  weights: RecommenderWeights;
+  defaults: RecommenderWeights;
+}> {
+  const res = await fetch(`${API_BASE_URL}/admin/recommender/weights/`, {
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: Error al obtener pesos del Recomendador IA`);
+  return res.json();
+}
+
+export async function saveRecommenderWeights(weights: RecommenderWeights): Promise<{
+  status: string;
+  message: string;
+  weights: RecommenderWeights;
+  defaults: RecommenderWeights;
+  applied_at: string;
+}> {
+  const res = await fetch(`${API_BASE_URL}/admin/recommender/weights/`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    body: JSON.stringify({ weights }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: Error al guardar pesos del Recomendador IA`);
+  return res.json();
+}
+
 export async function getAlgorithm(): Promise<AlgorithmResponse> {
   const res = await fetch(`${API_BASE_URL}/admin/algorithm/`, {
     headers: getAuthHeaders(),

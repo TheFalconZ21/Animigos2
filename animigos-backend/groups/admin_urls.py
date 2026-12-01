@@ -12,6 +12,7 @@ urlpatterns = [
     path('algorithm/', admin_views.algorithm_analytics, name='admin-algorithm'),
     path('algorithm/simulate/', admin_views.simulate_algorithm, name='admin-algorithm-simulate'),
     path('algorithm/calibrate/', admin_views.calibrate_algorithm, name='admin-algorithm-calibrate'),
+    path('recommender/weights/', admin_views.recommender_weights_view, name='admin-recommender-weights'),
     path('growth/', admin_views.growth_analytics, name='admin-growth'),
     path('users/', admin_views.admin_users_list, name='admin-users-list'),
     path('users/create/', admin_views.admin_create_user, name='admin-user-create'),

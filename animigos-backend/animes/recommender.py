@@ -1,12 +1,86 @@
+import json
 import math
+import os
 import re
 import logging
+from pathlib import Path
 from typing import List, Dict, Any, Set, Optional
 from django.db.models import Q, F
 from .models import Anime, AnimeRecommendation, ExternalReferenceMedia
 from .tmdb_service import TMDB_TO_ANIME_GENRES
 
 logger = logging.getLogger(__name__)
+
+RECOMMENDER_WEIGHTS_PATH = Path(__file__).resolve().parent / 'data' / 'recommender_weights.json'
+
+DEFAULT_RECOMMENDER_WEIGHTS: Dict[str, float] = {
+    'tags_max_weight': 38.0,
+    'genres_max_weight': 20.0,
+    'corec_max_weight': 14.0,
+    'studio_bonus': 8.0,
+    'score_max_weight': 14.0,
+    'popularity_max_weight': 6.0,
+    'pacing_bonus': 5.0,
+    'year_proximity_bonus': 3.0,
+    'reference_boost_multiplier': 1.0,
+}
+
+RECOMMENDER_WEIGHT_BOUNDS: Dict[str, tuple[float, float]] = {
+    'tags_max_weight': (0.0, 60.0),
+    'genres_max_weight': (0.0, 40.0),
+    'corec_max_weight': (0.0, 30.0),
+    'studio_bonus': (0.0, 20.0),
+    'score_max_weight': (0.0, 30.0),
+    'popularity_max_weight': (0.0, 20.0),
+    'pacing_bonus': (0.0, 15.0),
+    'year_proximity_bonus': (0.0, 12.0),
+    'reference_boost_multiplier': (0.0, 2.0),
+}
+
+_WEIGHTS_CACHE: Dict[str, Any] = {'mtime': None, 'data': dict(DEFAULT_RECOMMENDER_WEIGHTS)}
+
+
+def _sanitize_recommender_weights(raw: Optional[Dict[str, Any]]) -> Dict[str, float]:
+    merged = dict(DEFAULT_RECOMMENDER_WEIGHTS)
+    if isinstance(raw, dict):
+        for key, (lo, hi) in RECOMMENDER_WEIGHT_BOUNDS.items():
+            if key in raw and raw[key] is not None:
+                try:
+                    val = float(raw[key])
+                    if math.isfinite(val):
+                        merged[key] = round(max(lo, min(hi, val)), 2)
+                except (TypeError, ValueError):
+                    pass
+    return merged
+
+
+def get_recommender_weights() -> Dict[str, float]:
+    """Lee los pesos activos del Recomendador IA desde disco con caché por mtime."""
+    try:
+        if RECOMMENDER_WEIGHTS_PATH.exists():
+            mtime = os.path.getmtime(RECOMMENDER_WEIGHTS_PATH)
+            if _WEIGHTS_CACHE['mtime'] != mtime:
+                with open(RECOMMENDER_WEIGHTS_PATH, 'r', encoding='utf-8') as f:
+                    parsed = json.load(f)
+                _WEIGHTS_CACHE['data'] = _sanitize_recommender_weights(parsed)
+                _WEIGHTS_CACHE['mtime'] = mtime
+            return dict(_WEIGHTS_CACHE['data'])
+    except Exception as exc:
+        logger.warning('No se pudo leer recommender_weights.json, usando defaults: %s', exc)
+    return dict(DEFAULT_RECOMMENDER_WEIGHTS)
+
+
+def save_recommender_weights(raw_weights: Dict[str, Any]) -> Dict[str, float]:
+    """Valida, persiste en disco y actualiza en memoria los pesos del Recomendador IA."""
+    clean = _sanitize_recommender_weights(raw_weights)
+    RECOMMENDER_WEIGHTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = RECOMMENDER_WEIGHTS_PATH.with_suffix('.tmp')
+    with open(tmp_path, 'w', encoding='utf-8') as f:
+        json.dump(clean, f, indent=2)
+    os.replace(tmp_path, RECOMMENDER_WEIGHTS_PATH)
+    _WEIGHTS_CACHE['data'] = dict(clean)
+    _WEIGHTS_CACHE['mtime'] = os.path.getmtime(RECOMMENDER_WEIGHTS_PATH)
+    return clean
 
 # Regex estricto anti-secuelas para títulos en Romaji e Inglés
 SEQUEL_TITLE_REGEX = re.compile(
@@ -533,6 +607,30 @@ def calibrate_and_recommend(
         candidates_qs.order_by(F('score').desc(nulls_last=True), '-scored_by')[:450]
     )
 
+    w = get_recommender_weights()
+    w_tags = w['tags_max_weight']
+    w_genres = w['genres_max_weight']
+    w_corec = w['corec_max_weight']
+    w_studio = w['studio_bonus']
+    w_score = w['score_max_weight']
+    w_pop = w['popularity_max_weight']
+    w_pacing = w['pacing_bonus']
+    w_year = w['year_proximity_bonus']
+    w_ref_mult = w['reference_boost_multiplier']
+
+    base_max_theoretical = (
+        w_tags
+        + w_genres
+        + w_corec
+        + w_studio
+        + w_score
+        + w_pop
+        + (w_pacing if pacing else 0.0)
+        + (w_year if liked_years else 0.0)
+    )
+    ref_max_theoretical = (22.0 + 24.0 + 8.0 + 28.0) * w_ref_mult if ref_title else 0.0
+    max_theoretical = max(1.0, base_max_theoretical + ref_max_theoretical)
+
     scored_candidates = []
 
     for anime in candidates_list:
@@ -556,7 +654,7 @@ def calibrate_and_recommend(
         reasons: List[str] = []
         matched_tags_for_card: List[Dict[str, Any]] = []
 
-        # A) Similitud por Tags Granulares Ponderados de AniList (hasta 38 pts)
+        # A) Similitud por Tags Granulares Ponderados de AniList (hasta w_tags pts)
         tag_score_acc = 0.0
         top_matched_tag_names: List[str] = []
         tmdb_matched_tag_names: List[str] = []
@@ -579,15 +677,15 @@ def calibrate_and_recommend(
 
                 if tl in ref_tags:
                     if tl == 'superhero':
-                        total_affinity += 28.0 * t_rank
+                        total_affinity += 28.0 * t_rank * w_ref_mult
                         if 'Superhero' not in ref_matched_features:
                             ref_matched_features.insert(0, 'Superhero')
                     elif tl == 'super power':
-                        total_affinity += 18.0 * t_rank
+                        total_affinity += 18.0 * t_rank * w_ref_mult
                         if 'Super Power' not in ref_matched_features:
                             ref_matched_features.append('Super Power')
                     else:
-                        total_affinity += 14.0 * t_rank
+                        total_affinity += 14.0 * t_rank * w_ref_mult
                         if len(ref_matched_features) < 3 and t_name not in ref_matched_features:
                             ref_matched_features.append(t_name)
 
@@ -599,40 +697,43 @@ def calibrate_and_recommend(
                     if tl in tmdb_target_tags and len(tmdb_matched_tag_names) < 2:
                         tmdb_matched_tag_names.append(t_name)
 
-        total_affinity += min(38.0, tag_score_acc)
+        tag_scale = (w_tags / 38.0) if w_tags > 0 else 0.0
+        total_affinity += min(w_tags, tag_score_acc * tag_scale)
 
         # A2) Similitud directa con la Referencia Puntual ingresada por el usuario
         if ref_title:
             shared_ref_g = list(ref_genres.intersection(anime_genres))
             if shared_ref_g:
-                total_affinity += min(22.0, len(shared_ref_g) * 8.5)
+                total_affinity += min(22.0, len(shared_ref_g) * 8.5) * w_ref_mult
                 for sg in shared_ref_g[:2]:
                     if sg not in ref_matched_features:
                         ref_matched_features.append(sg)
             if anime.mal_id in ref_co_recs and ref_co_recs[anime.mal_id] > 0:
-                total_affinity += min(24.0, math.log2(ref_co_recs[anime.mal_id] + 1) * 6.0)
+                total_affinity += min(24.0, math.log2(ref_co_recs[anime.mal_id] + 1) * 6.0) * w_ref_mult
             if ref_studio and anime.studio == ref_studio:
-                total_affinity += 8.0
+                total_affinity += 8.0 * w_ref_mult
             if ref_matched_features or anime.mal_id in ref_co_recs:
                 feat_txt = ', '.join(ref_matched_features[:3]) if ref_matched_features else 'temática y narrativa'
                 reasons.append(f"Parecido a '{ref_title}' ({feat_txt}) + afín a tu perfil")
 
-        # B) Similitud por Géneros y Preferencia Activa (hasta 20 pts)
+        # B) Similitud por Géneros y Preferencia Activa (hasta w_genres pts)
         genre_pts = sum(genre_weights.get(g, 0.0) for g in anime_genres) * 0.65
         if genre_clean and genre_clean.lower() not in ('sorprendeme', 'sorpréndeme', ''):
             # Bonus por cumplir explícitamente la preferencia activa
             genre_pts += 8.0
-        total_affinity += min(20.0, genre_pts)
+        genre_scale = (w_genres / 20.0) if w_genres > 0 else 0.0
+        total_affinity += min(w_genres, genre_pts * genre_scale)
 
-        # C) Co-recomendaciones comunitarias y Estudio (hasta 22 pts)
+        # C) Co-recomendaciones comunitarias y Estudio (hasta w_corec + w_studio pts)
         if anime.mal_id in co_rec_scores and co_rec_scores[anime.mal_id] > 0:
-            co_pts = min(14.0, math.log2(co_rec_scores[anime.mal_id] + 1) * 3.8)
+            corec_scale = (w_corec / 14.0) if w_corec > 0 else 0.0
+            co_pts = min(w_corec, math.log2(co_rec_scores[anime.mal_id] + 1) * 3.8 * corec_scale)
             total_affinity += co_pts
             if not netflix_mode:
                 reasons.append("Altamente co-recomendado por quienes vieron tus favoritos")
 
         if anime.studio and anime.studio in liked_studios:
-            total_affinity += 8.0
+            total_affinity += w_studio
             if not netflix_mode:
                 reasons.append(f"Producido por {anime.studio}, estudio de tus obras favoritas")
 
@@ -653,28 +754,31 @@ def calibrate_and_recommend(
             )
 
         # E) Ritmo / Duración (Pacing)
-        if pacing:
+        if pacing and w_pacing > 0:
             if pacing == 'fast_12' and anime.episodes and 1 <= anime.episodes <= 13:
-                total_affinity += 5.0
+                total_affinity += w_pacing
             elif pacing in ('deep_24', 'standard_24') and anime.episodes and 14 <= anime.episodes <= 30:
-                total_affinity += 5.0
+                total_affinity += w_pacing
             elif pacing == 'movies' and (anime.type or '').lower() == 'movie':
-                total_affinity += 6.0
+                total_affinity += w_pacing
 
-        # F) Calidad objetiva y Consenso (Score + Miembros, hasta 20 pts)
+        # F) Calidad objetiva y Consenso (Score + Miembros)
         score_val = float(anime.score) if anime.score else 7.2
-        score_pts = max(0.0, min(14.0, (score_val - 6.5) * 5.2))
-        members_pts = min(6.0, math.log10(max(10, anime.scored_by)) * 1.1)
+        score_scale = (w_score / 14.0) if w_score > 0 else 0.0
+        pop_scale = (w_pop / 6.0) if w_pop > 0 else 0.0
+        score_pts = max(0.0, min(w_score, (score_val - 6.5) * 5.2 * score_scale))
+        members_pts = min(w_pop, math.log10(max(10, anime.scored_by)) * 1.1 * pop_scale)
         total_affinity += score_pts + members_pts
 
         # Proximidad temporal suave
-        if liked_years and anime.season_year:
+        if liked_years and anime.season_year and w_year > 0:
             min_dist = min(abs(anime.season_year - y) for y in liked_years)
             if min_dist <= 3:
-                total_affinity += 3.0
+                total_affinity += w_year
 
-        # Escalar a porcentaje de afinidad realista (74% a 99%)
-        final_percentage = int(min(99, max(74, round(62 + total_affinity * 0.45))))
+        # Escalar a porcentaje de afinidad realista con curva suave sobre techo teórico (52% a 98%)
+        ratio = max(0.0, min(1.0, total_affinity / max_theoretical))
+        final_percentage = int(min(98, max(52, round(50 + 48 * (ratio ** 1.45)))))
 
         if not reasons:
             g_list = list(anime_genres)[:2]
@@ -698,7 +802,7 @@ def calibrate_and_recommend(
             'tags': matched_tags_for_card,
             'affinity_score': final_percentage,
             'match_reason': ' · '.join(reasons[:2]),
-            '_raw_score': (final_percentage, round(total_affinity, 3), score_val),
+            '_raw_score': (round(total_affinity, 3), score_val),
         })
 
     # Ordenar por afinidad descendente y nota

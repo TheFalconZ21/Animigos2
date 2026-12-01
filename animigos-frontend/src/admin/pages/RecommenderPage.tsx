@@ -10,15 +10,30 @@ import {
     SlidersHorizontal,
     Tv,
     Eye,
-    ArrowUpRight
+    ArrowUpRight,
+    Save,
+    CheckCircle2,
+    RotateCcw
 } from 'lucide-react'
-import { getAlgorithm } from '../services/adminApi'
-import type { AlgorithmResponse, TopRatedAnimeRecItem } from '../services/adminApi'
+import { getAlgorithm, getRecommenderWeights, saveRecommenderWeights } from '../services/adminApi'
+import type { AlgorithmResponse, TopRatedAnimeRecItem, RecommenderWeights } from '../services/adminApi'
 import type { AdminTab } from '../components/AdminSidebar'
 import { AdminSubViewBar, useAdminSubView, type SubViewOption } from '../components/AdminSubViewBar'
 
 type ScopeFilter = 'all' | 'personal' | 'groups'
-type RecommenderSubView = 'satisfaction' | 'conversion' | 'preferences' | 'volume'
+type RecommenderSubView = 'weights' | 'satisfaction' | 'conversion' | 'preferences' | 'volume'
+
+const FALLBACK_REC_WEIGHTS: RecommenderWeights = {
+    tags_max_weight: 38.0,
+    genres_max_weight: 20.0,
+    corec_max_weight: 14.0,
+    studio_bonus: 8.0,
+    score_max_weight: 14.0,
+    popularity_max_weight: 6.0,
+    pacing_bonus: 5.0,
+    year_proximity_bonus: 3.0,
+    reference_boost_multiplier: 1.0,
+}
 
 interface RecommenderPageProps {
     onNavigateTab?: (tab: AdminTab, metricLabel?: string) => void
@@ -30,6 +45,10 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
     const [isLoading, setIsLoading] = useState(false)
     const [activeSubView, setActiveSubView] = useAdminSubView<RecommenderSubView>()
     const [activeDonutSegment, setActiveDonutSegment] = useState<string | null>(null)
+    const [recWeights, setRecWeights] = useState<RecommenderWeights>(FALLBACK_REC_WEIGHTS)
+    const [defaultRecWeights, setDefaultRecWeights] = useState<RecommenderWeights>(FALLBACK_REC_WEIGHTS)
+    const [isSavingWeights, setIsSavingWeights] = useState(false)
+    const [saveToast, setSaveToast] = useState<{ show: boolean; msg: string; isError?: boolean }>({ show: false, msg: '' })
 
     const topRatedAnimes: TopRatedAnimeRecItem[] = useMemo(() => {
         return algoData?.recommendation_satisfaction?.top_rated_animes || []
@@ -130,8 +149,17 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
 
     const fetchSatisfaction = () => {
         setIsLoading(true)
-        getAlgorithm()
-            .then(data => setAlgoData(data))
+        Promise.all([
+            getAlgorithm(),
+            getRecommenderWeights().catch(() => null),
+        ])
+            .then(([data, wData]) => {
+                setAlgoData(data)
+                if (wData?.weights) {
+                    setRecWeights(wData.weights)
+                    if (wData.defaults) setDefaultRecWeights(wData.defaults)
+                }
+            })
             .catch(err => console.error('Error fetching recommendation satisfaction:', err))
             .finally(() => setIsLoading(false))
     }
@@ -140,7 +168,67 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
         fetchSatisfaction()
     }, [])
 
+    const handleSaveWeights = async () => {
+        setIsSavingWeights(true)
+        try {
+            const res = await saveRecommenderWeights(recWeights)
+            if (res.weights) setRecWeights(res.weights)
+            setSaveToast({ show: true, msg: res.message || 'Pesos del Recomendador IA guardados y aplicados en vivo.' })
+            setTimeout(() => setSaveToast({ show: false, msg: '' }), 3500)
+        } catch (err) {
+            console.error('Error saving recommender weights:', err)
+            setSaveToast({ show: true, msg: 'Error al guardar la calibración del Recomendador IA.', isError: true })
+            setTimeout(() => setSaveToast({ show: false, msg: '' }), 4000)
+        } finally {
+            setIsSavingWeights(false)
+        }
+    }
+
+    const applyRecPreset = (preset: 'balanced' | 'deep-tags' | 'critical') => {
+        if (preset === 'balanced') {
+            setRecWeights({ ...defaultRecWeights })
+        } else if (preset === 'deep-tags') {
+            setRecWeights({
+                tags_max_weight: 50.0,
+                genres_max_weight: 24.0,
+                corec_max_weight: 12.0,
+                studio_bonus: 10.0,
+                score_max_weight: 8.0,
+                popularity_max_weight: 3.0,
+                pacing_bonus: 5.0,
+                year_proximity_bonus: 4.0,
+                reference_boost_multiplier: 1.2,
+            })
+        } else {
+            setRecWeights({
+                tags_max_weight: 28.0,
+                genres_max_weight: 18.0,
+                corec_max_weight: 20.0,
+                studio_bonus: 6.0,
+                score_max_weight: 24.0,
+                popularity_max_weight: 12.0,
+                pacing_bonus: 4.0,
+                year_proximity_bonus: 2.0,
+                reference_boost_multiplier: 0.9,
+            })
+        }
+    }
+
+    const theoreticalBaseMax = useMemo(() => {
+        return (
+            recWeights.tags_max_weight +
+            recWeights.genres_max_weight +
+            recWeights.corec_max_weight +
+            recWeights.studio_bonus +
+            recWeights.score_max_weight +
+            recWeights.popularity_max_weight +
+            recWeights.pacing_bonus +
+            recWeights.year_proximity_bonus
+        )
+    }, [recWeights])
+
     const subViewOptions: SubViewOption<RecommenderSubView>[] = [
+        { id: 'weights', label: 'Laboratorio de Pesos (9 Sliders)' },
         { id: 'satisfaction', label: 'Top Valoraciones & Intención', badge: `${stats.avgRating}★` },
         { id: 'conversion', label: 'Conversión a Lista / Sesión', badge: `${stats.conversionRate}%` },
         { id: 'preferences', label: 'Similitud vs Gustos', badge: `${stats.similarityChoicePct}%` },
@@ -160,17 +248,176 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
                     onSelectSubView={setActiveSubView}
                     onBack={() => setActiveSubView(null)}
                     rightActions={
-                        <button
-                            type="button"
-                            onClick={() => onNavigateTab?.('ratings', 'Auditoría de Notas Individuales')}
-                            className="admin-btn admin-btn-secondary d-inline-flex align-items-center gap-1.5 text-white"
-                        >
-                            <Star size={13} style={{ color: 'var(--admin-emerald)' }} />
-                            <span>Ir a Calificaciones</span>
-                            <ArrowUpRight size={13} />
-                        </button>
+                        activeSubView === 'weights' ? (
+                            <button
+                                type="button"
+                                onClick={handleSaveWeights}
+                                disabled={isSavingWeights}
+                                className="admin-btn d-inline-flex align-items-center gap-1.5"
+                                style={{ backgroundColor: 'var(--admin-emerald)', color: '#090B10', fontWeight: 600 }}
+                            >
+                                <Save size={14} />
+                                <span>{isSavingWeights ? 'Guardando...' : 'Guardar Calibración'}</span>
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => onNavigateTab?.('ratings', 'Auditoría de Notas Individuales')}
+                                className="admin-btn admin-btn-secondary d-inline-flex align-items-center gap-1.5 text-white"
+                            >
+                                <Star size={13} style={{ color: 'var(--admin-emerald)' }} />
+                                <span>Ir a Calificaciones</span>
+                                <ArrowUpRight size={13} />
+                            </button>
+                        )
                     }
                 />
+
+                {saveToast.show && (
+                    <div className="admin-correlative-bridge">
+                        <span className="text-white d-flex align-items-center gap-2">
+                            <CheckCircle2 size={15} style={{ color: saveToast.isError ? '#EF4444' : 'var(--admin-emerald)' }} />
+                            {saveToast.msg}
+                        </span>
+                    </div>
+                )}
+
+                {/* SUB-VISTA 0: LABORATORIO DE PESOS DEL RECOMENDADOR IA */}
+                {activeSubView === 'weights' && (
+                    <div className="admin-protagonist-stage">
+                        <div className="admin-chart-stage">
+                            <div>
+                                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                    <div>
+                                        <h2 className="admin-title m-0" style={{ fontSize: '1.15rem' }}>
+                                            Calibración de Ponderaciones del Recomendador IA
+                                        </h2>
+                                        <p className="admin-subtitle m-0 mt-0.5">
+                                            Ajusta el peso exacto de cada variable en el motor híbrido (aplicado en vivo en recommender.py)
+                                        </p>
+                                    </div>
+                                    <div className="admin-subview-switcher">
+                                        <button type="button" onClick={() => applyRecPreset('balanced')} className="admin-subview-pill">Preset Equilibrado</button>
+                                        <button type="button" onClick={() => applyRecPreset('deep-tags')} className="admin-subview-pill">Preset Afinidad Tags</button>
+                                        <button type="button" onClick={() => applyRecPreset('critical')} className="admin-subview-pill">Preset Consenso Crítico</button>
+                                    </div>
+                                </div>
+
+                                <div className="row g-3">
+                                    {([
+                                        { key: 'tags_max_weight', label: 'Tags Granulares AniList (w_tags)', min: 0, max: 60, step: 1, unit: 'pts', desc: 'Peso máximo de tropos y temáticas ponderadas (ej. Cyberpunk, Psychological, Coming of Age).' },
+                                        { key: 'genres_max_weight', label: 'Afinidad de Géneros (w_gen)', min: 0, max: 40, step: 1, unit: 'pts', desc: 'Peso máximo por coincidencia con géneros favoritos del perfil y filtro activo.' },
+                                        { key: 'corec_max_weight', label: 'Co-Recomendaciones Comunitarias (w_co)', min: 0, max: 30, step: 1, unit: 'pts', desc: 'Señal colaborativa basada en qué obras recomiendan quienes vieron tus favoritos.' },
+                                        { key: 'studio_bonus', label: 'Bono de Estudio Favorito (w_est)', min: 0, max: 20, step: 0.5, unit: 'pts', desc: 'Impulso adicional cuando el estudio de animación coincide con tus obras mejor valoradas.' },
+                                        { key: 'score_max_weight', label: 'Calidad Crítica MAL/AniList (w_nota)', min: 0, max: 30, step: 1, unit: 'pts', desc: 'Aporte de la calificación objetiva global de la comunidad (a partir de 6.5).' },
+                                        { key: 'popularity_max_weight', label: 'Consenso / Popularidad (w_pop)', min: 0, max: 20, step: 0.5, unit: 'pts', desc: 'Peso logarítmico del volumen de votantes para equilibrar joyas ocultas vs éxitos.' },
+                                        { key: 'pacing_bonus', label: 'Ritmo / Duración Preferida (w_ritmo)', min: 0, max: 15, step: 0.5, unit: 'pts', desc: 'Bono cuando la duración del anime coincide con el pacing seleccionado (12 eps, 24 eps, películas).' },
+                                        { key: 'year_proximity_bonus', label: 'Proximidad de Época (w_año)', min: 0, max: 12, step: 0.5, unit: 'pts', desc: 'Bono suave por estrenarse dentro de ±3 años respecto a tus favoritos.' },
+                                        { key: 'reference_boost_multiplier', label: 'Multiplicador Obra Semilla (m_ref)', min: 0, max: 2, step: 0.05, unit: 'x', desc: 'Escala la influencia de la obra de referencia cuando el usuario busca "Parecido a...".' },
+                                    ] as const).map((sl) => {
+                                        const val = recWeights[sl.key]
+                                        const pctShare = sl.key !== 'reference_boost_multiplier' && theoreticalBaseMax > 0
+                                            ? Math.round((val / theoreticalBaseMax) * 100)
+                                            : null
+                                        return (
+                                            <div key={sl.key} className="col-12 col-md-6">
+                                                <div className="p-3 rounded-2 h-100" style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border-subtle)' }}>
+                                                    <div className="d-flex justify-content-between align-items-center mb-1.5 gap-2">
+                                                        <span className="text-white fw-semibold" style={{ fontSize: '0.85rem' }}>{sl.label}</span>
+                                                        <div className="d-flex align-items-center gap-1.5">
+                                                            {pctShare !== null && (
+                                                                <span className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--admin-text-muted)' }}>
+                                                                    {pctShare}%
+                                                                </span>
+                                                            )}
+                                                            <span className="admin-badge admin-badge-info font-mono" style={{ fontSize: '0.78rem' }}>
+                                                                {sl.unit === 'x' ? `${val.toFixed(2)}x` : `${val.toFixed(1)} ${sl.unit}`}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <input
+                                                        type="range"
+                                                        min={sl.min}
+                                                        max={sl.max}
+                                                        step={sl.step}
+                                                        value={val}
+                                                        onChange={(e) =>
+                                                            setRecWeights((prev) => ({
+                                                                ...prev,
+                                                                [sl.key]: parseFloat(e.target.value),
+                                                            }))
+                                                        }
+                                                        className="form-range my-1"
+                                                    />
+                                                    <p className="admin-subtitle m-0" style={{ fontSize: '0.75rem' }}>{sl.desc}</p>
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="admin-decision-panel">
+                            <div>
+                                <span className="admin-kpi-kicker" style={{ color: 'var(--admin-focus)' }}>ECUACIÓN EN TIEMPO REAL</span>
+                                <h3 className="admin-title mt-1 mb-2" style={{ fontSize: '1rem' }}>Curva de Afinidad (% Match)</h3>
+                                <div className="p-3 rounded-2 font-mono mb-3" style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border-subtle)', fontSize: '0.78rem', color: 'var(--admin-text-primary)', lineHeight: 1.55 }}>
+                                    <div>Techo base: <strong style={{ color: 'var(--admin-emerald)' }}>{theoreticalBaseMax.toFixed(1)} pts</strong></div>
+                                    <div className="mt-1">r = clamp(Score / Techo, 0, 1)</div>
+                                    <div>Match% = round(50 + 48 · r^1.45)</div>
+                                </div>
+
+                                <div className="p-3 rounded-2 mb-3" style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border-subtle)' }}>
+                                    <div className="font-mono text-uppercase mb-2" style={{ fontSize: '0.7rem', color: 'var(--admin-text-muted)' }}>
+                                        Vista previa de calibración (sin saturar en 99%)
+                                    </div>
+                                    <div className="d-flex flex-column gap-1.5" style={{ fontSize: '0.78rem' }}>
+                                        {[
+                                            { label: 'Match excepcional (95% del techo)', r: 0.95 },
+                                            { label: 'Muy alto (85% del techo)', r: 0.85 },
+                                            { label: 'Alto (75% del techo)', r: 0.75 },
+                                            { label: 'Bueno (60% del techo)', r: 0.60 },
+                                        ].map((row) => {
+                                            const pct = Math.min(98, Math.max(52, Math.round(50 + 48 * Math.pow(row.r, 1.45))))
+                                            return (
+                                                <div key={row.label} className="d-flex justify-content-between align-items-center">
+                                                    <span style={{ color: 'var(--admin-text-secondary)' }}>{row.label}</span>
+                                                    <span className="admin-badge admin-badge-success font-mono">{pct}% Match</span>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
+
+                                <p className="admin-subtitle" style={{ fontSize: '0.78rem' }}>
+                                    Al cambiar cualquier slider, el techo teórico se recalcula automáticamente para que los porcentajes se mantengan calibrados entre <strong>55% y 98%</strong>.
+                                </p>
+                            </div>
+
+                            <div className="d-flex flex-column gap-2">
+                                <button
+                                    type="button"
+                                    onClick={handleSaveWeights}
+                                    disabled={isSavingWeights}
+                                    className="admin-btn w-100 d-flex align-items-center justify-content-center gap-2 py-2"
+                                    style={{ backgroundColor: 'var(--admin-emerald)', color: '#090B10', fontWeight: 600 }}
+                                >
+                                    <Save size={15} />
+                                    <span>{isSavingWeights ? 'Aplicando en vivo...' : 'Guardar y Aplicar en Vivo'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => applyRecPreset('balanced')}
+                                    className="admin-btn admin-btn-secondary w-100 d-flex align-items-center justify-content-center gap-2 py-2"
+                                >
+                                    <RotateCcw size={14} />
+                                    <span>Restaurar Valores por Defecto</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* SUB-VISTA 1: SATISFACCIÓN + TOP ANIMES + SIMILITUD VS PERFIL */}
                 {activeSubView === 'satisfaction' && (
@@ -490,6 +737,16 @@ export function RecommenderPage({ onNavigateTab }: RecommenderPageProps = {}) {
                             Salas Grupales
                         </button>
                     </div>
+
+                    <button
+                        type="button"
+                        onClick={() => setActiveSubView('weights')}
+                        className="admin-btn d-flex align-items-center gap-1.5"
+                        style={{ backgroundColor: 'var(--admin-focus)', color: '#090B10', fontWeight: 600 }}
+                    >
+                        <SlidersHorizontal size={13} />
+                        <span>Calibrar Pesos (9 Sliders)</span>
+                    </button>
 
                     <button
                         type="button"
