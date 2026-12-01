@@ -750,6 +750,8 @@ def _extract_reference_profile(
             matched_in_kw = False
             if kws_lower_list:
                 for kl in kws_lower_list:
+                    if kw_key == 'musical' and 'play or musical' in kl:
+                        continue
                     if kw_key == kl:
                         matched_in_kw = True
                         break
@@ -885,6 +887,17 @@ def _extract_reference_profile(
 
         if 'Drama' in ref_genres and not has_scifi and not has_fantasy and not has_war_or_action:
             anti_tags.update({'mecha', 'super power', 'magic', 'isekai', 'cyberpunk', 'robots'})
+
+        if 'War' in ref_genres and not has_music_genre:
+            for m_t in ('band', 'music', 'musical'):
+                anchor_tags.pop(m_t, None)
+            ref_tags.pop('band', None)
+
+        if 'Western' in genres_pool:
+            ref_tags['guns'] = 'Guns'
+            ref_tags['travel'] = 'Travel'
+            ref_tags['historical'] = 'Historical'
+            anchor_tags['guns'] = 'Guns'
 
     if ref_kind == 'anime':
         anchor_tags = {}
@@ -1204,13 +1217,13 @@ def calibrate_and_recommend(
 
         candidates_map: Dict[int, Anime] = {}
 
-        # 1A. Prioridad máxima: Tags Ancla (ej: |mafia|, |pirates|, |medieval|, |cyberpunk|, |space|) + co-recs
+        # 1A. Prioridad máxima: Tags Ancla (ej: |mafia|, |pirates|, |medieval|, |cyberpunk|, |space|, |romance|, |horror|) + co-recs
         if union_anchor_tags or union_corec_ids:
             anchor_q = Q()
             if union_corec_ids:
                 anchor_q |= Q(mal_id__in=union_corec_ids[:80])
             for anc in union_anchor_tags[:12]:
-                anchor_q |= Q(tags_cache__icontains=f"|{anc}|")
+                anchor_q |= Q(tags_cache__icontains=f"|{anc}|") | Q(genres__icontains=anc)
             for a in candidates_qs.filter(anchor_q).order_by(F('score').desc(nulls_last=True), '-scored_by')[:550]:
                 candidates_map[a.mal_id] = a
 
@@ -1294,7 +1307,9 @@ def calibrate_and_recommend(
 
         reasons: List[str] = []
         matched_tags_for_card: List[Dict[str, Any]] = []
-        anime_tag_ranks: Dict[str, tuple[str, float]] = {}
+        anime_tag_ranks: Dict[str, tuple[str, float]] = {
+            g.lower(): (g, 0.90) for g in anime_genres if isinstance(g, str) and g.strip()
+        }
 
         # A) Extraer tags del candidato y calcular afinidad con el perfil del usuario
         tag_score_acc = 0.0
