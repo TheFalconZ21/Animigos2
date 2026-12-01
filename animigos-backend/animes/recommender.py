@@ -287,7 +287,198 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'juegos mentales': ['Philosophy', 'Psychological', 'Plot Twist', 'Gambling'],
     'estrategia': ['Military', 'Politics', 'Philosophy', 'War'],
     'strategy': ['Military', 'Politics', 'Philosophy', 'War'],
+
+    # Música, Baile y Artes Escénicas (ej: La La Land, Bohemian Rhapsody, Whiplash, Coco)
+    'music': ['Music', 'Band', 'Musical', 'Performing Arts'],
+    'música': ['Music', 'Band', 'Musical', 'Performing Arts'],
+    'musician': ['Music', 'Band', 'Performing Arts'],
+    'músico': ['Music', 'Band', 'Performing Arts'],
+    'musical': ['Musical', 'Music', 'Performing Arts'],
+    'jazz': ['Music', 'Band', 'Performing Arts'],
+    'singer': ['Music', 'Idol', 'Performing Arts'],
+    'cantante': ['Music', 'Idol', 'Performing Arts'],
+    'concert': ['Music', 'Band', 'Idol', 'Performing Arts'],
+    'concierto': ['Music', 'Band', 'Idol', 'Performing Arts'],
+    'dance': ['Dancing', 'Music', 'Performing Arts'],
+    'dancing': ['Dancing', 'Music', 'Performing Arts'],
+    'baile': ['Dancing', 'Music', 'Performing Arts'],
+    'piano': ['Music', 'Classical Music', 'Performing Arts'],
+    'orchestra': ['Music', 'Classical Music', 'Performing Arts'],
+    'band': ['Band', 'Music', 'Rock Music'],
+    'rock': ['Rock Music', 'Band', 'Music'],
+
+    # Deportes y Competencia (ej: Rocky, Rush, Creed, Karate Kid, Ford v Ferrari)
+    'boxing': ['Boxing', 'Sports', 'Martial Arts', 'Tournament'],
+    'boxer': ['Boxing', 'Sports', 'Martial Arts'],
+    'boxeo': ['Boxing', 'Sports', 'Martial Arts', 'Tournament'],
+    'basketball': ['Basketball', 'Sports', 'School Club', 'Tournament'],
+    'baloncesto': ['Basketball', 'Sports', 'School Club', 'Tournament'],
+    'football': ['Football', 'Sports', 'Tournament'],
+    'soccer': ['Football', 'Sports', 'School Club', 'Tournament'],
+    'fútbol': ['Football', 'Sports', 'School Club', 'Tournament'],
+    'baseball': ['Baseball', 'Sports', 'School Club', 'Tournament'],
+    'béisbol': ['Baseball', 'Sports', 'School Club', 'Tournament'],
+    'tennis': ['Tennis', 'Sports', 'School Club', 'Tournament'],
+    'racing': ['Cars', 'Motorcycles', 'Sports', 'Tournament'],
+    'carreras': ['Cars', 'Motorcycles', 'Sports', 'Tournament'],
+    'martial arts': ['Martial Arts', 'Tournament', 'Action'],
+    'artes marciales': ['Martial Arts', 'Tournament', 'Action'],
+    'karate': ['Martial Arts', 'Sports', 'Tournament'],
+    'kung fu': ['Martial Arts', 'Action', 'Historical'],
+    'wrestling': ['Wrestling', 'Sports', 'Martial Arts'],
+    'athlete': ['Sports', 'Athletics', 'Tournament'],
+    'sport': ['Sports', 'Tournament'],
+    'deporte': ['Sports', 'Tournament'],
+
+    # Naturaleza, Animales, Dinosaurios, Islas y Piratas (ej: Jurassic World, The Lion King, Pirates of the Caribbean)
+    'dinosaur': ['Dinosaurs', 'Survival', 'Animals', 'Outdoor'],
+    'dinosaurio': ['Dinosaurs', 'Survival', 'Animals', 'Outdoor'],
+    'velociraptor': ['Dinosaurs', 'Survival', 'Animals'],
+    'jurassic': ['Dinosaurs', 'Survival', 'Animals', 'Science Fiction'],
+    'island': ['Survival', 'Outdoor', 'Travel', 'Lost Civilization'],
+    'isla': ['Survival', 'Outdoor', 'Travel', 'Lost Civilization'],
+    'jungle': ['Outdoor', 'Survival', 'Animals', 'Travel'],
+    'selva': ['Outdoor', 'Survival', 'Animals', 'Travel'],
+    'animal': ['Animals', 'Anthropomorphism', 'Outdoor'],
+    'lion': ['Animals', 'Royalty', 'Coming of Age', 'Tragedy'],
+    'león': ['Animals', 'Royalty', 'Coming of Age', 'Tragedy'],
+    'wolf': ['Animals', 'Outdoor', 'Mythology'],
+    'lobo': ['Animals', 'Outdoor', 'Mythology'],
+    'dog': ['Animals', 'Family Life', 'Iyashikei'],
+    'perro': ['Animals', 'Family Life', 'Iyashikei'],
+    'pirate': ['Pirates', 'Ships', 'Travel', 'Adventure'],
+    'pirata': ['Pirates', 'Ships', 'Travel', 'Adventure'],
+    'treasure': ['Travel', 'Lost Civilization', 'Adventure'],
+    'tesoro': ['Travel', 'Lost Civilization', 'Adventure'],
+    'ocean': ['Ships', 'Travel', 'Outdoor'],
+    'océano': ['Ships', 'Travel', 'Outdoor'],
+
+    # Drama Humano, Amistad, Coming of Age, Escuela, Prisión y Trabajo (ej: Forrest Gump, Intouchables, Shawshank)
+    'friendship': ['Coming of Age', 'School', 'Iyashikei'],
+    'amistad': ['Coming of Age', 'School', 'Iyashikei'],
+    'coming of age': ['Coming of Age', 'School', 'Drama'],
+    'adolescence': ['Coming of Age', 'School'],
+    'high school': ['School', 'Coming of Age', 'School Club'],
+    'secundaria': ['School', 'Coming of Age', 'School Club'],
+    'college': ['College', 'Coming of Age', 'Primarily Adult Cast'],
+    'university': ['College', 'Coming of Age', 'Primarily Adult Cast'],
+    'universidad': ['College', 'Coming of Age', 'Primarily Adult Cast'],
+    'teacher': ['Teacher', 'School', 'Coming of Age'],
+    'profesor': ['Teacher', 'School', 'Coming of Age'],
+    'orphan': ['Orphan', 'Coming of Age', 'Tragedy', 'Family Life'],
+    'huérfano': ['Orphan', 'Coming of Age', 'Tragedy', 'Family Life'],
+    'loss of loved one': ['Tragedy', 'Coming of Age', 'Drama'],
+    'grief': ['Tragedy', 'Drama', 'Philosophy'],
+    'duelo': ['Tragedy', 'Drama', 'Philosophy'],
+    'prison': ['Prison', 'Crime', 'Survival', 'Primarily Adult Cast'],
+    'prisión': ['Prison', 'Crime', 'Survival', 'Primarily Adult Cast'],
+    'escape': ['Survival', 'Prison', 'Crime', 'Fugitive'],
+    'fuga': ['Survival', 'Prison', 'Crime', 'Fugitive'],
+    'lawyer': ['Work', 'Crime', 'Politics', 'Primarily Adult Cast'],
+    'abogado': ['Work', 'Crime', 'Politics', 'Primarily Adult Cast'],
+    'journalist': ['Work', 'Conspiracy', 'Mystery', 'Primarily Adult Cast'],
+    'periodista': ['Work', 'Conspiracy', 'Mystery', 'Primarily Adult Cast'],
+    'workplace': ['Work', 'Office', 'Primarily Adult Cast'],
+    'office': ['Office', 'Work', 'Primarily Adult Cast'],
+    'oficina': ['Office', 'Work', 'Primarily Adult Cast'],
+    'based on true story': ['Biographical', 'Historical', 'Drama'],
+    'biography': ['Biographical', 'Historical', 'Drama'],
+    'biopic': ['Biographical', 'Historical', 'Drama'],
+
+    # Gastronomía y Medicina (ej: Ratatouille, The Bear, House M.D., Grey's Anatomy)
+    'chef': ['Food', 'Work', 'Primarily Adult Cast'],
+    'cooking': ['Food', 'Work', 'Iyashikei'],
+    'cocina': ['Food', 'Work', 'Iyashikei'],
+    'restaurant': ['Food', 'Work', 'Iyashikei'],
+    'restaurante': ['Food', 'Work', 'Iyashikei'],
+    'doctor': ['Medicine', 'Work', 'Primarily Adult Cast'],
+    'médico': ['Medicine', 'Work', 'Primarily Adult Cast'],
+    'hospital': ['Medicine', 'Work', 'Drama'],
+    'surgeon': ['Medicine', 'Work', 'Drama'],
+    'medicine': ['Medicine', 'Work'],
+    'medicina': ['Medicine', 'Work'],
+
+    # Psíquicos, IA, Vampiros, Fantasmas, Atracos, Western y Espías (ej: Lucy, John Wick, Ocean's 11, Twilight)
+    'telepathy': ['Esper', 'Super Power', 'Psychological'],
+    'telepatía': ['Esper', 'Super Power', 'Psychological'],
+    'telekinesis': ['Esper', 'Super Power', 'Action'],
+    'psychic': ['Esper', 'Super Power', 'Psychological', 'Supernatural'],
+    'psíquico': ['Esper', 'Super Power', 'Psychological', 'Supernatural'],
+    'artificial intelligence': ['Artificial Intelligence', 'Cyberpunk', 'Philosophy', 'Robots'],
+    'inteligencia artificial': ['Artificial Intelligence', 'Cyberpunk', 'Philosophy', 'Robots'],
+    'dna': ['Sci-Fi', 'Medicine', 'Survival', 'Body Horror'],
+    'vampire': ['Vampire', 'Supernatural', 'Dark Fantasy', 'Gore'],
+    'vampiro': ['Vampire', 'Supernatural', 'Dark Fantasy', 'Gore'],
+    'ghost': ['Ghost', 'Supernatural', 'Mystery', 'Horror'],
+    'fantasma': ['Ghost', 'Supernatural', 'Mystery', 'Horror'],
+    'haunted': ['Ghost', 'Horror', 'Supernatural', 'Mystery'],
+    'heist': ['Crime', 'Conspiracy', 'Noir', 'Guns'],
+    'atraco': ['Crime', 'Conspiracy', 'Noir', 'Guns'],
+    'robbery': ['Crime', 'Guns', 'Noir'],
+    'thief': ['Crime', 'Fugitive', 'Action'],
+    'ladrón': ['Crime', 'Fugitive', 'Action'],
+    'assassin': ['Assassins', 'Crime', 'Guns', 'Action'],
+    'asesino': ['Assassins', 'Crime', 'Guns', 'Action'],
+    'hitman': ['Assassins', 'Crime', 'Guns', 'Noir'],
+    'spy': ['Espionage', 'Conspiracy', 'Guns', 'Action'],
+    'espía': ['Espionage', 'Conspiracy', 'Guns', 'Action'],
+    'secret agent': ['Espionage', 'Conspiracy', 'Guns', 'Action'],
+    'western': ['Guns', 'Historical', 'Travel', 'Outlaw'],
+    'cowboy': ['Guns', 'Historical', 'Travel'],
+    'bounty hunter': ['Guns', 'Crime', 'Travel', 'Primarily Adult Cast'],
+    'kidnapping': ['Crime', 'Thriller', 'Suspense'],
+    'secuestro': ['Crime', 'Thriller', 'Suspense'],
+    'cult': ['Cult', 'Conspiracy', 'Psychological', 'Horror'],
+    'secta': ['Cult', 'Conspiracy', 'Psychological', 'Horror'],
+    'wizard': ['Magic', 'Fantasy', 'School', 'Mythology'],
+    'mago': ['Magic', 'Fantasy', 'School', 'Mythology'],
+
+    # Romance, Familia, Cuentos, Parodia y Viajes (ej: Toy Story, Shrek, Titanic, About Time)
+    'romantic comedy': ['Romance', 'Heterosexual', 'Slapstick', 'Comedy'],
+    'love triangle': ['Love Triangle', 'Romance', 'Drama'],
+    'first love': ['Romance', 'Coming of Age', 'School'],
+    'primer amor': ['Romance', 'Coming of Age', 'School'],
+    'marriage': ['Family Life', 'Romance', 'Primarily Adult Cast'],
+    'matrimonio': ['Family Life', 'Romance', 'Primarily Adult Cast'],
+    'fairy tale': ['Fairy Tale', 'Magic', 'Fantasy', 'Mythology'],
+    'cuento de hadas': ['Fairy Tale', 'Magic', 'Fantasy', 'Mythology'],
+    'princess': ['Royalty', 'Fairy Tale', 'Fantasy'],
+    'princesa': ['Royalty', 'Fairy Tale', 'Fantasy'],
+    'toy': ['Kids', 'Anthropomorphism', 'Coming of Age'],
+    'juguete': ['Kids', 'Anthropomorphism', 'Coming of Age'],
+    'satire': ['Satire', 'Parody', 'Comedy', 'Politics'],
+    'sátira': ['Satire', 'Parody', 'Comedy', 'Politics'],
+    'parody': ['Parody', 'Satire', 'Slapstick', 'Meta'],
+    'parodia': ['Parody', 'Satire', 'Slapstick', 'Meta'],
+    'road trip': ['Travel', 'Coming of Age', 'Outdoor'],
+    'viaje': ['Travel', 'Coming of Age', 'Outdoor'],
 }
+
+_OFFICIAL_ANILIST_TAGS_CACHE: Optional[Dict[str, str]] = None
+
+
+def _get_official_anilist_tags_map() -> Dict[str, str]:
+    """Construye y cachea el diccionario de tags oficiales de AniList presentes en la BD."""
+    global _OFFICIAL_ANILIST_TAGS_CACHE
+    if _OFFICIAL_ANILIST_TAGS_CACHE is not None:
+        return _OFFICIAL_ANILIST_TAGS_CACHE
+
+    tag_map: Dict[str, str] = {}
+    try:
+        for tags_list in Anime.objects.exclude(tags_data=[]).values_list('tags_data', flat=True).iterator(chunk_size=1500):
+            if not isinstance(tags_list, list):
+                continue
+            for t in tags_list:
+                if not isinstance(t, dict) or t.get('spoiler'):
+                    continue
+                name = str(t.get('name') or '').strip()
+                nl = name.lower()
+                if len(nl) >= 4 and nl not in tag_map:
+                    tag_map[nl] = name
+    except Exception as exc:
+        logger.warning('No se pudo indexar tags oficiales de AniList: %s', exc)
+    _OFFICIAL_ANILIST_TAGS_CACHE = tag_map
+    return tag_map
 
 
 GENERIC_REFERENCE_TAGS: Set[str] = {
@@ -452,6 +643,23 @@ def _extract_reference_profile(
             if is_matched:
                 for mt in mapped_tags:
                     ref_tags[mt.lower()] = mt
+
+        # Cruce automático directo: si una keyword de TMDb coincide con un tag oficial de AniList, agregarlo
+        if raw_kws:
+            official_tags = _get_official_anilist_tags_map()
+            for k in raw_kws:
+                kl = str(k).lower().strip()
+                if not kl:
+                    continue
+                candidates_k = [kl]
+                if kl.endswith('s') and len(kl) > 4:
+                    candidates_k.append(kl[:-1])
+                elif len(kl) > 4:
+                    candidates_k.append(kl + 's')
+                for ck in candidates_k:
+                    if ck in official_tags:
+                        ref_tags[ck] = official_tags[ck]
+                        break
 
     specific_tags = {k: v for k, v in ref_tags.items() if k not in GENERIC_REFERENCE_TAGS}
     generic_tags = {k: v for k, v in ref_tags.items() if k in GENERIC_REFERENCE_TAGS}
