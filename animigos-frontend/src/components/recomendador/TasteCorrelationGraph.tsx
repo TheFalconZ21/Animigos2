@@ -1,11 +1,8 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { navigate } from '../../utils/navigation'
 import {
     Network,
-    Flame,
     Sparkles,
-    Compass,
-    Layers,
     Check,
     Filter,
     ChevronDown,
@@ -150,7 +147,6 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
     accentColor = '#e8508f',
     onSelectTagFilter,
 }) => {
-    const [activeTab, setActiveTab] = useState<'graph' | 'combos'>('graph')
     const [selectedTaxonomies, setSelectedTaxonomies] = useState<TaxonomyFilterId[]>([
         'main_tags',
         'secondary_tags',
@@ -161,7 +157,6 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
     ])
     const [scoreFilter, setScoreFilter] = useState<ScoreFilterMode>('all')
     const [colorMode, setColorMode] = useState<ColorMode>('score')
-    const [comboSortBy, setComboSortBy] = useState<'synergy' | 'score' | 'count'>('synergy')
     const [howItWorksOpen, setHowItWorksOpen] = useState<boolean>(true)
 
     // Interacción: clic fija un género/taxonomía individual para poder inspeccionar el icono "i" arriba a la derecha
@@ -169,6 +164,84 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
     const [hoveredChordKey, setHoveredChordKey] = useState<string | null>(null)
     const [hoveredInfoTarget, setHoveredInfoTarget] = useState<'canvas' | 'inspector' | TaxonomyFilterId | null>(null)
+
+    // Modo "género en el centro": el género seleccionado viaja suavemente hacia el centro del círculo
+    // (focusP: 0 = en su posición original del anillo, 1 = centrado con sus conexiones ordenadas)
+    const [displayedId, setDisplayedId] = useState<string | null>(null)
+    const [focusP, setFocusP] = useState<number>(0)
+    const focusPRef = useRef<number>(0)
+    const animRef = useRef<{ raf: number | null; token: number }>({ raf: null, token: 0 })
+    const selectedIdRef = useRef<string | null>(null)
+    const svgRef = useRef<SVGSVGElement | null>(null)
+
+    selectedIdRef.current = selectedNodeId
+
+    const animateFocus = useCallback((to: number, ms: number, onDone?: () => void) => {
+        const anim = animRef.current
+        anim.token += 1
+        const token = anim.token
+        if (anim.raf !== null) cancelAnimationFrame(anim.raf)
+        const from = focusPRef.current
+        if (from === to) {
+            anim.raf = null
+            onDone?.()
+            return
+        }
+        const duration = Math.max(1, ms * Math.abs(to - from))
+        const startTime = performance.now()
+        const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+        const step = (now: number) => {
+            if (token !== anim.token) return
+            const t = Math.min(1, (now - startTime) / duration)
+            const value = from + (to - from) * ease(t)
+            focusPRef.current = value
+            setFocusP(value)
+            if (t < 1) {
+                anim.raf = requestAnimationFrame(step)
+            } else {
+                anim.raf = null
+                onDone?.()
+            }
+        }
+        anim.raf = requestAnimationFrame(step)
+    }, [])
+
+    // Secuencia: si había otro género centrado, primero vuelve a su sitio; después el nuevo toma el centro
+    useEffect(() => {
+        if (selectedNodeId === displayedId) {
+            if (selectedNodeId && focusPRef.current < 1) animateFocus(1, 650)
+            return
+        }
+        if (displayedId) {
+            animateFocus(0, 450, () => setDisplayedId(selectedIdRef.current))
+        } else {
+            setDisplayedId(selectedNodeId)
+        }
+    }, [selectedNodeId, displayedId, animateFocus])
+
+    useEffect(() => {
+        return () => {
+            if (animRef.current.raf !== null) cancelAnimationFrame(animRef.current.raf)
+            animRef.current.token += 1
+        }
+    }, [])
+
+    // Clic fuera del diagrama: el género centrado vuelve a su posición original
+    // (los controles del panel lateral no cuentan como "fuera" para no perder la selección al usarlos)
+    useEffect(() => {
+        if (!selectedNodeId) return
+        const handler = (ev: MouseEvent) => {
+            const target = ev.target as Node | null
+            if (!target) return
+            if (svgRef.current && svgRef.current.contains(target)) return
+            if (target instanceof Element && target.closest('.rec-chord-sidebar button, .rec-chord-sidebar a, .rec-chord-sidebar select, .rec-chord-sidebar input, .rec-chord-sidebar label')) {
+                return
+            }
+            setSelectedNodeId(null)
+        }
+        document.addEventListener('mousedown', handler)
+        return () => document.removeEventListener('mousedown', handler)
+    }, [selectedNodeId])
 
     const toggleTaxonomy = (id: TaxonomyFilterId) => {
         setSelectedTaxonomies((prev) => {
@@ -532,8 +605,23 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
         return { arcs, chords, cx, cy, outerR, innerR }
     }, [computedDataset])
 
-    // Nodo efectivo: prioridad a hover temporal sobre un nodo, luego al nodo fijado con clic, luego al primero
-    const effectiveNodeId = hoveredNodeId || selectedNodeId
+    // Si el género seleccionado desaparece (por ejemplo al cambiar los filtros de taxonomía), se desfija
+    useEffect(() => {
+        if (selectedNodeId && !chordLayout.arcs.some((a) => a.id === selectedNodeId)) {
+            setSelectedNodeId(null)
+        }
+    }, [chordLayout.arcs, selectedNodeId])
+
+    // Modo centrado: activo mientras el género viaja al centro, permanece centrado o vuelve a su sitio
+    const focusArc = useMemo(
+        () => (displayedId ? chordLayout.arcs.find((a) => a.id === displayedId) || null : null),
+        [displayedId, chordLayout.arcs]
+    )
+    const focusActive = focusArc !== null && focusP > 0.001
+    const focusId = focusActive && focusArc ? focusArc.id : null
+
+    // Nodo efectivo: en modo centrado manda el género centrado; si no, hover temporal y luego el nodo fijado con clic
+    const effectiveNodeId = focusId || hoveredNodeId || selectedNodeId
 
     const activeChord = useMemo(() => {
         if (!hoveredChordKey) return null
@@ -563,17 +651,6 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
         }
         return set
     }, [effectiveNodeId, hoveredChordKey, activeChord, chordLayout.chords])
-
-    const sortedCombos = useMemo(() => {
-        const list = [...computedDataset.combos]
-        if (comboSortBy === 'score') {
-            return list.sort((a, b) => (b.mean_score ?? 0) - (a.mean_score ?? 0) || b.count - a.count)
-        }
-        if (comboSortBy === 'count') {
-            return list.sort((a, b) => b.count - a.count || (b.mean_score ?? 0) - (a.mean_score ?? 0))
-        }
-        return list.sort((a, b) => b.affinity_pct - a.affinity_pct || b.count - a.count)
-    }, [computedDataset.combos, comboSortBy])
 
     const handleToggleSelectNode = (nodeId: string, label: string) => {
         setHoveredChordKey(null)
@@ -637,6 +714,32 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
         ? getTagDescription(activeArc.label, activeArc.category, activeArc.is_main_tag)
         : ''
 
+    // Geometría del modo centrado: posición del género en el anillo -> centro del círculo (según focusP)
+    const diagramCx = chordLayout.cx ?? 310
+    const diagramCy = chordLayout.cy ?? 275
+    const ringMidR = ((chordLayout.outerR ?? 186) + (chordLayout.innerR ?? 171)) / 2
+    const hubOrigin = focusArc
+        ? polarToCartesian(diagramCx, diagramCy, ringMidR, focusArc.midAngle)
+        : { x: diagramCx, y: diagramCy }
+    const hubPos = {
+        x: hubOrigin.x + (diagramCx - hubOrigin.x) * focusP,
+        y: hubOrigin.y + (diagramCy - hubOrigin.y) * focusP,
+    }
+    const hubR = 7 + (34 - 7) * focusP
+    const focusSpokes =
+        focusActive && focusArc
+            ? chordLayout.chords
+                  .filter((ch) => ch.source === focusArc.id || ch.target === focusArc.id)
+                  .map((ch) => {
+                      const otherIsTarget = ch.source === focusArc.id
+                      const otherArc = otherIsTarget ? ch.tgtArc : ch.srcArc
+                      const a0 = otherIsTarget ? ch.t0 : ch.s0
+                      const a1 = otherIsTarget ? ch.t1 : ch.s1
+                      return { ch, otherArc, mid: (a0 + a1) / 2 }
+                  })
+            : []
+    const maxSpokeStrength = Math.max(1, ...focusSpokes.map((s) => s.ch.strength))
+
     return (
         <section className="rec-analytics-card mb-4">
             {/* Cabecera del módulo */}
@@ -651,27 +754,11 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                     <h3 className="rec-analytics-title mb-0">{archetypeTitle}</h3>
                 </div>
 
-                <div className="rec-analytics-tabs">
-                    <button
-                        type="button"
-                        className={`rec-analytics-tab ${activeTab === 'graph' ? 'active' : ''}`}
-                        onClick={() => setActiveTab('graph')}
-                    >
-                        <Compass size={14} /> Diagrama de Cuerdas
-                    </button>
-                    <button
-                        type="button"
-                        className={`rec-analytics-tab ${activeTab === 'combos' ? 'active' : ''}`}
-                        onClick={() => setActiveTab('combos')}
-                    >
-                        <Layers size={14} /> Matriz Cantidad vs. Nota ({computedDataset.combos.length})
-                    </button>
-                </div>
             </div>
 
             <p className="rec-analytics-desc mb-3">{archetypeDesc}</p>
 
-            {activeTab === 'graph' ? (
+            {(
                 <div className="rec-chord-layout">
                     {/* Columna Izquierda: Diagrama Circular de Cuerdas (Chord Diagram) */}
                     <div className="rec-chord-canvas-wrap position-relative">
@@ -706,10 +793,12 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                             <>
                                 <div className="position-relative w-100 d-flex justify-content-center">
                                     <svg
+                                        ref={svgRef}
                                         viewBox="0 0 620 550"
                                         className="rec-chord-svg"
                                         role="img"
                                         aria-label="Diagrama de cuerdas de conexiones entre etiquetas y nota media"
+                                        onClick={() => setSelectedNodeId(null)}
                                     >
                                         <defs>
                                             <radialGradient id="chordCenterVoid" cx="50%" cy="50%" r="50%">
@@ -731,6 +820,26 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
 
                                         {/* Cuerdas interiores (Ribbons Bézier) */}
                                         {chordLayout.chords.map((ch) => {
+                                            // Modo centrado: las cuerdas ajenas al género central se oscurecen para no molestar
+                                            if (focusId !== null) {
+                                                const involvesFocus = ch.source === focusId || ch.target === focusId
+                                                const baseOpacity = 0.34
+                                                const focusOpacity = involvesFocus
+                                                    ? baseOpacity * (1 - focusP)
+                                                    : baseOpacity + (0.035 - baseOpacity) * focusP
+                                                const ribbonColor =
+                                                    colorMode === 'palette' ? ch.srcArc.paletteColor : ch.scoreColor
+                                                return (
+                                                    <path
+                                                        key={ch.key}
+                                                        d={ch.path}
+                                                        fill={ribbonColor}
+                                                        fillOpacity={focusOpacity}
+                                                        style={{ pointerEvents: 'none' }}
+                                                    />
+                                                )
+                                            }
+
                                             const isNodeActive =
                                                 effectiveNodeId !== null &&
                                                 (ch.source === effectiveNodeId || ch.target === effectiveNodeId)
@@ -774,9 +883,86 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                         setHoveredNodeId(null)
                                                     }}
                                                     onMouseLeave={() => setHoveredChordKey(null)}
+                                                    onClick={(e) => e.stopPropagation()}
                                                 />
                                             )
                                         })}
+
+                                        {/* Líneas ordenadas desde el género central hacia cada género conectado */}
+                                        {focusActive &&
+                                            focusArc &&
+                                            focusSpokes.map(({ ch, otherArc, mid }) => {
+                                                const end = polarToCartesian(
+                                                    chordLayout.cx || 310,
+                                                    chordLayout.cy || 275,
+                                                    (chordLayout.innerR || 171) - 3,
+                                                    mid
+                                                )
+                                                const labelPt = polarToCartesian(
+                                                    chordLayout.cx || 310,
+                                                    chordLayout.cy || 275,
+                                                    (chordLayout.innerR || 171) - 20,
+                                                    mid
+                                                )
+                                                const isSpokeHovered =
+                                                    hoveredChordKey === ch.key || hoveredNodeId === otherArc.id
+                                                const anyHover = hoveredChordKey !== null || hoveredNodeId !== null
+                                                const spokeColor =
+                                                    colorMode === 'palette' ? otherArc.paletteColor : ch.scoreColor
+                                                const spokeWidth =
+                                                    2.2 + (ch.strength / maxSpokeStrength) * 11 + (isSpokeHovered ? 2 : 0)
+                                                const spokeOpacity = isSpokeHovered ? 1 : anyHover ? 0.3 : 0.82
+                                                return (
+                                                    <g key={`spoke-${ch.key}`} opacity={focusP}>
+                                                        <line
+                                                            x1={hubPos.x}
+                                                            y1={hubPos.y}
+                                                            x2={end.x}
+                                                            y2={end.y}
+                                                            stroke={spokeColor}
+                                                            strokeWidth={spokeWidth}
+                                                            strokeLinecap="round"
+                                                            strokeOpacity={spokeOpacity}
+                                                            style={{ pointerEvents: 'none' }}
+                                                        />
+                                                        {focusP > 0.85 && focusSpokes.length <= 30 && (
+                                                            <text
+                                                                x={labelPt.x}
+                                                                y={labelPt.y}
+                                                                textAnchor="middle"
+                                                                dominantBaseline="central"
+                                                                fill="#ffffff"
+                                                                fontSize="9.5"
+                                                                fontWeight="800"
+                                                                style={{
+                                                                    pointerEvents: 'none',
+                                                                    paintOrder: 'stroke',
+                                                                    stroke: '#09090d',
+                                                                    strokeWidth: 3,
+                                                                }}
+                                                            >
+                                                                {ch.strength}
+                                                            </text>
+                                                        )}
+                                                        <line
+                                                            x1={hubPos.x}
+                                                            y1={hubPos.y}
+                                                            x2={end.x}
+                                                            y2={end.y}
+                                                            stroke="transparent"
+                                                            strokeWidth={spokeWidth + 12}
+                                                            strokeLinecap="round"
+                                                            style={{ cursor: 'pointer', pointerEvents: focusP > 0.9 ? 'stroke' : 'none' }}
+                                                            onMouseEnter={() => {
+                                                                setHoveredChordKey(ch.key)
+                                                                setHoveredNodeId(null)
+                                                            }}
+                                                            onMouseLeave={() => setHoveredChordKey(null)}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        />
+                                                    </g>
+                                                )
+                                            })}
 
                                         {/* Arcos perimetrales y etiquetas radiales clickeables */}
                                         {chordLayout.arcs.map((arc) => {
@@ -788,6 +974,8 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                 connectedNodeIds.has(arc.id)
                                             const arcColor =
                                                 colorMode === 'palette' ? arc.paletteColor : arc.scoreColor
+                                            const isFocusOrigin = focusId === arc.id
+                                            const originFade = isFocusOrigin ? 1 - Math.min(1, focusP * 1.6) : 1
 
                                             const labelR = (chordLayout.outerR || 186) + 14
                                             const labelPos = polarToCartesian(
@@ -805,9 +993,10 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                 <g
                                                     key={arc.id}
                                                     style={{
-                                                        opacity: isConnected ? 1 : 0.25,
+                                                        opacity: (isConnected ? 1 : 0.25) * originFade,
                                                         cursor: 'pointer',
-                                                        transition: 'opacity 0.2s ease',
+                                                        transition: isFocusOrigin ? 'none' : 'opacity 0.2s ease',
+                                                        pointerEvents: isFocusOrigin && focusP > 0.3 ? 'none' : 'auto',
                                                     }}
                                                     onMouseEnter={() => {
                                                         setHoveredNodeId(arc.id)
@@ -851,10 +1040,51 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                             )
                                         })}
 
-                                        {/* Tooltip flotante sobre el diagrama */}
-                                        {(effectiveNodeId || hoveredChordKey) && (
+                                        {/* Género seleccionado: viaja suavemente desde su arco hasta el centro del círculo */}
+                                        {focusActive && focusArc && (
                                             <g
-                                                transform={`translate(${chordLayout.cx}, ${(chordLayout.cy || 275) + 115})`}
+                                                transform={`translate(${hubPos.x.toFixed(2)}, ${hubPos.y.toFixed(2)})`}
+                                                opacity={Math.min(1, focusP * 2.2)}
+                                                style={{ cursor: 'pointer', pointerEvents: focusP > 0.6 ? 'auto' : 'none' }}
+                                                onClick={(e) => {
+                                                    e.stopPropagation()
+                                                    handleToggleSelectNode(focusArc.id, focusArc.label)
+                                                }}
+                                            >
+                                                <title>{`${focusArc.label} · clic para volver a su posición`}</title>
+                                                <circle
+                                                    r={hubR}
+                                                    fill={colorMode === 'palette' ? focusArc.paletteColor : focusArc.scoreColor}
+                                                    stroke="#ffffff"
+                                                    strokeWidth={2.2}
+                                                    style={{
+                                                        filter: `drop-shadow(0 0 12px ${
+                                                            colorMode === 'palette' ? focusArc.paletteColor : focusArc.scoreColor
+                                                        }aa)`,
+                                                    }}
+                                                />
+                                                {focusP > 0.55 && (
+                                                    <text
+                                                        textAnchor="middle"
+                                                        dominantBaseline="central"
+                                                        fill="#0b0b10"
+                                                        fontSize="9.5"
+                                                        fontWeight="800"
+                                                        opacity={Math.min(1, (focusP - 0.55) / 0.35)}
+                                                        style={{ userSelect: 'none', pointerEvents: 'none' }}
+                                                    >
+                                                        {focusArc.label.length > 12
+                                                            ? `${focusArc.label.slice(0, 11)}…`
+                                                            : focusArc.label}
+                                                    </text>
+                                                )}
+                                            </g>
+                                        )}
+
+                                        {/* Tooltip flotante sobre el diagrama */}
+                                        {((effectiveNodeId && !focusActive) || hoveredChordKey) && (
+                                            <g
+                                                transform={`translate(${chordLayout.cx}, ${focusActive ? 514 : (chordLayout.cy || 275) + 115})`}
                                                 style={{ pointerEvents: 'none' }}
                                             >
                                                 <rect
@@ -1207,100 +1437,6 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                 </div>
                             )}
                         </div>
-                    </div>
-                </div>
-            ) : (
-                /* Pestaña 2: Matriz de Sinergia (Cantidad vs. Nota Media) */
-                <div>
-                    <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                        <div className="small text-secondary">
-                            Combinaciones evaluadas cruzando <strong>frecuencia de aparición</strong> y{' '}
-                            <strong>nota media otorgada</strong>.
-                        </div>
-                        <div className="d-flex align-items-center gap-1">
-                            <span className="small text-secondary me-1" style={{ fontSize: '0.75rem' }}>
-                                Ordenar por:
-                            </span>
-                            {(
-                                [
-                                    { id: 'synergy', label: 'Mayor Sinergia' },
-                                    { id: 'score', label: '★ Nota Media' },
-                                    { id: 'count', label: 'Cantidad de Obras' },
-                                ] as const
-                            ).map((opt) => (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    className={`rec-chord-pill ${comboSortBy === opt.id ? 'active' : ''}`}
-                                    onClick={() => setComboSortBy(opt.id)}
-                                >
-                                    {opt.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="rec-combos-grid">
-                        {sortedCombos.length === 0 ? (
-                            <div className="text-secondary small p-3">
-                                Ajusta los filtros de taxonomía o agrega más animes calificados para ver las combinaciones de tags.
-                            </div>
-                        ) : (
-                            sortedCombos.slice(0, 18).map((combo) => {
-                                const sc = combo.mean_score ?? 8.0
-                                const badgeColor = getScoreSynergyColor(sc)
-                                return (
-                                    <div
-                                        key={combo.pair}
-                                        className="rec-combo-card"
-                                        onClick={() => onSelectTagFilter?.(combo.source)}
-                                        role="button"
-                                        tabIndex={0}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') onSelectTagFilter?.(combo.source)
-                                        }}
-                                    >
-                                        <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
-                                            <span className="rec-combo-pair text-truncate">
-                                                <Flame size={14} style={{ color: badgeColor, flexShrink: 0 }} />
-                                                <span className="text-truncate">{combo.pair}</span>
-                                            </span>
-                                            <span
-                                                className="rec-combo-pct flex-shrink-0 d-inline-flex align-items-center gap-1"
-                                                style={{ color: badgeColor }}
-                                            >
-                                                ★ {sc.toFixed(2)} · {combo.count}{' '}
-                                                {combo.count === 1 ? 'obra' : 'obras'}
-                                            </span>
-                                        </div>
-                                        <div className="rec-combo-bar-bg mb-2">
-                                            <div
-                                                className="rec-combo-bar-fill"
-                                                style={{
-                                                    width: `${combo.affinity_pct}%`,
-                                                    backgroundColor: badgeColor,
-                                                }}
-                                            />
-                                        </div>
-                                        <div className="d-flex align-items-center justify-content-between gap-2">
-                                            {combo.examples.length > 0 ? (
-                                                <div className="rec-combo-examples">
-                                                    Converge en: {combo.examples.join(' · ')}
-                                                </div>
-                                            ) : (
-                                                <div className="rec-combo-examples">Combinación detectada</div>
-                                            )}
-                                            <span
-                                                className="small fw-bold flex-shrink-0"
-                                                style={{ fontSize: '0.7rem', color: '#a1a1aa' }}
-                                            >
-                                                {combo.affinity_pct}% sinergia
-                                            </span>
-                                        </div>
-                                    </div>
-                                )
-                            })
-                        )}
                     </div>
                 </div>
             )}
