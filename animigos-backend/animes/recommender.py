@@ -127,9 +127,9 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'cyberpunk': ['Cyberpunk', 'Artificial Intelligence', 'Dystopian', 'Cyborg', 'Augmented Reality'],
     'androide': ['Artificial Intelligence', 'Cyborg', 'Robots', 'Philosophy', 'Cyberpunk'],
     'robot': ['Robots', 'Real Robot', 'Super Robot', 'Artificial Intelligence'],
-    'distopía': ['Dystopian', 'Post-Apocalyptic', 'Cyberpunk', 'Survival', 'Conspiracy'],
-    'distopia': ['Dystopian', 'Post-Apocalyptic', 'Cyberpunk', 'Survival', 'Conspiracy'],
-    'dystopia': ['Dystopian', 'Post-Apocalyptic', 'Cyberpunk', 'Survival', 'Conspiracy'],
+    'distopía': ['Dystopian', 'Conspiracy', 'Psychological', 'Survival'],
+    'distopia': ['Dystopian', 'Conspiracy', 'Psychological', 'Survival'],
+    'dystopia': ['Dystopian', 'Conspiracy', 'Psychological', 'Survival'],
     'espacio': ['Space', 'Space Opera', 'Aliens', 'Time Manipulation'],
     'space': ['Space', 'Space Opera', 'Aliens', 'Time Manipulation'],
     'tiempo': ['Time Manipulation', 'Alternate Universe', 'Tragedy'],
@@ -230,7 +230,6 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'esclavitud': ['Slavery', 'Revenge', 'Tragedy', 'Historical'],
     'sword': ['Swordplay'],
     'espada': ['Swordplay'],
-    'general': ['Military', 'War', 'Historical', 'Politics'],
     'legion': ['Military', 'War', 'Historical'],
     'legión': ['Military', 'War', 'Historical'],
     'soldier': ['Military', 'War', 'Tragedy'],
@@ -239,14 +238,12 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'ejército': ['Military', 'War', 'Politics'],
     'spartan': ['War', 'Historical', 'Military', 'Swordplay', 'Tragedy'],
     'espartano': ['War', 'Historical', 'Military', 'Swordplay', 'Tragedy'],
-    'epic': ['Historical', 'War', 'Swordplay', 'Tragedy'],
-    'épico': ['Historical', 'War', 'Swordplay', 'Tragedy'],
     'samurai': ['Samurai', 'Swordplay', 'Historical', 'War', 'Revenge'],
     'shogun': ['Samurai', 'Swordplay', 'Historical', 'Politics', 'War'],
     'feudal': ['Historical', 'Swordplay', 'War', 'Politics', 'Samurai'],
     'betrayal': ['Revenge', 'Tragedy', 'Politics'],
     'traición': ['Revenge', 'Tragedy', 'Politics'],
-    'boarding school': ['Boarding School', 'School', 'Magic', 'Mystery'],
+    'boarding school': ['Boarding School', 'School', 'Coming of Age'],
     'school of witchcraft': ['Boarding School', 'School', 'Magic', 'Fantasy', 'Witch'],
     'magic school': ['Boarding School', 'School', 'Magic', 'Fantasy'],
     'hogwarts': ['Boarding School', 'School', 'Magic', 'Fantasy', 'Witch'],
@@ -403,8 +400,8 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'océano': ['Ships', 'Travel', 'Outdoor'],
 
     # Drama Humano, Amistad, Coming of Age, Escuela, Prisión y Trabajo (ej: Forrest Gump, Intouchables, Shawshank)
-    'friendship': ['Coming of Age', 'School', 'Iyashikei'],
-    'amistad': ['Coming of Age', 'School', 'Iyashikei'],
+    'friendship': ['Coming of Age', 'Iyashikei'],
+    'amistad': ['Coming of Age', 'Iyashikei'],
     'coming of age': ['Coming of Age', 'School', 'Drama'],
     'adolescence': ['Coming of Age', 'School'],
     'high school': ['School', 'Coming of Age', 'School Club'],
@@ -753,7 +750,15 @@ def _extract_reference_profile(
             matched_in_kw = False
             if kws_lower_list:
                 for kl in kws_lower_list:
-                    if kw_key == kl or (len(kw_key) > 4 and kw_key in kl) or (len(kl) > 4 and kl in kw_key):
+                    if kw_key == kl:
+                        matched_in_kw = True
+                        break
+                    if len(kw_key) > 5 and re.search(r'\b' + re.escape(kw_key) + r'\b', kl):
+                        matched_in_kw = True
+                        break
+                    if kw_key in ('crime', 'crimen') and 'war crime' in kl:
+                        continue
+                    if len(kw_key) == 5 and re.search(r'\b' + re.escape(kw_key) + r'\b', kl):
                         matched_in_kw = True
                         break
 
@@ -825,6 +830,61 @@ def _extract_reference_profile(
 
         if 'Horror' not in ref_genres and 'horror' in ref_tags and 'zombie' not in anchor_tags and 'vampire' not in anchor_tags:
             ref_tags.pop('horror', None)
+
+        # Guardia de Macro-Género (Cross-Genre Sanity Gate):
+        # Impide que keywords secundarias inyecten tags de un macro-género inexistente en la película.
+        has_scifi = 'Sci-Fi' in ref_genres
+        has_fantasy = 'Fantasy' in ref_genres
+        has_horror = 'Horror' in ref_genres
+        has_war_or_action = bool(ref_genres.intersection({'War', 'Action', 'Historical', 'Adventure'}))
+        has_romance = 'Romance' in ref_genres
+
+        if not has_scifi:
+            for scifi_t in ('cyberpunk', 'robots', 'real robot', 'super robot', 'artificial intelligence', 'cyborg', 'augmented reality', 'space', 'space opera', 'aliens', 'mecha'):
+                ref_tags.pop(scifi_t, None)
+                anchor_tags.pop(scifi_t, None)
+
+        if not has_fantasy and not has_horror:
+            for fant_t in ('magic', 'dark fantasy', 'elf', 'dragons', 'witch', 'goblin', 'demons', 'supernatural', 'cosmic horror', 'monsters'):
+                ref_tags.pop(fant_t, None)
+                anchor_tags.pop(fant_t, None)
+
+        if not has_war_or_action:
+            for war_t in ('war', 'military', 'swordplay', 'guns', 'assassins', 'battle royale'):
+                ref_tags.pop(war_t, None)
+                anchor_tags.pop(war_t, None)
+
+        if 'War' not in ref_genres and 'Historical' not in ref_genres and 'Action' not in ref_genres:
+            for war_t in ('war', 'military'):
+                ref_tags.pop(war_t, None)
+                anchor_tags.pop(war_t, None)
+
+        if 'Crime' not in ref_genres and 'mafia' in anchor_tags and 'War' in ref_genres:
+            for cr_t in ('mafia', 'gangs', 'crime'):
+                ref_tags.pop(cr_t, None)
+                anchor_tags.pop(cr_t, None)
+
+        # Promover Tags Ancla coherentes con el género principal (Horror, Sci-Fi Horror, Romance puro, Drama realista)
+        if has_horror:
+            ref_tags['horror'] = 'Horror'
+            anchor_tags['horror'] = 'Horror'
+            if has_scifi:
+                ref_tags['survival'] = 'Survival'
+                ref_tags['body horror'] = 'Body Horror'
+                anchor_tags['survival'] = 'Survival'
+                anchor_tags['body horror'] = 'Body Horror'
+                for non_h in ('space opera', 'robots', 'real robot', 'super robot'):
+                    anchor_tags.pop(non_h, None)
+            elif 'psychological' in ref_tags or 'mystery' in ref_tags:
+                anchor_tags['psychological'] = 'Psychological'
+
+        if has_romance and not has_war_or_action and not has_scifi and not has_horror:
+            ref_tags['romance'] = 'Romance'
+            anchor_tags['romance'] = 'Romance'
+            anti_tags.update({'war', 'military', 'mecha', 'swordplay'})
+
+        if 'Drama' in ref_genres and not has_scifi and not has_fantasy and not has_war_or_action:
+            anti_tags.update({'mecha', 'super power', 'magic', 'isekai', 'cyberpunk', 'robots'})
 
     if ref_kind == 'anime':
         anchor_tags = {}
