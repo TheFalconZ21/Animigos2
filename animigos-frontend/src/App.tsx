@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense, type ComponentType } from 'react'
+import { Users, Film, Sparkles } from 'lucide-react'
 import { Navbar } from './components/Navbar'
 import { PlatformSidebar, type PlatformView } from './components/PlatformSidebar'
 import { LoginModal } from './components/LoginModal'
@@ -63,8 +64,19 @@ function isPrivatePath(path: string): boolean {
   )
 }
 
+function getContrastTextColor(hexColor: string): string {
+  const clean = hexColor.replace('#', '').trim()
+  if (clean.length !== 6) return '#ffffff'
+  const r = parseInt(clean.slice(0, 2), 16)
+  const g = parseInt(clean.slice(2, 4), 16)
+  const b = parseInt(clean.slice(4, 6), 16)
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return '#ffffff'
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000
+  return yiq >= 165 ? '#0f172a' : '#ffffff'
+}
+
 function App() {
-  useThemeAccent()
+  const { acento } = useThemeAccent()
   const { user, isAuthenticated, loading } = useAuth()
   const { isHappy: isCatHappy, setExpression: setCatExpression } = useCatExpression()
   const [isHeroCatBouncing, setIsHeroCatBouncing] = useState(false)
@@ -310,43 +322,56 @@ function App() {
                     Descubre y vota anime en grupo con felicidad garantizada
                   </p>
 
-                  {/* Botones de acción directa */}
-                  <div className="d-flex justify-content-center flex-wrap gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigate('/sala')
-                        setCurrentView('sala')
-                      }}
-                      className="btn btn-primary btn-sm px-4 py-2 fw-semibold shadow-sm d-flex align-items-center gap-1.5"
-                      style={{ backgroundColor: '#e8508f', borderColor: '#e8508f' }}
-                    >
-                      <span>📺 Watch Party en Vivo</span>
-                    </button>
-                    {isAuthenticated && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigate('/mi-lista')
-                          setCurrentView('mi-lista')
-                        }}
-                        className="btn btn-outline-light btn-sm px-4 py-2 fw-semibold shadow-sm"
-                      >
-                        Explorar Mi Lista
-                      </button>
-                    )}
-                    <a
-                      href="/catalogo"
-                      onClick={(e) => {
-                        e.preventDefault()
-                        navigate('/catalogo')
-                        setCurrentView('catalogo')
-                      }}
-                      className="btn btn-outline-secondary btn-sm px-4 py-2"
-                    >
-                      Ver Catálogo
-                    </a>
-                  </div>
+                  {/* Botones de acción directa (solo features disponibles para invitados) */}
+                  {(() => {
+                    const landingCtaColor = isAuthenticated ? acento : '#e8508f'
+                    const landingCtaTextColor = getContrastTextColor(landingCtaColor)
+                    return (
+                      <div className="d-flex justify-content-center flex-wrap gap-3">
+                        <a
+                          href="/listas"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            navigate('/listas')
+                            setCurrentView('sala')
+                          }}
+                          className="btn btn-primary btn-sm px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2"
+                          style={{
+                            backgroundColor: landingCtaColor,
+                            borderColor: landingCtaColor,
+                            color: landingCtaTextColor,
+                          }}
+                        >
+                          <Users size={15} />
+                          <span>Listas grupales en vivo</span>
+                        </a>
+                        <a
+                          href="/catalogo"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            navigate('/catalogo')
+                            setCurrentView('catalogo')
+                          }}
+                          className="btn btn-outline-light btn-sm px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2"
+                        >
+                          <Film size={15} />
+                          <span>Ver Catálogo</span>
+                        </a>
+                        <a
+                          href="/recomendador"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            navigate('/recomendador')
+                            setCurrentView('recomendador')
+                          }}
+                          className="btn btn-outline-secondary btn-sm px-4 py-2 d-inline-flex align-items-center gap-2"
+                        >
+                          <Sparkles size={15} />
+                          <span>Recomendador</span>
+                        </a>
+                      </div>
+                    )
+                  })()}
                 </div>
               </header>
             </div>
