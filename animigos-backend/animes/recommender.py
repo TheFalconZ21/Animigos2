@@ -181,14 +181,28 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'espionaje': ['Espionage', 'Conspiracy', 'Politics', 'Assassins'],
     'espionage': ['Espionage', 'Conspiracy', 'Politics', 'Assassins'],
 
-    # Fantasía Épica, Reinos, Dinastías y Política (ej: Game of Thrones, House of the Dragon, Vikings, The Witcher)
+    # Fantasía Épica, Alta Fantasía Medieval, Reinos, Dinastías y Política (ej: LOTR, Game of Thrones, Vikings, The Witcher)
+    'lord of the rings': ['Medieval', 'Magic', 'Swordplay', 'Elf', 'Dark Fantasy', 'War', 'Travel', 'Royalty'],
+    'señor de los anillos': ['Medieval', 'Magic', 'Swordplay', 'Elf', 'Dark Fantasy', 'War', 'Travel', 'Royalty'],
+    'middle-earth': ['Medieval', 'Magic', 'Swordplay', 'Elf', 'Dark Fantasy', 'War', 'Travel'],
+    'hobbit': ['Medieval', 'Magic', 'Swordplay', 'Elf', 'Dragons', 'Travel'],
+    'sword and sorcery': ['Medieval', 'Magic', 'Swordplay', 'Dark Fantasy', 'Elf', 'War'],
+    'orcs': ['Medieval', 'Elf', 'Magic', 'Dark Fantasy', 'Swordplay', 'War'],
+    'orc': ['Medieval', 'Elf', 'Magic', 'Dark Fantasy', 'Swordplay', 'War'],
+    'elves': ['Medieval', 'Elf', 'Magic', 'Dark Fantasy', 'Swordplay'],
+    'elf': ['Medieval', 'Elf', 'Magic', 'Dark Fantasy', 'Swordplay'],
+    'dwarf': ['Medieval', 'Elf', 'Magic', 'Swordplay', 'Travel'],
+    'dwarves': ['Medieval', 'Elf', 'Magic', 'Swordplay', 'Travel'],
+    'troll': ['Medieval', 'Magic', 'Monsters', 'Dark Fantasy'],
+    'goblin': ['Medieval', 'Goblin', 'Dark Fantasy', 'Magic', 'Swordplay'],
+    'quest': ['Travel', 'Medieval', 'Magic', 'Swordplay'],
     'throne': ['Royalty', 'Politics', 'War', 'Dark Fantasy', 'Medieval', 'Tragedy'],
     'trono': ['Royalty', 'Politics', 'War', 'Dark Fantasy', 'Medieval', 'Tragedy'],
     'kingdom': ['Medieval', 'Royalty', 'War', 'Politics', 'Swordplay', 'Fantasy'],
     'reino': ['Medieval', 'Royalty', 'War', 'Politics', 'Swordplay', 'Fantasy'],
-    'medieval': ['Medieval', 'Swordplay', 'Historical', 'War', 'Dark Fantasy'],
-    'dragon': ['Dragons', 'Dark Fantasy', 'Magic', 'Swordplay'],
-    'dragón': ['Dragons', 'Dark Fantasy', 'Magic', 'Swordplay'],
+    'medieval': ['Medieval', 'Swordplay', 'War', 'Dark Fantasy'],
+    'dragon': ['Dragons', 'Dark Fantasy', 'Magic', 'Swordplay', 'Medieval'],
+    'dragón': ['Dragons', 'Dark Fantasy', 'Magic', 'Swordplay', 'Medieval'],
     'viking': ['Vikings', 'Historical', 'Revenge', 'War', 'Swordplay', 'Primarily Adult Cast'],
     'vikingo': ['Vikings', 'Historical', 'Revenge', 'War', 'Swordplay', 'Primarily Adult Cast'],
     'empire': ['Politics', 'War', 'Military', 'Historical', 'Royalty'],
@@ -214,8 +228,8 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'esclavo': ['Slavery', 'Revenge', 'Tragedy', 'Historical', 'Survival'],
     'slavery': ['Slavery', 'Revenge', 'Tragedy', 'Historical'],
     'esclavitud': ['Slavery', 'Revenge', 'Tragedy', 'Historical'],
-    'sword': ['Swordplay', 'Historical', 'Martial Arts'],
-    'espada': ['Swordplay', 'Historical', 'Martial Arts'],
+    'sword': ['Swordplay'],
+    'espada': ['Swordplay'],
     'general': ['Military', 'War', 'Historical', 'Politics'],
     'legion': ['Military', 'War', 'Historical'],
     'legión': ['Military', 'War', 'Historical'],
@@ -232,6 +246,18 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'feudal': ['Historical', 'Swordplay', 'War', 'Politics', 'Samurai'],
     'betrayal': ['Revenge', 'Tragedy', 'Politics'],
     'traición': ['Revenge', 'Tragedy', 'Politics'],
+    'boarding school': ['Boarding School', 'School', 'Magic', 'Mystery'],
+    'school of witchcraft': ['Boarding School', 'School', 'Magic', 'Fantasy', 'Witch'],
+    'magic school': ['Boarding School', 'School', 'Magic', 'Fantasy'],
+    'hogwarts': ['Boarding School', 'School', 'Magic', 'Fantasy', 'Witch'],
+    'harry potter': ['Boarding School', 'School', 'Magic', 'Fantasy', 'Witch', 'Mystery'],
+    'godfather': ['Mafia', 'Crime', 'Gangs', 'Noir', 'Primarily Adult Cast'],
+    'padrino': ['Mafia', 'Crime', 'Gangs', 'Noir', 'Primarily Adult Cast'],
+    'organized crime': ['Mafia', 'Crime', 'Gangs', 'Noir', 'Primarily Adult Cast'],
+    'mobster': ['Mafia', 'Crime', 'Gangs', 'Noir', 'Primarily Adult Cast'],
+    'gangster': ['Mafia', 'Crime', 'Gangs', 'Noir', 'Primarily Adult Cast'],
+    'swashbuckler': ['Pirates', 'Ships', 'Swordplay', 'Travel', 'Adventure'],
+    'caribbean': ['Pirates', 'Ships', 'Travel', 'Adventure'],
     'magic': ['Magic', 'Fantasy', 'Witch', 'Supernatural'],
     'magia': ['Magic', 'Fantasy', 'Witch', 'Supernatural'],
     'witch': ['Witch', 'Magic', 'Dark Fantasy', 'Supernatural'],
@@ -327,8 +353,8 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'baile': ['Dancing', 'Music', 'Performing Arts'],
     'piano': ['Music', 'Classical Music', 'Performing Arts'],
     'orchestra': ['Music', 'Classical Music', 'Performing Arts'],
-    'band': ['Band', 'Music', 'Rock Music'],
-    'rock': ['Rock Music', 'Band', 'Music'],
+    'rock band': ['Band', 'Music', 'Rock Music'],
+    'rock music': ['Rock Music', 'Band', 'Music'],
 
     # Deportes y Competencia (ej: Rocky, Rush, Creed, Karate Kid, Ford v Ferrari)
     'boxing': ['Boxing', 'Sports', 'Martial Arts', 'Tournament'],
@@ -432,8 +458,8 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'dna': ['Sci-Fi', 'Medicine', 'Survival', 'Body Horror'],
     'vampire': ['Vampire', 'Supernatural', 'Dark Fantasy', 'Gore'],
     'vampiro': ['Vampire', 'Supernatural', 'Dark Fantasy', 'Gore'],
-    'ghost': ['Ghost', 'Supernatural', 'Mystery', 'Horror'],
-    'fantasma': ['Ghost', 'Supernatural', 'Mystery', 'Horror'],
+    'ghost': ['Ghost', 'Supernatural'],
+    'fantasma': ['Ghost', 'Supernatural'],
     'haunted': ['Ghost', 'Horror', 'Supernatural', 'Mystery'],
     'heist': ['Crime', 'Conspiracy', 'Noir', 'Guns'],
     'atraco': ['Crime', 'Conspiracy', 'Noir', 'Guns'],
@@ -453,8 +479,8 @@ TMDB_KEYWORD_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'secuestro': ['Crime', 'Thriller', 'Suspense'],
     'cult': ['Cult', 'Conspiracy', 'Psychological', 'Horror'],
     'secta': ['Cult', 'Conspiracy', 'Psychological', 'Horror'],
-    'wizard': ['Magic', 'Fantasy', 'School', 'Mythology'],
-    'mago': ['Magic', 'Fantasy', 'School', 'Mythology'],
+    'wizard': ['Magic', 'Fantasy', 'Mythology'],
+    'mago': ['Magic', 'Fantasy', 'Mythology'],
 
     # Romance, Familia, Cuentos, Parodia y Viajes (ej: Toy Story, Shrek, Titanic, About Time)
     'romantic comedy': ['Romance', 'Heterosexual', 'Slapstick', 'Comedy'],
@@ -687,34 +713,74 @@ def _extract_reference_profile(
         if ext_obj and ext_obj.keywords:
             raw_kws.extend(ext_obj.keywords)
 
-        ref_ov = f"{overview_text} {ref_title}".lower()
-        for kw_key, mapped_tags in TMDB_KEYWORD_TO_ANILIST_TAGS.items():
-            is_matched = False
-            if len(kw_key) <= 5:
-                if re.search(r'\b' + re.escape(kw_key) + r'\b', ref_ov):
-                    is_matched = True
-            else:
-                if kw_key in ref_ov:
-                    is_matched = True
+        title_lower = f"{ref_title} {getattr(ext_obj, 'original_title', '') if ext_obj else ''}".lower()
+        kws_lower_list = [str(k).lower().strip() for k in raw_kws if str(k).strip()]
+        ref_ov = f"{overview_text} {title_lower}".lower()
 
-            if not is_matched and raw_kws:
-                for k in raw_kws:
-                    kl = str(k).lower().strip()
+        # Identificar Tags Ancla (núcleo temático de la obra desde el título o keywords definitorias)
+        anchor_tags: Dict[str, str] = {}
+        ANCHOR_TAG_SET: Set[str] = {
+            'mafia', 'yakuza', 'gangs', 'crime',
+            'pirates', 'ships',
+            'cyberpunk', 'artificial intelligence', 'robots', 'mecha',
+            'space', 'space opera',
+            'medieval', 'elf', 'dragons', 'dark fantasy',
+            'magic', 'boarding school',
+            'superhero', 'super power',
+            'vampire', 'zombie', 'samurai', 'ninja',
+            'boxing', 'basketball', 'football', 'baseball', 'tennis', 'cars', 'wrestling', 'martial arts',
+            'dinosaurs', 'music', 'band', 'dancing', 'food', 'medicine', 'prison', 'detective', 'espionage', 'gambling',
+            'time manipulation', 'vikings', 'slavery',
+        }
+
+        # Pre-check si la obra es claramente Mafia/Piratas para evitar que 'empire' / 'british empire' contamine con War/Military
+        has_mafia_or_pirate_signal = any(
+            sig in title_lower or any(sig in kl for kl in kws_lower_list)
+            for sig in ('mafia', 'godfather', 'padrino', 'organized crime', 'gangster', 'mobster', 'pirate', 'pirata', 'swashbuckler', 'caribbean')
+        )
+        has_music_genre = 'Music' in ref_genres
+
+        for kw_key, mapped_tags in TMDB_KEYWORD_TO_ANILIST_TAGS.items():
+            # Evitar fuga de 'empire'/'imperio' en obras de Mafia o Piratas sin género bélico
+            if kw_key in ('empire', 'imperio') and has_mafia_or_pirate_signal and 'War' not in ref_genres:
+                continue
+
+            matched_in_title = (
+                bool(re.search(r'\b' + re.escape(kw_key) + r'\b', title_lower))
+                if len(kw_key) <= 5
+                else (kw_key in title_lower)
+            )
+            matched_in_kw = False
+            if kws_lower_list:
+                for kl in kws_lower_list:
                     if kw_key == kl or (len(kw_key) > 4 and kw_key in kl) or (len(kl) > 4 and kl in kw_key):
-                        is_matched = True
+                        matched_in_kw = True
                         break
 
-            if is_matched:
+            matched_in_ov = False
+            if not matched_in_title and not matched_in_kw:
+                if len(kw_key) <= 5:
+                    if re.search(r'\b' + re.escape(kw_key) + r'\b', ref_ov):
+                        matched_in_ov = True
+                else:
+                    if kw_key in ref_ov:
+                        matched_in_ov = True
+
+            if matched_in_title or matched_in_kw or matched_in_ov:
                 for mt in mapped_tags:
-                    ref_tags[mt.lower()] = mt
+                    mtl = mt.lower()
+                    # No inyectar tags musicales por accidente si no hay género Music ni keyword musical explícita
+                    if mtl in ('band', 'music', 'musical', 'rock music', 'performing arts') and not has_music_genre and kw_key not in ('musician', 'músico', 'singer', 'cantante', 'concert', 'concierto', 'jazz', 'musical', 'piano', 'orchestra', 'rock band', 'rock music'):
+                        continue
+                    ref_tags[mtl] = mt
+                    # Los primeros 2 tags de una coincidencia en título o keyword definitoria se promueven a Tags Ancla
+                    if (matched_in_title or matched_in_kw) and mtl in ANCHOR_TAG_SET:
+                        anchor_tags[mtl] = mt
 
         # Cruce automático directo: si una keyword de TMDb coincide con un tag oficial de AniList, agregarlo
-        if raw_kws:
+        if kws_lower_list:
             official_tags = _get_official_anilist_tags_map()
-            for k in raw_kws:
-                kl = str(k).lower().strip()
-                if not kl:
-                    continue
+            for kl in kws_lower_list:
                 candidates_k = [kl]
                 if kl.endswith('s') and len(kl) > 4:
                     candidates_k.append(kl[:-1])
@@ -723,7 +789,46 @@ def _extract_reference_profile(
                 for ck in candidates_k:
                     if ck in official_tags:
                         ref_tags[ck] = official_tags[ck]
+                        if ck in ANCHOR_TAG_SET:
+                            anchor_tags[ck] = official_tags[ck]
                         break
+
+        # Reglas de limpieza de ruido y coherencia de subgénero (anti_tags)
+        anti_tags: Set[str] = set()
+        if 'mafia' in anchor_tags:
+            for noisy in ('war', 'military', 'royalty', 'historical'):
+                if 'War' not in ref_genres and 'Historical' not in ref_genres:
+                    ref_tags.pop(noisy, None)
+            anchor_tags = {k: v for k, v in anchor_tags.items() if k in ('mafia', 'crime', 'gangs', 'yakuza', 'noir')}
+
+        if 'pirates' in anchor_tags:
+            for noisy in ('politics', 'war', 'military', 'royalty'):
+                ref_tags.pop(noisy, None)
+            anchor_tags = {k: v for k, v in anchor_tags.items() if k in ('pirates', 'ships')}
+
+        if 'medieval' in anchor_tags or 'elf' in anchor_tags:
+            if not any(k in title_lower or any(k in kl for kl in kws_lower_list) for k in ('china', 'chinese', 'wuxia', 'cultivation', 'kung fu', 'samurai', 'japan')):
+                anti_tags.update({'cultivation', 'wuxia', 'xianxia'})
+
+        if ('boarding school' in ref_tags or 'magic' in anchor_tags) and ('school' in ref_tags or 'wizard' in ref_ov or 'hogwarts' in ref_ov or 'harry potter' in title_lower):
+            if 'mahou shoujo' not in ref_tags and 'magical girl' not in ref_ov:
+                anti_tags.update({'mahou shoujo', 'henshin'})
+
+        if any(sig in title_lower or any(sig in kl for kl in kws_lower_list) for sig in ('gladiator', 'gladiador', 'roman empire', 'spartan')):
+            for k_a, v_a in (('historical', 'Historical'), ('war', 'War'), ('swordplay', 'Swordplay')):
+                if k_a in ref_tags:
+                    anchor_tags[k_a] = v_a
+            anchor_tags.pop('martial arts', None)
+
+        if ('cyberpunk' in anchor_tags or 'dystopian' in ref_tags or 'mafia' in anchor_tags) and not has_music_genre:
+            anti_tags.update({'band', 'idol', 'musical', 'music'})
+
+        if 'Horror' not in ref_genres and 'horror' in ref_tags and 'zombie' not in anchor_tags and 'vampire' not in anchor_tags:
+            ref_tags.pop('horror', None)
+
+    if ref_kind == 'anime':
+        anchor_tags = {}
+        anti_tags = set()
 
     specific_tags = {k: v for k, v in ref_tags.items() if k not in GENERIC_REFERENCE_TAGS}
     generic_tags = {k: v for k, v in ref_tags.items() if k in GENERIC_REFERENCE_TAGS}
@@ -733,6 +838,8 @@ def _extract_reference_profile(
         'kind': ref_kind,
         'genres': ref_genres,
         'tags': ref_tags,
+        'anchor_tags': anchor_tags,
+        'anti_tags': anti_tags,
         'specific_tags': specific_tags,
         'generic_tags': generic_tags,
         'co_recs': ref_co_recs,
@@ -1010,14 +1117,18 @@ def calibrate_and_recommend(
             pass
 
     # ETAPA 1 (Pool de candidatos orientado a Referencias cuando existen):
-    # Evita que géneros ultra-genéricos (Action OR Drama) desplacen a los verdaderos matches temáticos.
+    # Prioridad: 1A) Tags Ancla + Co-recs, 1B) Tags específicos, 1C) Respaldo amplio.
     if active_refs:
+        union_anchor_tags: List[str] = []
         union_specific_tags: List[str] = []
         union_all_tags: List[str] = []
         union_genres: List[str] = []
         union_corec_ids: List[int] = []
 
         for rp in active_refs:
+            for anc in rp.get('anchor_tags', {}).keys():
+                if anc not in union_anchor_tags:
+                    union_anchor_tags.append(anc)
             for st in rp['specific_tags'].keys():
                 if st not in union_specific_tags:
                     union_specific_tags.append(st)
@@ -1033,17 +1144,26 @@ def calibrate_and_recommend(
 
         candidates_map: Dict[int, Anime] = {}
 
-        # 1A. Prioridad absoluta: co-recomendaciones directas y tags definitorios/específicos
-        if union_corec_ids or union_specific_tags:
-            strict_q = Q()
+        # 1A. Prioridad máxima: Tags Ancla (ej: |mafia|, |pirates|, |medieval|, |cyberpunk|, |space|) + co-recs
+        if union_anchor_tags or union_corec_ids:
+            anchor_q = Q()
             if union_corec_ids:
-                strict_q |= Q(mal_id__in=union_corec_ids[:80])
-            for st in union_specific_tags[:16]:
-                strict_q |= Q(tags_cache__icontains=f"|{st}|")
-            for a in candidates_qs.filter(strict_q).order_by(F('score').desc(nulls_last=True), '-scored_by')[:650]:
+                anchor_q |= Q(mal_id__in=union_corec_ids[:80])
+            for anc in union_anchor_tags[:12]:
+                anchor_q |= Q(tags_cache__icontains=f"|{anc}|")
+            for a in candidates_qs.filter(anchor_q).order_by(F('score').desc(nulls_last=True), '-scored_by')[:550]:
                 candidates_map[a.mal_id] = a
 
-        # 1B. Respaldo si el pool estricto es pequeño: todos los tags o géneros de referencia
+        # 1B. Complementar con tags específicos si hay pocos candidatos ancla
+        if len(candidates_map) < 200 and union_specific_tags:
+            strict_q = Q()
+            for st in union_specific_tags[:16]:
+                strict_q |= Q(tags_cache__icontains=f"|{st}|")
+            for a in candidates_qs.filter(strict_q).order_by(F('score').desc(nulls_last=True), '-scored_by')[:450]:
+                if a.mal_id not in candidates_map:
+                    candidates_map[a.mal_id] = a
+
+        # 1C. Respaldo si el pool estricto es pequeño: todos los tags o géneros de referencia
         if len(candidates_map) < 80:
             broad_q = Q()
             for at in union_all_tags[:12]:
@@ -1155,28 +1275,45 @@ def calibrate_and_recommend(
 
         if active_refs:
             for r_idx, rp in enumerate(active_refs):
+                anchor_map = rp.get('anchor_tags') or {}
+                anti_set = rp.get('anti_tags') or set()
+
+                anchor_hits_pts = 0.0
                 spec_hits_pts = 0.0
                 gen_hits_pts = 0.0
+                anchor_matched_names: List[str] = []
                 spec_matched_names: List[str] = []
                 gen_matched_names: List[str] = []
 
                 for stl, st_disp in rp['specific_tags'].items():
                     if stl in anime_tag_ranks:
                         disp_name, t_rank = anime_tag_ranks[stl]
-                        # Tags definitorios (Historical, War, Swordplay, Cyberpunk, Superhero...) pesan mucho más
-                        weight_unit = 26.0 if stl == 'superhero' else (18.0 if stl == 'super power' else 16.0 * w_ref_spec)
-                        spec_hits_pts += weight_unit * t_rank
-                        spec_matched_names.append(disp_name or st_disp)
+                        is_anchor = stl in anchor_map
+                        if is_anchor:
+                            weight_unit = 28.0 if stl == 'superhero' else 24.0 * w_ref_spec
+                            anchor_hits_pts += weight_unit * t_rank
+                            anchor_matched_names.append(disp_name or st_disp)
+                        else:
+                            weight_unit = 18.0 if stl == 'super power' else 13.0 * w_ref_spec
+                            spec_hits_pts += weight_unit * t_rank
+                            spec_matched_names.append(disp_name or st_disp)
 
                 for gtl, gt_disp in rp['generic_tags'].items():
                     if gtl in anime_tag_ranks:
                         disp_name, t_rank = anime_tag_ranks[gtl]
-                        gen_hits_pts += 6.5 * t_rank
+                        gen_hits_pts += 6.0 * t_rank
                         gen_matched_names.append(disp_name or gt_disp)
 
-                # Normalizar similitud de tags específicos (esperar 3+ tags específicos fuertes = 100% de señal temática)
-                spec_denom = max(1.0, min(3.5, float(len(rp['specific_tags']))) * 14.0 * w_ref_spec) if rp['specific_tags'] else 1.0
-                spec_ratio = min(1.0, spec_hits_pts / spec_denom) if rp['specific_tags'] else 0.0
+                # Normalizar similitud de tags ancla y secundarios
+                if anchor_map:
+                    anchor_denom = max(1.0, min(2.0, float(len(anchor_map))) * 20.0 * w_ref_spec)
+                    anchor_ratio = min(1.0, anchor_hits_pts / anchor_denom)
+                else:
+                    anchor_ratio = 0.0
+
+                non_anchor_spec_count = max(0, len(rp['specific_tags']) - len(anchor_map))
+                spec_denom = max(1.0, min(3.0, float(max(1, non_anchor_spec_count))) * 12.0 * w_ref_spec)
+                spec_ratio = min(1.0, spec_hits_pts / spec_denom) if non_anchor_spec_count > 0 else 0.0
                 gen_ratio = min(1.0, gen_hits_pts / 16.0) if rp['generic_tags'] else 0.0
 
                 shared_ref_g = list(rp['genres'].intersection(anime_genres))
@@ -1186,19 +1323,32 @@ def calibrate_and_recommend(
                 corec_ratio = min(1.0, math.log2(corec_strength + 1) / 4.0) if corec_strength > 0 else 0.0
                 studio_hit = 1.0 if (rp['studio'] and anime.studio == rp['studio']) else 0.0
 
-                if rp['specific_tags']:
-                    # Si la referencia tiene tags específicos, la similitud depende principalmente de ellos y co-recs
+                if anchor_map:
+                    ref_sim = (
+                        0.48 * anchor_ratio
+                        + 0.22 * spec_ratio
+                        + 0.10 * gen_ratio
+                        + 0.12 * genre_ratio
+                        + 0.08 * max(corec_ratio, studio_hit * 0.7)
+                    )
+                    # Compuerta de Ancla: si la referencia tiene Tags Ancla y el anime NO tiene ninguno, penalizar fuerte
+                    if not anchor_matched_names and corec_strength == 0:
+                        ref_sim *= 0.42
+                elif rp['specific_tags']:
                     ref_sim = (
                         0.62 * spec_ratio
                         + 0.14 * gen_ratio
                         + 0.12 * genre_ratio
                         + 0.12 * max(corec_ratio, studio_hit * 0.7)
                     )
-                    # Penalizar si NO coincide ningún tag específico ni co-recomendación (evita falsos positivos de Action+Revenge)
                     if not spec_matched_names and corec_strength == 0:
                         ref_sim *= 0.40
                 else:
                     ref_sim = 0.45 * genre_ratio + 0.35 * gen_ratio + 0.20 * max(corec_ratio, studio_hit)
+
+                # Coherencia de subgénero (penalizar falsos vecinos como Mahou Shoujo en Harry Potter, Band/Music en Blade Runner, Cultivation en LOTR)
+                if anti_set and any(at in anime_tag_ranks for at in anti_set):
+                    ref_sim *= 0.50
 
                 ref_sim = min(1.0, max(0.0, ref_sim))
                 ref_pts = ref_sim * 100.0
@@ -1208,7 +1358,11 @@ def calibrate_and_recommend(
                     best_ref_pts = ref_pts
                     best_ref_idx = r_idx
                     best_ref_title = rp['title']
-                    ordered_feats = spec_matched_names[:3] + [x for x in gen_matched_names if x not in spec_matched_names][:2]
+                    ordered_feats = (
+                        anchor_matched_names[:3]
+                        + [x for x in spec_matched_names if x not in anchor_matched_names][:2]
+                        + [x for x in gen_matched_names if x not in anchor_matched_names and x not in spec_matched_names][:1]
+                    )
                     if len(ordered_feats) < 3:
                         for sg in shared_ref_g:
                             if sg not in ordered_feats:
