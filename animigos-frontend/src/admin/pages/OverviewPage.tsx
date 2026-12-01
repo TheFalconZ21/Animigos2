@@ -587,69 +587,255 @@ export function OverviewPage({ onNavigateTab }: OverviewPageProps = {}) {
 
             {/* ESCENARIO PROTAGONISTA: Embudo Interactivo (Izquierda) + Cruce de Decisiones (Derecha) */}
             <div className="admin-protagonist-stage">
-                {/* Gráfico Protagonista: Embudo de 4 Fases */}
+                {/* Gráfico Protagonista: Embudo de Conversión Interactivo de 4 Etapas */}
                 <div className="admin-chart-stage">
-                    <div>
-                        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-                            <h2 className="admin-title m-0" style={{ fontSize: '1.05rem' }}>
-                                Arquitectura de Flujo: De Invitado a Anime Ganador
-                            </h2>
-                            <span className="admin-badge admin-badge-info">Interactivo • 4 Etapas</span>
-                        </div>
+                    {(() => {
+                        const getFunnelWidthPct = (pct: number) => {
+                            const clamped = Math.max(0, Math.min(100, pct))
+                            return 48 + (clamped / 100) * 52 // Rango visual 48%–100% para mantener legibilidad impecable
+                        }
 
-                        <div className="d-flex flex-column" style={{ gap: '1.1rem' }}>
-                            {funnelSteps.map((step) => {
-                                const isHovered = hoveredStepId === step.id
-                                return (
-                                    <div
-                                        key={step.id}
-                                        onClick={() => setActiveSubView(step.id)}
-                                        onMouseEnter={() => setHoveredStepId(step.id)}
-                                        onMouseLeave={() => setHoveredStepId(null)}
-                                        className="admin-chart-interactive-node"
-                                        style={{
-                                            padding: '1.05rem 1.3rem',
-                                            borderRadius: 14,
-                                            backgroundColor: isHovered ? 'var(--admin-surface-3)' : 'var(--admin-surface-2)',
-                                            border: isHovered ? `1px solid ${step.color}` : '1px solid var(--admin-border-subtle)'
-                                        }}
-                                    >
-                                        <div className="d-flex justify-content-between align-items-center" style={{ marginBottom: '0.65rem' }}>
-                                            <span className="text-white fw-semibold" style={{ fontSize: '0.9rem' }}>
-                                                {step.title}
-                                            </span>
-                                            <div className="d-flex align-items-center gap-3 font-mono">
-                                                <span className="fw-bold text-white" style={{ fontSize: '1.02rem' }}>
-                                                    {step.count.toLocaleString()}
-                                                </span>
-                                                <span style={{ color: step.color, fontSize: '0.84rem', fontWeight: 600 }}>
-                                                    ({step.pct}%)
-                                                </span>
-                                                <ChevronRight size={15} style={{ color: isHovered ? 'var(--admin-focus)' : 'var(--admin-text-muted)' }} />
-                                            </div>
-                                        </div>
+                        // Calcular dinámicamente la transición con mayor caída real
+                        let worstTransition: { fromIdx: number; toIdx: number; lost: number; dropPct: number } | null = null
+                        for (let i = 0; i < funnelSteps.length - 1; i++) {
+                            const prev = funnelSteps[i]
+                            const next = funnelSteps[i + 1]
+                            const lost = Math.max(0, prev.count - next.count)
+                            const dropPct = prev.count > 0 ? Math.round((lost / prev.count) * 100) : 0
+                            if (!worstTransition || dropPct > worstTransition.dropPct || (dropPct === worstTransition.dropPct && lost > worstTransition.lost)) {
+                                worstTransition = { fromIdx: i + 1, toIdx: i + 2, lost, dropPct }
+                            }
+                        }
 
-                                        <div className="w-100 rounded overflow-hidden" style={{ height: 8, backgroundColor: 'var(--admin-surface-1)' }}>
-                                            <div
-                                                style={{
-                                                    width: `${step.pct}%`,
-                                                    height: '100%',
-                                                    backgroundColor: step.color,
-                                                    borderRadius: 4,
-                                                    transition: 'width 0.3s ease'
-                                                }}
-                                            />
+                        return (
+                            <>
+                                <div>
+                                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                        <div>
+                                            <h2 className="admin-title m-0" style={{ fontSize: '1.05rem' }}>
+                                                Arquitectura de Flujo: De Invitado a Anime Ganador
+                                            </h2>
+                                            <p className="admin-subtitle m-0 mt-0.5" style={{ fontSize: '0.76rem' }}>
+                                                Embudo proporcional de retención y fuga entre etapas — pasa el cursor o haz clic para inspeccionar
+                                            </p>
                                         </div>
+                                        <span className="admin-badge admin-badge-info">Embudo • 4 Etapas</span>
                                     </div>
-                                )
-                            })}
-                        </div>
-                    </div>
 
-                    <div className="pt-3 mt-3 border-top d-flex justify-content-between align-items-center" style={{ borderColor: 'var(--admin-border-subtle)', fontSize: '0.78rem', color: 'var(--admin-text-secondary)' }}>
-                        <span>Mayor fricción detectada en: <strong style={{ color: 'var(--admin-amber)' }}>Fase 3 (Quórum en grupos de 6+ miembros)</strong></span>
-                        <span className="font-mono">Score = μ - 0.3σ</span>
-                    </div>
+                                    <div className="d-flex flex-column align-items-center w-100 py-1">
+                                        {funnelSteps.map((step, idx) => {
+                                            const isActive = hoveredStepId === step.id || (!hoveredStepId && focusedStep.id === step.id)
+                                            const isHovered = hoveredStepId === step.id
+                                            const widthPct = getFunnelWidthPct(step.pct)
+                                            const cleanTitle = step.title.replace(/^\d+\.\s*/, '')
+                                            const nextStep = funnelSteps[idx + 1]
+                                            const nextWidthPct = nextStep ? getFunnelWidthPct(nextStep.pct) : widthPct
+
+                                            // Métricas de transición hacia la siguiente etapa
+                                            const lostCount = nextStep ? Math.max(0, step.count - nextStep.count) : 0
+                                            const stepRetentionPct = nextStep && step.count > 0
+                                                ? Math.min(100, Math.round((nextStep.count / step.count) * 100))
+                                                : 100
+                                            const dropPct = Math.max(0, 100 - stepRetentionPct)
+                                            const isHighFriction = dropPct >= 15
+                                            const isConnectorHighlighted = isHovered || (nextStep && hoveredStepId === nextStep.id)
+
+                                            // Coordenadas SVG del trapecio centrado (viewBox 0..1000 x 0..34)
+                                            const topHalf = (widthPct / 100) * 500
+                                            const botHalf = (nextWidthPct / 100) * 500
+                                            const x1 = 500 - topHalf
+                                            const x2 = 500 + topHalf
+                                            const x3 = 500 + botHalf
+                                            const x4 = 500 - botHalf
+
+                                            return (
+                                                <div key={step.id} className="w-100 d-flex flex-column align-items-center">
+                                                    {/* Bloque de Etapa del Embudo */}
+                                                    <div
+                                                        role="button"
+                                                        tabIndex={0}
+                                                        onClick={() => setActiveSubView(step.id)}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                                e.preventDefault()
+                                                                setActiveSubView(step.id)
+                                                            }
+                                                        }}
+                                                        onMouseEnter={() => setHoveredStepId(step.id)}
+                                                        onMouseLeave={() => setHoveredStepId(null)}
+                                                        onFocus={() => setHoveredStepId(step.id)}
+                                                        className="admin-chart-interactive-node position-relative overflow-hidden"
+                                                        style={{
+                                                            width: `${widthPct}%`,
+                                                            padding: '0.82rem 1.1rem',
+                                                            borderRadius: 12,
+                                                            background: isActive
+                                                                ? `linear-gradient(90deg, color-mix(in srgb, ${step.color} 22%, var(--admin-surface-2)) 0%, color-mix(in srgb, ${step.color} 8%, var(--admin-surface-3)) 100%)`
+                                                                : `linear-gradient(90deg, color-mix(in srgb, ${step.color} 13%, var(--admin-surface-2)) 0%, var(--admin-surface-2) 100%)`,
+                                                            border: isActive
+                                                                ? `1px solid color-mix(in srgb, ${step.color} 72%, transparent)`
+                                                                : '1px solid var(--admin-border-subtle)',
+                                                            boxShadow: isHovered
+                                                                ? `0 6px 20px color-mix(in srgb, ${step.color} 18%, transparent)`
+                                                                : 'none',
+                                                            transition: 'all 0.22s ease',
+                                                        }}
+                                                    >
+                                                        {/* Acento lateral izquierdo */}
+                                                        <span
+                                                            aria-hidden="true"
+                                                            style={{
+                                                                position: 'absolute',
+                                                                left: 0,
+                                                                top: 0,
+                                                                bottom: 0,
+                                                                width: 3.5,
+                                                                backgroundColor: step.color,
+                                                                opacity: isActive ? 1 : 0.72,
+                                                            }}
+                                                        />
+
+                                                        <div className="d-flex justify-content-between align-items-center gap-2">
+                                                            <div className="d-flex align-items-center gap-2.5 min-w-0">
+                                                                <span
+                                                                    className="font-mono fw-bold d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                                                    style={{
+                                                                        width: 24,
+                                                                        height: 24,
+                                                                        borderRadius: 7,
+                                                                        fontSize: '0.72rem',
+                                                                        backgroundColor: `color-mix(in srgb, ${step.color} 18%, var(--admin-surface-1))`,
+                                                                        color: step.color,
+                                                                        border: `1px solid color-mix(in srgb, ${step.color} 35%, transparent)`,
+                                                                    }}
+                                                                >
+                                                                    0{idx + 1}
+                                                                </span>
+                                                                <span
+                                                                    className="text-white fw-semibold text-truncate"
+                                                                    style={{ fontSize: '0.88rem' }}
+                                                                    title={cleanTitle}
+                                                                >
+                                                                    {cleanTitle}
+                                                                </span>
+                                                            </div>
+
+                                                            <div className="d-flex align-items-center gap-2 flex-shrink-0 font-mono">
+                                                                <span className="fw-bold text-white" style={{ fontSize: '0.98rem' }}>
+                                                                    {step.count.toLocaleString()}
+                                                                </span>
+                                                                <span
+                                                                    className="px-2 py-0.5 rounded-pill fw-semibold"
+                                                                    style={{
+                                                                        fontSize: '0.74rem',
+                                                                        color: step.color,
+                                                                        backgroundColor: `color-mix(in srgb, ${step.color} 15%, var(--admin-surface-1))`,
+                                                                        border: `1px solid color-mix(in srgb, ${step.color} 30%, transparent)`,
+                                                                    }}
+                                                                >
+                                                                    {step.pct}%
+                                                                </span>
+                                                                <ChevronRight
+                                                                    size={15}
+                                                                    style={{
+                                                                        color: isActive ? step.color : 'var(--admin-text-muted)',
+                                                                        transform: isHovered ? 'translateX(2px)' : 'none',
+                                                                        transition: 'transform 0.2s ease, color 0.2s ease',
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Conector Trapezoidal de Flujo + Badge de Caída (Drop-Off) */}
+                                                    {nextStep && (
+                                                        <div
+                                                            className="position-relative w-100 d-flex align-items-center justify-content-center"
+                                                            style={{ height: 34 }}
+                                                        >
+                                                            <svg
+                                                                viewBox="0 0 1000 34"
+                                                                preserveAspectRatio="none"
+                                                                className="w-100 h-100"
+                                                                aria-hidden="true"
+                                                            >
+                                                                <defs>
+                                                                    <linearGradient id={`funnel-grad-${idx}`} x1="0" y1="0" x2="0" y2="1">
+                                                                        <stop offset="0%" stopColor={step.color} stopOpacity={isConnectorHighlighted ? 0.28 : 0.14} />
+                                                                        <stop offset="100%" stopColor={nextStep.color} stopOpacity={isConnectorHighlighted ? 0.28 : 0.14} />
+                                                                    </linearGradient>
+                                                                </defs>
+                                                                <polygon
+                                                                    points={`${x1},0 ${x2},0 ${x3},34 ${x4},34`}
+                                                                    fill={`url(#funnel-grad-${idx})`}
+                                                                />
+                                                                <line
+                                                                    x1={x1}
+                                                                    y1={0}
+                                                                    x2={x4}
+                                                                    y2={34}
+                                                                    stroke={step.color}
+                                                                    strokeOpacity={isConnectorHighlighted ? 0.45 : 0.18}
+                                                                    strokeWidth="1.5"
+                                                                />
+                                                                <line
+                                                                    x1={x2}
+                                                                    y1={0}
+                                                                    x2={x3}
+                                                                    y2={34}
+                                                                    stroke={step.color}
+                                                                    strokeOpacity={isConnectorHighlighted ? 0.45 : 0.18}
+                                                                    strokeWidth="1.5"
+                                                                />
+                                                            </svg>
+
+                                                            <span
+                                                                className="position-absolute font-mono px-2.5 py-0.5 rounded-pill d-inline-flex align-items-center gap-1.5"
+                                                                style={{
+                                                                    fontSize: '0.7rem',
+                                                                    fontWeight: 600,
+                                                                    backgroundColor: 'var(--admin-surface-1)',
+                                                                    border: isHighFriction
+                                                                        ? '1px solid rgba(245, 158, 11, 0.5)'
+                                                                        : lostCount === 0
+                                                                            ? '1px solid rgba(16, 185, 129, 0.35)'
+                                                                            : '1px solid var(--admin-border-subtle)',
+                                                                    color: isHighFriction
+                                                                        ? 'var(--admin-amber)'
+                                                                        : lostCount === 0
+                                                                            ? 'var(--admin-emerald)'
+                                                                            : 'var(--admin-text-secondary)',
+                                                                    boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
+                                                                }}
+                                                            >
+                                                                <span>{stepRetentionPct}% paso</span>
+                                                                <span style={{ opacity: 0.45 }}>·</span>
+                                                                <span>
+                                                                    {lostCount === 0 ? '0 fugas' : `-${lostCount} (-${dropPct}%)`}
+                                                                </span>
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
+
+                                <div className="pt-3 mt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2" style={{ borderColor: 'var(--admin-border-subtle)', fontSize: '0.78rem', color: 'var(--admin-text-secondary)' }}>
+                                    <span>
+                                        Mayor fricción detectada:{' '}
+                                        <strong style={{ color: 'var(--admin-amber)' }}>
+                                            {worstTransition && worstTransition.lost > 0
+                                                ? `Etapa ${worstTransition.fromIdx} → Etapa ${worstTransition.toIdx} (-${worstTransition.lost} · -${worstTransition.dropPct}%)`
+                                                : 'Sin fugas significativas en el embudo'}
+                                        </strong>
+                                    </span>
+                                    <span className="font-mono">Score = μ - 0.3σ</span>
+                                </div>
+                            </>
+                        )
+                    })()}
                 </div>
 
                 {/* Panel Derecho: Cruce de Decisiones en Tiempo Real */}
