@@ -1105,12 +1105,24 @@ def admin_users_list(request):
         ps_mod = (pref and isinstance(pref.privacy_settings, dict) and pref.privacy_settings.get('moderation')) or {}
 
         mod_info = MODERATION_STORE.get(user_id, {})
-        mod_status = ps_mod.get('status') or mod_info.get('status') or ('active' if u.is_active else 'suspended')
-        warnings_count = ps_mod.get('warnings', mod_info.get('warnings', 0))
+        if not u.is_active:
+            mod_status = 'suspended'
+        else:
+            mod_status = ps_mod.get('status') or mod_info.get('status') or 'active'
+            if mod_status == 'suspended' and u.is_active:
+                mod_status = 'warned' if int(ps_mod.get('warnings', 0) or 0) > 0 else 'active'
+        warnings_count = int(ps_mod.get('warnings', mod_info.get('warnings', 0)) or 0)
         reason_text = ps_mod.get('reason') or mod_info.get('reason', '')
+        warnings_history = ps_mod.get('warnings_history', []) if isinstance(ps_mod.get('warnings_history'), list) else []
 
+        bio_text = (profile.bio if profile and profile.bio else '')
         if q:
-            match = q in display_name.lower() or q in u.username.lower() or q in (u.email or '').lower()
+            match = (
+                q in display_name.lower()
+                or q in u.username.lower()
+                or q in (u.email or '').lower()
+                or q in bio_text.lower()
+            )
             if not match:
                 continue
 
@@ -1135,14 +1147,17 @@ def admin_users_list(request):
 
         users_data.append({
             'id': user_id,
+            'raw_id': u.id,
             'name': display_name,
             'username': f"@{u.username}",
             'email': u.email or '',
             'avatar_url': (profile.avatar_url if profile and profile.avatar_url else ''),
+            'bio': bio_text,
             'role': 'owner' if is_admin else 'member',
             'user_type': 'registered',
             'status': mod_status,
             'warnings': warnings_count,
+            'warnings_history': warnings_history[:15],
             'reason': reason_text,
             'rooms_count': rooms_count,
             'votes_count': votes_count,
@@ -1275,33 +1290,42 @@ def admin_create_user(request):
 @permission_classes([IsAdminUser])
 def admin_user_detail_or_delete(request, user_id):
     """
-    Consulta, modifica o elimina una cuenta de usuario o miembro de sala.
+    Consulta, modifica integralmente o elimina una cuenta de usuario o miembro de sala.
+    Soporta edición de username, display_name, email, bio, avatar_url, país/ciudad, rol,
+    estado de cuenta, contador de advertencias y restablecimiento de contraseña.
     """
+    import re
     from django.contrib.auth.models import User
-    from users.models import Profile
+    from users.models import Profile, UserPreferences
 
     user_obj = None
     member_obj = None
 
-    if str(user_id).startswith('user_'):
+    raw_uid = str(user_id).strip()
+    if raw_uid.startswith('user_'):
         try:
-            uid = int(str(user_id).replace('user_', ''))
+            uid = int(raw_uid.replace('user_', ''))
             user_obj = User.objects.filter(id=uid).first()
         except ValueError:
             pass
+    elif raw_uid.isdigit():
+        user_obj = User.objects.filter(id=int(raw_uid)).first()
     else:
         try:
-            member_obj = SharedListMember.objects.filter(id=user_id).first()
+            member_obj = SharedListMember.objects.filter(id=raw_uid).first()
         except Exception:
             pass
         if not member_obj:
-            user_obj = User.objects.filter(username__iexact=user_id).first()
+            clean_un = raw_uid.lstrip('@').strip()
+            user_obj = User.objects.filter(username__iexact=clean_un).first()
 
     if not user_obj and not member_obj:
         return Response({'error': 'Usuario no encontrado'}, status=status.HTTP_404_NOT_FOUND)
 
     if request.method == 'DELETE':
         if user_obj:
+            if request.user and request.user.is_authenticated and user_obj.id == request.user.id:
+                return Response({'error': 'No puedes eliminar tu propia cuenta de administrador.'}, status=status.HTTP_400_BAD_REQUEST)
             uname = user_obj.username
             user_obj.delete()
             return Response({'status': 'deleted', 'message': f"Usuario '{uname}' eliminado permanentemente del sistema."})
@@ -1310,27 +1334,161 @@ def admin_user_detail_or_delete(request, user_id):
             member_obj.delete()
             return Response({'status': 'deleted', 'message': f"Miembro invitado '{gname}' eliminado de las salas."})
 
+    if request.method == 'GET':
+        if user_obj:
+            profile, _ = Profile.objects.get_or_create(
+                user=user_obj,
+                defaults={'display_name': user_obj.first_name or user_obj.username}
+            )
+            prefs, _ = UserPreferences.objects.get_or_create(profile=profile)
+            ps = prefs.privacy_settings if isinstance(prefs.privacy_settings, dict) else {}
+            mod_state = ps.get('moderation', {}) if isinstance(ps.get('moderation'), dict) else {}
+            is_admin = user_obj.is_staff or user_obj.is_superuser
+            mod_status = 'suspended' if not user_obj.is_active else (mod_state.get('status') or 'active')
+            return Response({
+                'user': {
+                    'id': f"user_{user_obj.id}",
+                    'raw_id': user_obj.id,
+                    'name': profile.display_name or user_obj.first_name or user_obj.username,
+                    'username': f"@{user_obj.username}",
+                    'email': user_obj.email or '',
+                    'avatar_url': profile.avatar_url or '',
+                    'bio': profile.bio or '',
+                    'country': profile.country or '',
+                    'city': profile.city or '',
+                    'role': 'owner' if is_admin else 'member',
+                    'user_type': 'registered',
+                    'status': mod_status,
+                    'warnings': int(mod_state.get('warnings', 0) or 0),
+                    'warnings_history': mod_state.get('warnings_history', []) if isinstance(mod_state.get('warnings_history'), list) else [],
+                    'reason': mod_state.get('reason', ''),
+                    'joined_at': user_obj.date_joined.strftime('%Y-%m-%d %H:%M'),
+                }
+            })
+        return Response({'status': 'ok'})
+
     if request.method == 'PATCH':
         data = request.data or {}
         if user_obj:
-            if 'role' in data:
-                is_admin = (data['role'] == 'admin')
+            profile, _ = Profile.objects.get_or_create(
+                user=user_obj,
+                defaults={'display_name': user_obj.first_name or user_obj.username}
+            )
+            prefs, _ = UserPreferences.objects.get_or_create(profile=profile)
+            ps = dict(prefs.privacy_settings) if isinstance(prefs.privacy_settings, dict) else {}
+            mod_state = dict(ps.get('moderation', {})) if isinstance(ps.get('moderation'), dict) else {}
+
+            if 'username' in data and data['username'] is not None:
+                new_uname = str(data['username']).strip().lstrip('@')
+                if not new_uname or not re.match(r'^[a-zA-Z0-9_.\-]+$', new_uname):
+                    return Response({'error': 'El username solo puede contener letras, números, guiones o puntos.'}, status=status.HTTP_400_BAD_REQUEST)
+                if User.objects.filter(username__iexact=new_uname).exclude(id=user_obj.id).exists():
+                    return Response({'error': f"El username '@{new_uname}' ya está en uso por otra cuenta."}, status=status.HTTP_400_BAD_REQUEST)
+                old_uname = user_obj.username
+                user_obj.username = new_uname
+                if old_uname != new_uname:
+                    SharedListMember.objects.filter(guest_name__iexact=old_uname).update(guest_name=new_uname)
+                    SharedListVote.objects.filter(voter_name__iexact=old_uname).update(voter_name=new_uname)
+
+            if 'email' in data and data['email'] is not None:
+                new_email = str(data['email']).strip()
+                if new_email and User.objects.filter(email__iexact=new_email).exclude(id=user_obj.id).exists():
+                    return Response({'error': f"El correo '{new_email}' ya está asociado a otra cuenta."}, status=status.HTTP_400_BAD_REQUEST)
+                user_obj.email = new_email
+
+            if 'name' in data and data['name'] is not None:
+                clean_disp = str(data['name']).strip()
+                if clean_disp:
+                    user_obj.first_name = clean_disp[:150]
+                    profile.display_name = clean_disp[:100]
+
+            if 'role' in data and data['role'] is not None:
+                is_admin = str(data['role']).lower() in ('admin', 'owner')
+                if not is_admin and request.user and request.user.is_authenticated and user_obj.id == request.user.id:
+                    return Response({'error': 'No puedes quitarte permisos de administrador a ti mismo.'}, status=status.HTTP_400_BAD_REQUEST)
                 user_obj.is_staff = is_admin
-                user_obj.save()
-            if 'status' in data:
-                user_obj.is_active = (data['status'] == 'active')
-                user_obj.save()
-            if 'email' in data and data['email']:
-                user_obj.email = str(data['email']).strip()
-                user_obj.save()
-            if 'name' in data and data['name']:
-                user_obj.first_name = str(data['name']).strip()
-                user_obj.save()
-                profile = getattr(user_obj, 'profile', None)
-                if profile:
-                    profile.display_name = str(data['name']).strip()
-                    profile.save()
-            return Response({'status': 'updated', 'message': f"Usuario '{user_obj.username}' actualizado correctamente."})
+
+            if 'status' in data and data['status'] is not None:
+                next_st = str(data['status']).lower().strip()
+                if next_st == 'suspended':
+                    if request.user and request.user.is_authenticated and user_obj.id == request.user.id:
+                        return Response({'error': 'No puedes suspender tu propia cuenta.'}, status=status.HTTP_400_BAD_REQUEST)
+                    user_obj.is_active = False
+                    mod_state['status'] = 'suspended'
+                elif next_st in ('active', 'warned'):
+                    user_obj.is_active = True
+                    mod_state['status'] = next_st
+
+            if 'password' in data and str(data.get('password') or '').strip():
+                raw_pw = str(data['password']).strip()
+                if len(raw_pw) < 6:
+                    return Response({'error': 'La nueva contraseña debe tener al menos 6 caracteres.'}, status=status.HTTP_400_BAD_REQUEST)
+                user_obj.set_password(raw_pw)
+
+            user_obj.save()
+
+            if 'bio' in data and data['bio'] is not None:
+                profile.bio = str(data['bio']).strip()[:600]
+
+            if data.get('reset_avatar'):
+                profile.avatar_url = '/media/avatars/crunchyroll_classic_collection/classic-hime-avatar-1.webp'
+            elif 'avatar_url' in data and data['avatar_url'] is not None:
+                profile.avatar_url = str(data['avatar_url']).strip()
+
+            if 'country' in data and data['country'] is not None:
+                profile.country = str(data['country']).strip()[:80]
+            if 'city' in data and data['city'] is not None:
+                profile.city = str(data['city']).strip()[:100]
+
+            profile.save()
+
+            if 'warnings' in data and data['warnings'] is not None:
+                try:
+                    w_val = max(0, int(data['warnings']))
+                    mod_state['warnings'] = w_val
+                    if w_val == 0:
+                        mod_state['warnings_history'] = []
+                        if user_obj.is_active and mod_state.get('status') == 'warned':
+                            mod_state['status'] = 'active'
+                except (ValueError, TypeError):
+                    pass
+
+            if 'reason' in data and data['reason'] is not None:
+                mod_state['reason'] = str(data['reason']).strip()
+
+            mod_state['updated_at'] = timezone.now().isoformat()
+            ps['moderation'] = mod_state
+            prefs.privacy_settings = ps
+            prefs.save(update_fields=['privacy_settings'])
+
+            is_admin = user_obj.is_staff or user_obj.is_superuser
+            final_status = 'suspended' if not user_obj.is_active else (mod_state.get('status') or 'active')
+            return Response({
+                'status': 'updated',
+                'message': f"Datos de @{user_obj.username} actualizados correctamente.",
+                'user': {
+                    'id': f"user_{user_obj.id}",
+                    'raw_id': user_obj.id,
+                    'name': profile.display_name or user_obj.first_name or user_obj.username,
+                    'username': f"@{user_obj.username}",
+                    'email': user_obj.email or '',
+                    'avatar_url': profile.avatar_url or '',
+                    'bio': profile.bio or '',
+                    'country': profile.country or '',
+                    'city': profile.city or '',
+                    'role': 'owner' if is_admin else 'member',
+                    'user_type': 'registered',
+                    'status': final_status,
+                    'warnings': int(mod_state.get('warnings', 0) or 0),
+                    'warnings_history': mod_state.get('warnings_history', []) if isinstance(mod_state.get('warnings_history'), list) else [],
+                    'reason': mod_state.get('reason', ''),
+                }
+            })
+        elif member_obj:
+            if 'name' in data and str(data['name']).strip():
+                member_obj.guest_name = str(data['name']).strip()[:100]
+                member_obj.save(update_fields=['guest_name'])
+            return Response({'status': 'updated', 'message': f"Invitado '{member_obj.guest_name}' actualizado."})
 
     return Response({'status': 'ok'})
 
@@ -1339,16 +1497,29 @@ def admin_user_detail_or_delete(request, user_id):
 @permission_classes([IsAdminUser])
 def admin_moderate_user(request, user_id):
     """
-    Aplica una acción de moderación directa a un usuario (warn, suspend, activate, kick)
-    y despacha la notificación a su bandeja de notificaciones en tiempo real.
+    Aplica una acción de moderación directa a un usuario:
+      - warn: envía advertencia personalizada con título, mensaje y severidad, guardando historial
+      - unwarn / clear_warnings: revierte una advertencia específica o limpia el contador
+      - suspend: bloquea cuenta, revoca sesiones activas y envía motivo al usuario
+      - activate: reactiva cuenta suspendida
+      - kick: expulsa de salas grupales activas
+    Opcionalmente resuelve un reporte asociado si se pasa `resolve_report_id`.
     """
     import uuid
     from django.utils import timezone
     from django.contrib.auth.models import User
-    from users.models import Profile, UserPreferences
+    from users.models import Profile, UserPreferences, ContentReport
 
-    action = request.data.get('action', 'warn')
-    reason = request.data.get('reason', 'Acción administrativa de moderación')
+    action = str(request.data.get('action', 'warn')).strip().lower()
+    reason = str(request.data.get('reason') or request.data.get('custom_message') or '').strip()
+    if not reason:
+        reason = 'Acción administrativa de moderación'
+    custom_title = str(request.data.get('title') or '').strip()[:140]
+    warn_severity = str(request.data.get('severity') or 'medium').strip().lower()
+    if warn_severity not in ('low', 'medium', 'high'):
+        warn_severity = 'medium'
+    warning_id_to_remove = str(request.data.get('warning_id') or '').strip()
+    resolve_report_id = request.data.get('resolve_report_id')
 
     raw_id = str(user_id).strip()
     target_user = None
@@ -1395,11 +1566,21 @@ def admin_moderate_user(request, user_id):
             target_user = User.objects.filter(id=int(body_target_id)).first()
 
         if not target_user and body_uname:
-            target_user = User.objects.filter(username__iexact=body_uname).first()
+            target_user = User.objects.filter(
+                Q(username__iexact=body_uname) | Q(profile__display_name__iexact=body_uname)
+            ).first()
         if not target_user and body_email:
             target_user = User.objects.filter(email__iexact=body_email).first()
 
     current = MODERATION_STORE.get(user_id, {'status': 'active', 'warnings': 0, 'reason': ''})
+    now_iso = timezone.now().isoformat()
+
+    admin_sender_display = 'Equipo de Moderación'
+    admin_uname = 'moderacion'
+    if request.user and request.user.is_authenticated:
+        admin_prof = getattr(request.user, 'profile', None)
+        admin_sender_display = (admin_prof and admin_prof.display_name) or request.user.first_name or request.user.username or 'Equipo de Moderación'
+        admin_uname = request.user.username
 
     if target_user:
         target_profile, _ = Profile.objects.get_or_create(
@@ -1409,22 +1590,86 @@ def admin_moderate_user(request, user_id):
         target_prefs, _ = UserPreferences.objects.get_or_create(profile=target_profile)
         ps = dict(target_prefs.privacy_settings) if isinstance(target_prefs.privacy_settings, dict) else {}
         mod_state = dict(ps.get('moderation', {})) if isinstance(ps.get('moderation'), dict) else {}
+        notifs = list(ps.get('notifications', [])) if isinstance(ps.get('notifications'), list) else []
+        warnings_history = list(mod_state.get('warnings_history', [])) if isinstance(mod_state.get('warnings_history'), list) else []
 
-        current_warnings = int(mod_state.get('warnings', 0))
+        current_warnings = int(mod_state.get('warnings', 0) or 0)
 
         if action == 'warn':
             current_warnings += 1
+            warn_id = f"warn_{uuid.uuid4().hex[:10]}"
+            notif_id = str(uuid.uuid4())
+            headline = custom_title or 'Has recibido una advertencia administrativa'
+            warning_entry = {
+                'id': warn_id,
+                'notif_id': notif_id,
+                'title': headline,
+                'message': reason,
+                'severity': warn_severity,
+                'admin_username': admin_uname,
+                'admin_name': admin_sender_display,
+                'report_id': str(resolve_report_id) if resolve_report_id else None,
+                'created_at': now_iso,
+            }
+            warnings_history.insert(0, warning_entry)
             mod_state['warnings'] = current_warnings
-            mod_state['status'] = 'warned'
+            mod_state['warnings_history'] = warnings_history[:40]
+            if target_user.is_active:
+                mod_state['status'] = 'warned'
             mod_state['reason'] = reason
             current['warnings'] = current_warnings
-            current['status'] = 'warned'
+            current['status'] = mod_state.get('status', 'warned')
             current['reason'] = reason
+            current['warnings_history'] = mod_state['warnings_history']
+
+            notifs.insert(0, {
+                'id': notif_id,
+                'warning_id': warn_id,
+                'type': 'warning',
+                'title': headline,
+                'severity': warn_severity,
+                'from_username': 'moderacion',
+                'from_display_name': admin_sender_display,
+                'from_avatar': '',
+                'message': reason,
+                'created_at': now_iso,
+                'read': False,
+            })
+
+        elif action in ('unwarn', 'clear_warnings'):
+            if action == 'clear_warnings' or not warning_id_to_remove:
+                removed_notif_ids = {str(w.get('notif_id')) for w in warnings_history if isinstance(w, dict) and w.get('notif_id')}
+                warnings_history = []
+                current_warnings = 0
+                notifs = [
+                    n for n in notifs
+                    if not (isinstance(n, dict) and (n.get('type') == 'warning' or str(n.get('id')) in removed_notif_ids))
+                ]
+            else:
+                target_w = next((w for w in warnings_history if isinstance(w, dict) and str(w.get('id')) == warning_id_to_remove), None)
+                warnings_history = [w for w in warnings_history if not (isinstance(w, dict) and str(w.get('id')) == warning_id_to_remove)]
+                current_warnings = max(0, current_warnings - 1) if target_w or current_warnings > 0 else 0
+                if target_w and target_w.get('notif_id'):
+                    notifs = [n for n in notifs if not (isinstance(n, dict) and str(n.get('id')) == str(target_w.get('notif_id')))]
+
+            mod_state['warnings'] = current_warnings
+            mod_state['warnings_history'] = warnings_history
+            if target_user.is_active:
+                mod_state['status'] = 'warned' if current_warnings > 0 else 'active'
+            if current_warnings == 0:
+                mod_state['reason'] = ''
+            current['warnings'] = current_warnings
+            current['status'] = mod_state.get('status', 'active')
+            current['reason'] = mod_state.get('reason', '')
+            current['warnings_history'] = warnings_history
+
         elif action == 'suspend':
             if request.user and request.user.is_authenticated and target_user.id == request.user.id:
                 return Response({'error': 'No puedes suspender tu propia cuenta de administrador.'}, status=status.HTTP_400_BAD_REQUEST)
             mod_state['status'] = 'suspended'
             mod_state['reason'] = reason
+            mod_state['suspended_at'] = now_iso
+            mod_state['suspended_by'] = admin_uname
             target_user.is_active = False
             target_user.save(update_fields=['is_active'])
             # Revocar sesiones activas inmediatamente para bloquear acceso en curso
@@ -1438,71 +1683,53 @@ def admin_moderate_user(request, user_id):
                 pass
             current['status'] = 'suspended'
             current['reason'] = reason
-        elif action == 'activate':
-            mod_state['status'] = 'active'
-            mod_state['reason'] = 'Cuenta reactivada por moderador'
-            target_user.is_active = True
-            target_user.save(update_fields=['is_active'])
-            current['status'] = 'active'
-            current['reason'] = 'Cuenta reactivada por moderador'
-        elif action == 'kick':
-            SharedListMember.objects.filter(
-                Q(guest_name__iexact=target_user.username) | Q(guest_name__iexact=target_profile.display_name)
-            ).delete()
-            mod_state['status'] = 'active'
-            mod_state['reason'] = 'Expulsado de las salas activas'
-            current['status'] = 'active'
-            current['reason'] = 'Expulsado de las salas activas'
 
-        mod_state['updated_at'] = timezone.now().isoformat()
-        ps['moderation'] = mod_state
-
-        # Despacho de la notificación accionable a la bandeja del usuario
-        notifs = list(ps.get('notifications', [])) if isinstance(ps.get('notifications'), list) else []
-
-        admin_sender_display = 'Equipo de Moderación'
-        if request.user and request.user.is_authenticated:
-            admin_prof = getattr(request.user, 'profile', None)
-            admin_sender_display = (admin_prof and admin_prof.display_name) or request.user.first_name or request.user.username or 'Equipo de Moderación'
-
-        if action == 'warn':
-            notif_item = {
+            notifs.insert(0, {
                 'id': str(uuid.uuid4()),
                 'type': 'warning',
-                'from_username': 'moderacion',
-                'from_display_name': admin_sender_display,
-                'from_avatar': '',
-                'message': reason or 'Has recibido una advertencia administrativa por incumplimiento de las normas comunitarias.',
-                'created_at': timezone.now().isoformat(),
-                'read': False,
-            }
-            notifs.insert(0, notif_item)
-        elif action == 'suspend':
-            notif_item = {
-                'id': str(uuid.uuid4()),
-                'type': 'warning',
+                'title': custom_title or 'Tu cuenta ha sido suspendida',
+                'severity': 'high',
                 'from_username': 'moderacion',
                 'from_display_name': admin_sender_display,
                 'from_avatar': '',
                 'message': f'Tu cuenta ha sido suspendida por moderación. Motivo: {reason}',
-                'created_at': timezone.now().isoformat(),
+                'created_at': now_iso,
                 'read': False,
-            }
-            notifs.insert(0, notif_item)
+            })
+
         elif action == 'activate':
-            notif_item = {
+            next_st = 'warned' if current_warnings > 0 else 'active'
+            mod_state['status'] = next_st
+            mod_state['reason'] = 'Cuenta reactivada por moderador'
+            target_user.is_active = True
+            target_user.save(update_fields=['is_active'])
+            current['status'] = next_st
+            current['warnings'] = current_warnings
+            current['reason'] = 'Cuenta reactivada por moderador'
+
+            notifs.insert(0, {
                 'id': str(uuid.uuid4()),
                 'type': 'system',
                 'from_username': 'moderacion',
                 'from_display_name': admin_sender_display,
                 'from_avatar': '',
                 'message': 'Tu cuenta ha sido reactivada por el equipo de moderación. ¡Bienvenido de vuelta!',
-                'created_at': timezone.now().isoformat(),
+                'created_at': now_iso,
                 'read': False,
-            }
-            notifs.insert(0, notif_item)
+            })
 
-        ps['notifications'] = notifs[:40]
+        elif action == 'kick':
+            SharedListMember.objects.filter(
+                Q(guest_name__iexact=target_user.username) | Q(guest_name__iexact=target_profile.display_name)
+            ).delete()
+            mod_state['status'] = 'active' if target_user.is_active else 'suspended'
+            mod_state['reason'] = 'Expulsado de las salas activas'
+            current['status'] = mod_state['status']
+            current['reason'] = 'Expulsado de las salas activas'
+
+        mod_state['updated_at'] = now_iso
+        ps['moderation'] = mod_state
+        ps['notifications'] = notifs[:60]
         target_prefs.privacy_settings = ps
         target_prefs.save(update_fields=['privacy_settings'])
 
@@ -1514,6 +1741,9 @@ def admin_moderate_user(request, user_id):
             current['warnings'] = current.get('warnings', 0) + 1
             current['status'] = 'warned'
             current['reason'] = reason
+        elif action in ('unwarn', 'clear_warnings'):
+            current['warnings'] = 0 if action == 'clear_warnings' else max(0, current.get('warnings', 0) - 1)
+            current['status'] = 'warned' if current['warnings'] > 0 else 'active'
         elif action == 'suspend':
             current['status'] = 'suspended'
             current['reason'] = reason
@@ -1531,11 +1761,26 @@ def admin_moderate_user(request, user_id):
 
         MODERATION_STORE[user_id] = current
 
+    # Si se indicó cerrar un reporte asociado en la misma operación
+    resolved_report_status = None
+    if resolve_report_id:
+        try:
+            rep_obj = ContentReport.objects.filter(id=int(resolve_report_id)).first()
+            if rep_obj and rep_obj.status == 'open':
+                rep_obj.status = 'resolved'
+                rep_obj.resolved_by = request.user
+                rep_obj.resolved_at = timezone.now()
+                rep_obj.save(update_fields=['status', 'resolved_by', 'resolved_at'])
+                resolved_report_status = 'resolved'
+        except (ValueError, TypeError):
+            pass
+
     return Response({
         'status': 'success',
         'message': f"Acción '{action}' ejecutada correctamente.",
-        'user_id': user_id,
-        'moderation': current
+        'user_id': f"user_{target_user.id}" if target_user else user_id,
+        'moderation': current,
+        'resolved_report_status': resolved_report_status,
     })
 
 

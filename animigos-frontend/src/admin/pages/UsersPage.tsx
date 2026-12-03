@@ -14,7 +14,9 @@ import {
     RotateCcw,
     Plus,
     Trash2,
-    ChevronRight
+    ChevronRight,
+    Send,
+    History
 } from 'lucide-react'
 import {
     getAdminUsers,
@@ -26,13 +28,19 @@ import {
 } from '../services/adminApi'
 import type { AdminUserItem, GrowthResponse } from '../services/adminApi'
 import { AdminSubViewBar, useAdminSubView, type SubViewOption } from '../components/AdminSubViewBar'
+import { AdminCustomWarningModal, type WarningModalTarget } from '../components/AdminCustomWarningModal'
 
 type UsersSubView = 'user-directory' | 'demographics' | 'create-user'
 
-export function UsersPage() {
+interface UsersPageProps {
+    onOpenUserHistory?: (userId: string, label?: string) => void
+}
+
+export function UsersPage({ onOpenUserHistory }: UsersPageProps = {}) {
     const [users, setUsers] = useState<AdminUserItem[]>([])
     const [growthData, setGrowthData] = useState<GrowthResponse | null>(null)
     const [isLoading, setIsLoading] = useState(true)
+    const [warningModalTarget, setWarningModalTarget] = useState<WarningModalTarget | null>(null)
 
     const [activeSubView, setActiveSubView] = useAdminSubView<UsersSubView>()
     const [focusedTier, setFocusedTier] = useState<'high' | 'medium' | 'low'>('high')
@@ -533,7 +541,39 @@ export function UsersPage() {
                                                     </td>
                                                     <td style={{ color: 'var(--admin-text-secondary)' }}>{u.last_activity}</td>
                                                     <td className="text-end">
-                                                        <div className="d-inline-flex align-items-center gap-1.5">
+                                                        <div className="d-inline-flex flex-wrap justify-content-end align-items-center gap-1.5">
+                                                            {u.user_type === 'registered' && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setWarningModalTarget({
+                                                                            id: u.id,
+                                                                            name: u.name,
+                                                                            username: u.username,
+                                                                            email: u.email,
+                                                                            avatar_url: u.avatar_url,
+                                                                            warnings: u.warnings,
+                                                                            status: u.status,
+                                                                        })
+                                                                    }
+                                                                    className="admin-btn admin-btn-secondary d-inline-flex align-items-center gap-1"
+                                                                    title="Enviar advertencia personalizada a este usuario"
+                                                                >
+                                                                    <Send size={12} style={{ color: 'var(--admin-amber)' }} />
+                                                                    <span>Advertir</span>
+                                                                </button>
+                                                            )}
+                                                            {onOpenUserHistory && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onOpenUserHistory(u.id, u.username)}
+                                                                    className="admin-btn admin-btn-secondary d-inline-flex align-items-center gap-1"
+                                                                    title="Ver historial de acciones y editar perfil"
+                                                                >
+                                                                    <History size={12} style={{ color: 'var(--admin-focus)' }} />
+                                                                    <span>Historial</span>
+                                                                </button>
+                                                            )}
                                                             {u.user_type === 'registered' && (
                                                                 <button
                                                                     type="button"
@@ -642,6 +682,19 @@ export function UsersPage() {
                                 </div>
                             </div>
                         )}
+                        <AdminCustomWarningModal
+                            target={warningModalTarget}
+                            onClose={() => setWarningModalTarget(null)}
+                            onSuccess={(res) => {
+                                setUsers(prev =>
+                                    prev.map(u =>
+                                        u.id === res.userId ? { ...u, warnings: res.newWarnings, status: res.newStatus } : u
+                                    )
+                                )
+                                setFeedback(res.summaryMessage)
+                                setTimeout(() => setFeedback(null), 3500)
+                            }}
+                        />
                     </div>
                 )}
 

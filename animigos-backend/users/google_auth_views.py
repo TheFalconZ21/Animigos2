@@ -256,8 +256,20 @@ def google_auth_view(request):
             profile.save(update_fields=['google_sub', 'display_name', 'avatar_url'])
 
     if not user.is_active:
+        susp_reason = ''
+        try:
+            prefs = getattr(profile, 'preferences', None) if profile else None
+            ps_mod = (prefs.privacy_settings or {}).get('moderation', {}) if (prefs and isinstance(prefs.privacy_settings, dict)) else {}
+            susp_reason = str(ps_mod.get('reason') or '').strip()
+        except Exception:
+            susp_reason = ''
+        err_msg = (
+            f'Tu cuenta ha sido suspendida por moderación. Motivo: {susp_reason}'
+            if susp_reason
+            else 'Tu cuenta ha sido suspendida por un administrador. Contacta a soporte si crees que es un error.'
+        )
         return Response(
-            {'error': 'Tu cuenta ha sido suspendida por un administrador. Contacta a soporte si crees que es un error.'},
+            {'error': err_msg},
             status=status.HTTP_403_FORBIDDEN,
         )
 

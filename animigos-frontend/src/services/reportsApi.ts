@@ -33,18 +33,25 @@ export interface AdminReportTicket {
     id: string
     category: 'toxicity' | 'spoilers' | 'spam'
     contentType?: string
+    targetId?: string
     reportedUserId: string
+    reportedUserRawId?: number | null
     reportedUserName: string
     reportedUserUsername?: string
     reportedUserEmail: string
     reportedUserAvatar: string
+    reportedUserStatus?: 'active' | 'warned' | 'suspended'
+    reportedUserWarnings?: number
     reporterName: string
+    reporterUsername?: string
     reason: string
     context: string
     targetComment?: string
     timestamp: string
     severity: 'high' | 'medium' | 'low'
-    status?: string
+    status?: 'open' | 'resolved' | 'dismissed' | string
+    resolvedBy?: string | null
+    resolvedAt?: string | null
 }
 
 export async function submitContentReport(
@@ -65,9 +72,12 @@ export async function submitContentReport(
     return data as CreateContentReportResponse
 }
 
-export async function fetchAdminReports(statusFilter = 'open'): Promise<AdminReportTicket[]> {
+export async function fetchAdminReports(statusFilter = 'open', q = ''): Promise<AdminReportTicket[]> {
+    const params = new URLSearchParams()
+    params.set('status', statusFilter)
+    if (q.trim()) params.set('q', q.trim())
     const res = await fetch(
-        `${API_BASE_URL}/users/admin/reports/?status=${encodeURIComponent(statusFilter)}`,
+        `${API_BASE_URL}/users/admin/reports/?${params.toString()}`,
         {
             headers: {
                 'Content-Type': 'application/json',
@@ -84,17 +94,22 @@ export async function fetchAdminReports(statusFilter = 'open'): Promise<AdminRep
 
 export async function resolveAdminReport(
     reportId: string,
-    action: 'resolved' | 'dismissed' = 'resolved'
-): Promise<void> {
+    action: 'resolved' | 'dismissed' | 'reopen' = 'resolved',
+    options?: { purgeContent?: boolean }
+): Promise<{ id: string; status: string; purged?: boolean }> {
     const res = await fetch(`${API_BASE_URL}/users/admin/reports/${encodeURIComponent(reportId)}/resolve/`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
             ...getAuthHeaders(),
         },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({
+            action,
+            purge_content: Boolean(options?.purgeContent),
+        }),
     })
     if (!res.ok) {
         throw new Error('No se pudo actualizar el estado del reporte.')
     }
+    return res.json()
 }

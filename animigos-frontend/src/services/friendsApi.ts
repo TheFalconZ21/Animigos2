@@ -96,6 +96,8 @@ export interface UserNotificationItem {
     anime_id?: number
     anime_title?: string
     anime_poster?: string
+    title?: string
+    severity?: 'low' | 'medium' | 'high' | string
     message: string
     created_at: string
     read: boolean

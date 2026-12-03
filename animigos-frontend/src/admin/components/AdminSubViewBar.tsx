@@ -71,10 +71,13 @@ export const ADMIN_SEARCH_INDEX: SearchableAdminEntry[] = [
     { id: 'sub-gr-dyn', tab: 'growth', sectionLabel: 'Crecimiento & Adopción', categoryLabel: 'Sub-Vista', subViewId: 'daily-dynamism', title: 'Dinamismo en Listas & Notas', keywords: 'dinamismo listas agendas actividad diaria' },
 
     // 9. Centro de Moderación
-    { id: 'sec-mod', tab: 'moderation', sectionLabel: 'Centro de Moderación', categoryLabel: 'Audiencia & Comunidad', title: 'Centro de Moderación (Panorama Vital)', keywords: 'moderacion reportes denuncias toxicidad spoilers' },
-    { id: 'sub-md-rep', tab: 'moderation', sectionLabel: 'Centro de Moderación', categoryLabel: 'Sub-Vista', subViewId: 'reports-queue', title: 'Cola de Denuncias', keywords: 'bandeja denuncias reportes resolver tickets' },
+    { id: 'sec-mod', tab: 'moderation', sectionLabel: 'Centro de Moderación', categoryLabel: 'Audiencia & Comunidad', title: 'Centro de Moderación (Panorama Vital)', keywords: 'moderacion reportes denuncias toxicidad spoilers suspender advertir' },
+    { id: 'sub-md-rep', tab: 'moderation', sectionLabel: 'Centro de Moderación', categoryLabel: 'Sub-Vista', subViewId: 'reports-queue', title: 'Cola de Denuncias', keywords: 'bandeja denuncias reportes resolver tickets suspender advertencia personalizada' },
     { id: 'sub-md-usr', tab: 'moderation', sectionLabel: 'Centro de Moderación', categoryLabel: 'Sub-Vista', subViewId: 'user-discipline', title: 'Auditoría de Usuarios', keywords: 'advertir suspender reincidencia disciplina' },
-    { id: 'sub-md-com', tab: 'moderation', sectionLabel: 'Centro de Moderación', categoryLabel: 'Sub-Vista', subViewId: 'comments-audit', title: 'Moderación de Comentarios', keywords: 'comentarios chat borrar purgar' }
+    { id: 'sub-md-com', tab: 'moderation', sectionLabel: 'Centro de Moderación', categoryLabel: 'Sub-Vista', subViewId: 'comments-audit', title: 'Moderación de Comentarios', keywords: 'comentarios chat borrar purgar' },
+
+    // 10. Historial de Acciones
+    { id: 'sec-hist', tab: 'history', sectionLabel: 'Historial de Acciones', categoryLabel: 'Audiencia & Comunidad', title: 'Historial de Acciones & Reversión', keywords: 'historial acciones buscar comentarios palabras usuarios revertir deshacer modificar perfil auditoria bitacora' }
 ]
 
 interface ActiveSubViewMeta {

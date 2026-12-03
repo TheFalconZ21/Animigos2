@@ -1,5 +1,5 @@
 from django.urls import path
-from . import admin_views
+from . import admin_views, admin_action_history_views
 
 urlpatterns = [
     path('overview/', admin_views.overview_analytics, name='admin-overview'),
@@ -18,6 +18,9 @@ urlpatterns = [
     path('users/create/', admin_views.admin_create_user, name='admin-user-create'),
     path('users/<str:user_id>/', admin_views.admin_user_detail_or_delete, name='admin-user-detail-delete'),
     path('users/<str:user_id>/moderate/', admin_views.admin_moderate_user, name='admin-user-moderate'),
+    path('user-actions/', admin_action_history_views.admin_user_actions_list, name='admin-user-actions-list'),
+    path('user-actions/revert/', admin_action_history_views.admin_revert_user_action, name='admin-user-actions-revert'),
+    path('user-actions/edit-content/', admin_action_history_views.admin_edit_action_content, name='admin-user-actions-edit-content'),
     path('animes/', admin_views.admin_create_anime, name='admin-anime-create'),
     path('animes/<int:mal_id>/', admin_views.admin_update_anime, name='admin-anime-update'),
 ]

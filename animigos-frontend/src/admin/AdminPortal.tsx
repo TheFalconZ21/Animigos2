@@ -16,6 +16,7 @@ import { AnimeCatalogPage } from './pages/AnimeCatalogPage'
 import { UsersPage } from './pages/UsersPage'
 import { GrowthPage } from './pages/GrowthPage'
 import { ModerationPage } from './pages/ModerationPage'
+import { UserActivityHistoryPage } from './pages/UserActivityHistoryPage'
 import './admin-redesign.css'
 
 export interface CorrelativeContext {
@@ -38,7 +39,8 @@ const TAB_LABELS: Record<AdminTab, string> = {
     catalog: 'Catálogo de Animes',
     users: 'Usuarios & Demografía',
     growth: 'Crecimiento & Adopción',
-    moderation: 'Centro de Moderación'
+    moderation: 'Centro de Moderación',
+    history: 'Historial de Acciones'
 }
 
 const TAB_CATEGORIES: Record<AdminTab, string> = {
@@ -50,7 +52,8 @@ const TAB_CATEGORIES: Record<AdminTab, string> = {
     catalog: 'Motores & Algoritmos',
     users: 'Audiencia & Comunidad',
     growth: 'Audiencia & Comunidad',
-    moderation: 'Audiencia & Comunidad'
+    moderation: 'Audiencia & Comunidad',
+    history: 'Audiencia & Comunidad'
 }
 
 interface AdminStickyHeadbarProps {
@@ -301,12 +304,27 @@ export function AdminPortal({ onBackToLanding, initialTab = 'overview' }: AdminP
     const [period, setPeriod] = useState('Últimos 30 días')
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
     const [correlativeBridge, setCorrelativeBridge] = useState<CorrelativeContext | null>(null)
+    const [historyInitialUserId, setHistoryInitialUserId] = useState<string | null>(null)
 
     // Cambio No Correlativo desde el menú lateral
     const handleSidebarSelectTab = (tab: AdminTab) => {
         setCorrelativeBridge(null)
         setActiveSubViewId(null)
+        if (tab !== 'history') {
+            setHistoryInitialUserId(null)
+        }
         setActiveTab(tab)
+    }
+
+    const handleOpenUserHistory = (userId: string, label?: string) => {
+        setHistoryInitialUserId(userId)
+        setCorrelativeBridge({
+            fromTab: activeTab,
+            fromTitle: TAB_LABELS[activeTab],
+            metricLabel: label ? `Usuario: ${label}` : 'Auditoría de usuario'
+        })
+        setActiveSubViewId(null)
+        setActiveTab('history')
     }
 
     // Salto Correlativo entre módulos
@@ -367,9 +385,15 @@ export function AdminPortal({ onBackToLanding, initialTab = 'overview' }: AdminP
                         {activeTab === 'recommender' && <RecommenderPage onNavigateTab={handleNavigateCorrelative} />}
                         {activeTab === 'ratings' && <RatingsPage />}
                         {activeTab === 'catalog' && <AnimeCatalogPage />}
-                        {activeTab === 'users' && <UsersPage />}
+                        {activeTab === 'users' && <UsersPage onOpenUserHistory={handleOpenUserHistory} />}
                         {activeTab === 'growth' && <GrowthPage />}
-                        {activeTab === 'moderation' && <ModerationPage />}
+                        {activeTab === 'moderation' && <ModerationPage onOpenUserHistory={handleOpenUserHistory} />}
+                        {activeTab === 'history' && (
+                            <UserActivityHistoryPage
+                                initialUserId={historyInitialUserId}
+                                onClearInitialUser={() => setHistoryInitialUserId(null)}
+                            />
+                        )}
                     </main>
                 </div>
             </div>

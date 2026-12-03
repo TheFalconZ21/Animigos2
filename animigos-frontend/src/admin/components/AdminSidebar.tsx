@@ -12,7 +12,8 @@ import {
     Sparkles,
     TrendingUp,
     ShieldAlert,
-    Star
+    Star,
+    History
 } from 'lucide-react'
 
 /**
@@ -76,7 +77,7 @@ const AdminCatGearLogo: React.FC = () => {
     )
 }
 
-export type AdminTab = 'overview' | 'rooms' | 'algorithm' | 'recommender' | 'ratings' | 'catalog' | 'users' | 'growth' | 'moderation'
+export type AdminTab = 'overview' | 'rooms' | 'algorithm' | 'recommender' | 'ratings' | 'catalog' | 'users' | 'growth' | 'moderation' | 'history'
 
 interface AdminSidebarProps {
     activeTab: AdminTab
@@ -176,7 +177,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     label: 'Centro de Moderación',
                     icon: <ShieldAlert size={16} />,
                     badge: 'Reportes',
-                    description: 'Denuncias, advertencias y borrado de comentarios'
+                    description: 'Denuncias, advertencias personalizadas y suspensión'
+                },
+                {
+                    id: 'history',
+                    label: 'Historial de Acciones',
+                    icon: <History size={16} />,
+                    badge: 'Auditoría',
+                    description: 'Buscar comentarios/usuarios, editar cuentas y revertir'
                 }
             ]
         }

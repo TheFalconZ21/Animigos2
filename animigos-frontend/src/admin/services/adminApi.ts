@@ -264,16 +264,31 @@ export interface ActivityRateStats {
   timeline: ActivityRateTimelinePoint[];
 }
 
+export interface WarningHistoryItem {
+  id: string;
+  notif_id?: string;
+  title: string;
+  message: string;
+  severity?: 'low' | 'medium' | 'high' | string;
+  admin_username?: string;
+  admin_name?: string;
+  report_id?: string | null;
+  created_at: string;
+}
+
 export interface AdminUserItem {
   id: string;
+  raw_id?: number | null;
   name: string;
   username: string;
   email: string;
   avatar_url: string;
+  bio?: string;
   role: 'owner' | 'member' | 'guest';
   user_type: 'registered' | 'guest';
   status: 'active' | 'warned' | 'suspended';
   warnings: number;
+  warnings_history?: WarningHistoryItem[];
   reason?: string;
   rooms_count: number;
   votes_count: number;
@@ -614,17 +629,27 @@ export async function getAdminUsers(params?: {
 
 export async function moderateAdminUser(
   userId: string,
-  action: 'warn' | 'suspend' | 'activate' | 'kick',
+  action: 'warn' | 'unwarn' | 'clear_warnings' | 'suspend' | 'activate' | 'kick',
   reason?: string,
-  extra?: { username?: string; email?: string }
-): Promise<{ status: string; message: string; user_id: string; moderation: any }> {
-  const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/moderate/`, {
+  extra?: {
+    username?: string;
+    email?: string;
+    title?: string;
+    severity?: 'low' | 'medium' | 'high';
+    warning_id?: string;
+    resolve_report_id?: string | number;
+  }
+): Promise<{ status: string; message: string; user_id: string; moderation: any; resolved_report_status?: string | null }> {
+  const res = await fetch(`${API_BASE_URL}/admin/users/${encodeURIComponent(userId)}/moderate/`, {
     method: 'POST',
     headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     credentials: 'include',
     body: JSON.stringify({ action, reason, ...extra })
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}: Error al moderar usuario`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}: Error al moderar usuario`);
+  }
   return res.json();
 }
 
@@ -688,17 +713,156 @@ export async function deleteAdminUser(
   return res.json();
 }
 
+export interface AdminUpdateUserPayload {
+  role?: 'admin' | 'user';
+  status?: 'active' | 'warned' | 'suspended';
+  email?: string;
+  name?: string;
+  username?: string;
+  bio?: string;
+  avatar_url?: string;
+  reset_avatar?: boolean;
+  country?: string;
+  city?: string;
+  warnings?: number;
+  reason?: string;
+  password?: string;
+}
+
+export async function getAdminUserDetail(
+  userId: string
+): Promise<{ user: AdminUserItem }> {
+  const res = await fetch(`${API_BASE_URL}/admin/users/${encodeURIComponent(userId)}/`, {
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: Error al obtener detalle de usuario`);
+  return res.json();
+}
+
 export async function updateAdminUser(
   userId: string,
-  payload: { role?: 'admin' | 'user'; status?: 'active' | 'suspended'; email?: string; name?: string }
-): Promise<{ status: string; message: string }> {
-  const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/`, {
+  payload: AdminUpdateUserPayload
+): Promise<{ status: string; message: string; user?: AdminUserItem }> {
+  const res = await fetch(`${API_BASE_URL}/admin/users/${encodeURIComponent(userId)}/`, {
     method: 'PATCH',
     headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     credentials: 'include',
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}: Error al actualizar usuario`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}: Error al actualizar usuario`);
+  }
+  return res.json();
+}
+
+export type UserActionCategory =
+  | 'all'
+  | 'comments'
+  | 'social_feed'
+  | 'anime_list'
+  | 'rooms_votes'
+  | 'social_graph'
+  | 'moderation';
+
+export interface AdminUserActionItem {
+  id: string;
+  category: Exclude<UserActionCategory, 'all'> | string;
+  action_type: string;
+  action_badge: string;
+  user: AdminUserItem;
+  summary: string;
+  content_text: string;
+  has_spoiler?: boolean;
+  target_label: string;
+  context_meta: string;
+  sort_ts: number;
+  timestamp_iso: string;
+  time_display: string;
+  can_revert: boolean;
+  can_edit_text: boolean;
+  revert_label: string;
+  revert_hint: string;
+  revert_payload: Record<string, any>;
+}
+
+export interface AdminReversionLogItem {
+  id: string;
+  action_type: string;
+  description: string;
+  target_username: string;
+  admin_username: string;
+  reverted_at: string;
+}
+
+export interface AdminUserActionsResponse {
+  kpis: {
+    total_matching_actions: number;
+    comments_with_text_count: number;
+    unique_actors_count: number;
+    warned_or_suspended_users: number;
+    reverted_count: number;
+  };
+  matching_users: AdminUserItem[];
+  recent_reversions: AdminReversionLogItem[];
+  actions: AdminUserActionItem[];
+}
+
+export async function getAdminUserActions(params?: {
+  q?: string;
+  user_id?: string;
+  category?: UserActionCategory;
+  only_text?: boolean;
+  limit?: number;
+}): Promise<AdminUserActionsResponse> {
+  const query = new URLSearchParams();
+  if (params?.q?.trim()) query.set('q', params.q.trim());
+  if (params?.user_id && params.user_id !== 'all') query.set('user_id', params.user_id);
+  if (params?.category && params.category !== 'all') query.set('category', params.category);
+  if (params?.only_text) query.set('only_text', 'true');
+  if (params?.limit) query.set('limit', String(params.limit));
+
+  const res = await fetch(`${API_BASE_URL}/admin/user-actions/?${query.toString()}`, {
+    headers: getAuthHeaders(),
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: Error al obtener historial de acciones`);
+  return res.json();
+}
+
+export async function revertAdminUserAction(
+  revertPayload: Record<string, any>
+): Promise<{ status: string; message: string }> {
+  const res = await fetch(`${API_BASE_URL}/admin/user-actions/revert/`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    body: JSON.stringify({ revert_payload: revertPayload }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}: Error al revertir la acción`);
+  }
+  return res.json();
+}
+
+export async function editAdminActionContent(payload: {
+  revert_payload: Record<string, any>;
+  content_text: string;
+  has_spoiler?: boolean;
+  score?: number | null;
+}): Promise<{ status: string; message: string }> {
+  const res = await fetch(`${API_BASE_URL}/admin/user-actions/edit-content/`, {
+    method: 'PATCH',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}: Error al editar el contenido`);
+  }
   return res.json();
 }
 

@@ -591,7 +591,7 @@ export function Navbar({
                                                                     <div className="nav-notif-headline">
                                                                         {isWarning ? (
                                                                             <span className="text-warning fw-semibold">
-                                                                                Has recibido una advertencia administrativa
+                                                                                {n.title || 'Has recibido una advertencia administrativa'}
                                                                             </span>
                                                                         ) : n.type === 'anime_recommendation' ? (
                                                                             <>

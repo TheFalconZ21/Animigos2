@@ -144,9 +144,22 @@ def login_user(request):
     # 5. Validación final del usuario autenticado y establecimiento de sesión
     if authenticated_user is not None:
         if not authenticated_user.is_active:
+            susp_reason = ''
+            try:
+                prof = getattr(authenticated_user, 'profile', None)
+                prefs = getattr(prof, 'preferences', None) if prof else None
+                ps_mod = (prefs.privacy_settings or {}).get('moderation', {}) if (prefs and isinstance(prefs.privacy_settings, dict)) else {}
+                susp_reason = str(ps_mod.get('reason') or '').strip()
+            except Exception:
+                susp_reason = ''
+            err_msg = (
+                f'Tu cuenta ha sido suspendida por moderación. Motivo: {susp_reason}'
+                if susp_reason
+                else 'Tu cuenta se encuentra suspendida. Contacta a un administrador.'
+            )
             return Response(
-                {'error': 'Tu cuenta se encuentra inactiva. Contacta a un administrador.'},
-                status=status.HTTP_401_UNAUTHORIZED
+                {'error': err_msg},
+                status=status.HTTP_403_FORBIDDEN
             )
 
         if not hasattr(authenticated_user, 'backend') or not authenticated_user.backend:
