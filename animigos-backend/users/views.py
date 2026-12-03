@@ -441,8 +441,10 @@ def user_my_list_view(request):
             except (ValueError, TypeError):
                 score_val = None
 
+            from .ranking_views import get_max_valid_episodes
+            max_eps_allowed = get_max_valid_episodes(anime.episodes, anime.type, anime.mal_id, anime.title)
             try:
-                episodes_val = max(0, int(request.data.get('episodes_watched', 0)))
+                episodes_val = max(0, min(int(request.data.get('episodes_watched', 0)), max_eps_allowed))
             except (ValueError, TypeError):
                 episodes_val = 0
 
@@ -516,8 +518,12 @@ def user_my_list_entry_detail_view(request, entry_id):
             except (ValueError, TypeError):
                 entry.score = None
         if 'episodes_watched' in request.data:
+            from .ranking_views import get_max_valid_episodes
+            max_eps_allowed = get_max_valid_episodes(
+                entry.anime.episodes, entry.anime.type, entry.anime.mal_id, entry.anime.title
+            )
             try:
-                entry.episodes_watched = max(0, int(request.data['episodes_watched']))
+                entry.episodes_watched = max(0, min(int(request.data['episodes_watched']), max_eps_allowed))
             except (ValueError, TypeError):
                 pass
         if 'is_favorite' in request.data:

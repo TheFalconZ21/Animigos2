@@ -4,6 +4,7 @@ import { Award, Compass, Heart, Send, Star, Trash2, Users, Play, ExternalLink, P
 import { ESTADOS, type EntradaLista, type FilaLista, alFallarPoster } from './mi-lista-data'
 import { Dialogo, ProgresoEpisodios, SelloNota } from './piezas'
 import { useAssociatedLinks } from '../../hooks/useAssociatedLinks'
+import { getMaxValidEpisodes } from '../../utils/userTiers'
 
 function cleanHtmlEntities(str?: string): string {
     if (!str) return ''
@@ -88,7 +89,7 @@ function Contenido({
         }
     }
 
-    const maxEps = anime.episodes || 9999
+    const maxEps = getMaxValidEpisodes(anime)
 
     const decrementarEp = () => {
         const next = Math.max(0, (fila.episodiosVistos || 0) - 1)

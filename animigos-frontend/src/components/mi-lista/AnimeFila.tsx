@@ -39,15 +39,20 @@ export function AnimeFila({
     const carpeta = carpetas.find((c) => c.id === fila.carpetaId)
 
     const cambiarEstado = (estado: EstadoLista) => {
-        // Al marcar como visto, se completan los episodios automáticamente
-        onActualizar(estado === 'visto' ? { estado, episodiosVistos: anime.episodes } : { estado })
+        // Al marcar como visto, completar solo si conocemos los episodios reales del anime
+        if (estado === 'visto') {
+            const targetEps = anime.episodes && anime.episodes > 0 ? anime.episodes : Math.max(1, fila.episodiosVistos || 1)
+            onActualizar({ estado, episodiosVistos: targetEps })
+        } else {
+            onActualizar({ estado })
+        }
     }
 
     const sumarEpisodio = () => {
         const next = (fila.episodiosVistos || 0) + 1
-        const maxEps = anime.episodes || 9999
+        const maxEps = anime.episodes && anime.episodes > 0 ? anime.episodes : 1500
         const capped = Math.min(maxEps, next)
-        const termino = Boolean(anime.episodes && capped >= anime.episodes)
+        const termino = Boolean(anime.episodes && anime.episodes > 0 && capped >= anime.episodes)
         onActualizar({
             episodiosVistos: capped,
             estado: termino ? 'visto' : fila.estado === 'pendiente' ? 'viendo' : fila.estado,

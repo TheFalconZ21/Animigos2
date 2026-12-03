@@ -48,7 +48,7 @@ export function apiEntryToFila(entry: ApiUserListEntry): FilaLista {
             ? rawAnime.duration
             : rawAnime.duration
                 ? parseFloat(String(rawAnime.duration))
-                : 24
+                : 0
 
     const anime: ExtendedAnime = {
         malId: entry.mal_id,
@@ -60,8 +60,8 @@ export function apiEntryToFila(entry: ApiUserListEntry): FilaLista {
         rank: rawAnime.rank || rawAnime.popularity || 1,
         popularity: rawAnime.popularity || rawAnime.rank || undefined,
         scoredBy: rawAnime.scored_by || undefined,
-        durationMinutes: !isNaN(durationNum) && durationNum > 0 ? durationNum : 24,
-        episodes: rawAnime.episodes || 24,
+        durationMinutes: !isNaN(durationNum) && durationNum > 0 ? durationNum : 0,
+        episodes: rawAnime.episodes && rawAnime.episodes > 0 ? rawAnime.episodes : 0,
         status: rawAnime.status || 'Finished Airing',
         season: rawAnime.season,
         year: rawAnime.season_year || undefined,

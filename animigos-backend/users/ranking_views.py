@@ -36,20 +36,128 @@ def _user_opted_in_ranking(user, use_cached: bool = False) -> bool:
     return _is_prefs_opted_in_ranking(prefs)
 
 
-def _entry_minutes_and_episodes(entry_status: str, episodes_watched: int | None, anime_episodes: int | None, anime_duration: int | None) -> tuple[int, int]:
-    ep_duration = anime_duration if (anime_duration and anime_duration > 0) else 24
+import re
+
+# Límites realistas (episodios emitidos aprox., duración real en minutos) para series
+# longevas en emisión cuyo campo `anime.episodes` figura como NULL en catálogo.
+KNOWN_ONGOING_LIMITS: dict[int, tuple[int, int]] = {
+    21: (1130, 24),     # One Piece
+    235: (1160, 25),    # Meitantei Conan
+    966: (1260, 21),    # Crayon Shin-chan
+    1199: (2550, 10),   # Nintama Rantarou (episodios reales de 10 min)
+    1960: (1700, 24),   # Soreike! Anpanman
+    2406: (2780, 7),    # Sazae-san (segmentos ~7 min c/u; en MAL se cuenta por segmento)
+    4459: (2120, 10),   # Ojarumaru (episodios de 10 min)
+    6149: (1480, 23),   # Chibi Maruko-chan (1995)
+}
+
+SINGLE_OR_SHORT_TYPES = {
+    'movie', 'ova', 'ona', 'special', 'tv_special', 'tv special', 'music', 'cm', 'pv',
+}
+
+SHORT_TITLE_PATTERN = re.compile(
+    r'(\bcm\b|\bcms\b|\bpv\b|\bpilot\b|\brecap\b|\bplanetarium\b|\bconcept movie\b|\bspecial\b|\bmovie\b|\bova\b|\bquiz\b|\bmanner\b|\bshoukai\b|\bcollab\b|\basmr\b)',
+    re.IGNORECASE,
+)
+
+
+def _is_short_promo_or_single(anime_type: str | None, title: str | None) -> bool:
+    t_norm = str(anime_type or '').strip().lower()
+    if t_norm in SINGLE_OR_SHORT_TYPES:
+        return True
+    if title and SHORT_TITLE_PATTERN.search(str(title)):
+        return True
+    return False
+
+
+def _is_promo_cm_pv(anime_type: str | None, title: str | None) -> bool:
+    t_norm = str(anime_type or '').strip().lower()
+    if t_norm in ('cm', 'pv', 'music'):
+        return True
+    if title and re.search(r'(\bcm\b|\bcms\b|\bpv\b|\bmanner\b|\bconcept movie\b|\bcollab\b|\basmr\b|\bquiz\b|\bshoukai\b)', str(title), re.IGNORECASE):
+        return True
+    return False
+
+
+def get_max_valid_episodes(
+    anime_episodes: int | None,
+    anime_type: str | None = '',
+    mal_id: int | None = None,
+    title: str | None = '',
+) -> int:
+    """Retorna el tope máximo válido de episodios para un anime."""
+    if anime_episodes is not None and int(anime_episodes) > 0:
+        return int(anime_episodes)
+    if mal_id is not None and int(mal_id) in KNOWN_ONGOING_LIMITS:
+        return KNOWN_ONGOING_LIMITS[int(mal_id)][0]
+    if _is_short_promo_or_single(anime_type, title):
+        return 1
+    # Serie de TV en emisión sin total definido: tope seguro (nunca 9999)
+    return 1500
+
+
+def get_effective_episode_duration(
+    anime_duration: float | int | None,
+    anime_type: str | None = '',
+    mal_id: int | None = None,
+    title: str | None = '',
+) -> float:
+    """Retorna la duración efectiva por episodio en minutos evitando inflar comerciales/cortos."""
+    if mal_id is not None and int(mal_id) in KNOWN_ONGOING_LIMITS:
+        known_dur = KNOWN_ONGOING_LIMITS[int(mal_id)][1]
+        if anime_duration is None or float(anime_duration) <= 0 or float(anime_duration) > known_dur:
+            return float(known_dur)
+    if anime_duration is not None:
+        try:
+            d_val = float(anime_duration)
+            if d_val > 0:
+                return min(d_val, 240.0)
+        except (TypeError, ValueError):
+            pass
+    if _is_promo_cm_pv(anime_type, title):
+        return 2.0
+    t_norm = str(anime_type or '').strip().lower()
+    if t_norm == 'movie':
+        return 90.0
+    return 24.0
+
+
+def _entry_minutes_and_episodes(
+    entry_status: str,
+    episodes_watched: int | None,
+    anime_episodes: int | None,
+    anime_duration: float | int | None,
+    anime_type: str | None = '',
+    mal_id: int | None = None,
+    title: str | None = '',
+) -> tuple[float, int]:
+    if entry_status not in ('visto', 'viendo'):
+        return 0.0, 0
+
+    ep_duration = get_effective_episode_duration(anime_duration, anime_type, mal_id, title)
+    max_eps = get_max_valid_episodes(anime_episodes, anime_type, mal_id, title)
+    raw_watched = max(0, int(episodes_watched or 0))
+
     if entry_status == 'visto':
-        eps = anime_episodes or episodes_watched or 12
+        if anime_episodes is not None and int(anime_episodes) > 0:
+            eps = int(anime_episodes)
+        elif raw_watched > 0:
+            eps = min(raw_watched, max_eps)
+        else:
+            # En estado 'visto' sin dato de capítulos en catálogo ni progreso manual:
+            eps = 1 if _is_short_promo_or_single(anime_type, title) else 12
     else:
-        eps = episodes_watched or (1 if entry_status == 'viendo' else 0)
-    eps = max(0, int(eps))
+        # Estado 'viendo'
+        eps = min(raw_watched, max_eps) if raw_watched > 0 else 1
+
+    eps = max(0, min(int(eps), max_eps))
     return eps * ep_duration, eps
 
 
 def compute_user_watch_stats(user_ids: list[int] | None = None) -> dict[int, dict[str, int]]:
     """
     Calcula { total_minutes, total_hours, total_episodes, animes_completed } por user_id
-    en una sola consulta ligera (sin N+1).
+    en una sola consulta ligera (sin N+1), aplicando topes realistas de episodios y duración.
     """
     qs = UserAnimeEntry.objects.filter(status__in=['visto', 'viendo'])
     if user_ids is not None:
@@ -61,29 +169,41 @@ def compute_user_watch_stats(user_ids: list[int] | None = None) -> dict[int, dic
         'episodes_watched',
         'anime__episodes',
         'anime__duration',
+        'anime__type',
+        'anime__mal_id',
+        'anime__title',
     )
 
-    agg: dict[int, dict[str, int]] = {}
-    for uid, st, ep_w, a_eps, a_dur in rows:
-        mins, eps = _entry_minutes_and_episodes(st, ep_w, a_eps, a_dur)
+    agg: dict[int, dict[str, float | int]] = {}
+    for uid, st, ep_w, a_eps, a_dur, a_type, a_mal_id, a_title in rows:
+        mins, eps = _entry_minutes_and_episodes(
+            st, ep_w, a_eps, a_dur, a_type, a_mal_id, a_title
+        )
         bucket = agg.get(uid)
         if bucket is None:
             bucket = {
-                'total_minutes': 0,
+                'total_minutes': 0.0,
                 'total_hours': 0,
                 'total_episodes': 0,
                 'animes_completed': 0,
             }
             agg[uid] = bucket
-        bucket['total_minutes'] += mins
-        bucket['total_episodes'] += eps
+        bucket['total_minutes'] = float(bucket['total_minutes']) + mins
+        bucket['total_episodes'] = int(bucket['total_episodes']) + eps
         if st == 'visto':
-            bucket['animes_completed'] += 1
+            bucket['animes_completed'] = int(bucket['animes_completed']) + 1
 
-    for bucket in agg.values():
-        bucket['total_hours'] = round(bucket['total_minutes'] / 60)
+    final_agg: dict[int, dict[str, int]] = {}
+    for uid, bucket in agg.items():
+        total_mins = float(bucket['total_minutes'])
+        final_agg[uid] = {
+            'total_minutes': round(total_mins),
+            'total_hours': round(total_mins / 60.0),
+            'total_episodes': int(bucket['total_episodes']),
+            'animes_completed': int(bucket['animes_completed']),
+        }
 
-    return agg
+    return final_agg
 
 
 def compute_single_user_watch_hours(user_id: int) -> int:

@@ -109,16 +109,95 @@ export const USER_TIERS: readonly OtakuTier[] = [
     },
 ] as const
 
+const KNOWN_ONGOING_LIMITS: Record<number, [number, number]> = {
+    21: [1130, 24],     // One Piece
+    235: [1160, 25],    // Meitantei Conan
+    966: [1260, 21],    // Crayon Shin-chan
+    1199: [2550, 10],   // Nintama Rantarou
+    1960: [1700, 24],   // Soreike! Anpanman
+    2406: [2780, 7],    // Sazae-san
+    4459: [2120, 10],   // Ojarumaru
+    6149: [1480, 23],   // Chibi Maruko-chan (1995)
+}
+
+const SINGLE_OR_SHORT_TYPES = new Set([
+    'movie', 'ova', 'ona', 'special', 'tv_special', 'tv special', 'music', 'cm', 'pv',
+])
+
+const SHORT_TITLE_REGEX =
+    /(\bcm\b|\bcms\b|\bpv\b|\bpilot\b|\brecap\b|\bplanetarium\b|\bconcept movie\b|\bspecial\b|\bmovie\b|\bova\b|\bquiz\b|\bmanner\b|\bshoukai\b|\bcollab\b|\basmr\b)/i
+
+const PROMO_TITLE_REGEX =
+    /(\bcm\b|\bcms\b|\bpv\b|\bmanner\b|\bconcept movie\b|\bcollab\b|\basmr\b|\bquiz\b|\bshoukai\b)/i
+
+function isShortOrSingleAnime(animeType?: string, title?: string): boolean {
+    const tNorm = String(animeType || '').trim().toLowerCase()
+    if (SINGLE_OR_SHORT_TYPES.has(tNorm)) return true
+    return Boolean(title && SHORT_TITLE_REGEX.test(title))
+}
+
+function isPromoCmPv(animeType?: string, title?: string): boolean {
+    const tNorm = String(animeType || '').trim().toLowerCase()
+    if (tNorm === 'cm' || tNorm === 'pv' || tNorm === 'music') return true
+    return Boolean(title && PROMO_TITLE_REGEX.test(title))
+}
+
+export function getMaxValidEpisodes(anime: {
+    episodes?: number | null
+    type?: string
+    malId?: number
+    title?: string
+}): number {
+    if (anime.episodes && anime.episodes > 0) return anime.episodes
+    if (anime.malId && KNOWN_ONGOING_LIMITS[anime.malId]) {
+        return KNOWN_ONGOING_LIMITS[anime.malId][0]
+    }
+    if (isShortOrSingleAnime(anime.type, anime.title)) return 1
+    return 1500
+}
+
+export function getEffectiveEpisodeDuration(anime: {
+    durationMinutes?: number | null
+    type?: string
+    malId?: number
+    title?: string
+}): number {
+    if (anime.malId && KNOWN_ONGOING_LIMITS[anime.malId]) {
+        const knownDur = KNOWN_ONGOING_LIMITS[anime.malId][1]
+        if (!anime.durationMinutes || anime.durationMinutes <= 0 || anime.durationMinutes > knownDur) {
+            return knownDur
+        }
+    }
+    if (anime.durationMinutes && anime.durationMinutes > 0) {
+        return Math.min(anime.durationMinutes, 240)
+    }
+    if (isPromoCmPv(anime.type, anime.title)) return 2
+    if (String(anime.type || '').trim().toLowerCase() === 'movie') return 90
+    return 24
+}
+
 export function getEntryWatchMinutes(f: FilaLista): number {
     if (f.estado === 'pendiente' || f.estado === 'dropeado' || f.estado === 'esperando') {
         return 0
     }
-    const epDuration = f.anime.durationMinutes && f.anime.durationMinutes > 0 ? f.anime.durationMinutes : 24
-    const eps =
-        f.estado === 'visto'
-            ? f.anime.episodes || f.episodiosVistos || 12
-            : f.episodiosVistos || (f.estado === 'viendo' ? 1 : 0)
-    return Math.max(0, eps) * epDuration
+    const epDuration = getEffectiveEpisodeDuration(f.anime)
+    const maxEps = getMaxValidEpisodes(f.anime)
+    const rawWatched = Math.max(0, Number(f.episodiosVistos) || 0)
+
+    let eps = 0
+    if (f.estado === 'visto') {
+        if (f.anime.episodes && f.anime.episodes > 0) {
+            eps = f.anime.episodes
+        } else if (rawWatched > 0) {
+            eps = Math.min(rawWatched, maxEps)
+        } else {
+            eps = isShortOrSingleAnime(f.anime.type, f.anime.title) ? 1 : 12
+        }
+    } else {
+        eps = rawWatched > 0 ? Math.min(rawWatched, maxEps) : 1
+    }
+
+    return Math.max(0, Math.min(eps, maxEps)) * epDuration
 }
 
 export function calculateTotalWatchHours(filas: FilaLista[]): number {
