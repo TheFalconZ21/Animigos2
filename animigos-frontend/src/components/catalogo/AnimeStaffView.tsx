@@ -20,6 +20,7 @@ import {
     useToggleFavoriteCharacterMutation,
 } from '../../hooks/useCatalog'
 import { useAuth } from '../../context/AuthContext'
+import { navigate } from '../../utils/navigation'
 import type { AnimeStaffMember, StaffPersonDetail, StaffVoiceWorkItem } from '../../services/catalogApi'
 
 interface AnimeStaffViewProps {
@@ -28,6 +29,7 @@ interface AnimeStaffViewProps {
     initialStaff?: Partial<AnimeStaffMember> | null
     onBack: () => void
     onSelectAnime?: (nextMalId: number) => void
+    onSelectManga?: (nextMangaId: number) => void
     onSelectCharacter?: (malId: number, characterId: number) => void
 }
 
@@ -43,6 +45,7 @@ export const AnimeStaffView: React.FC<AnimeStaffViewProps> = ({
     initialStaff,
     onBack,
     onSelectAnime,
+    onSelectManga,
     onSelectCharacter,
 }) => {
     const { isAuthenticated } = useAuth()
@@ -578,23 +581,34 @@ export const AnimeStaffView: React.FC<AnimeStaffViewProps> = ({
                                     </span>
                                 </h3>
                                 <p className="small text-secondary mb-0" style={{ fontSize: '0.76rem' }}>
-                                    Animes y obras originales creadas o escritas por {person.name}. Haz clic en cualquier anime para abrir su ficha.
+                                    Animes y mangas creados o escritos por {person.name}. Haz clic en cualquier obra para abrir su ficha.
                                 </p>
                             </div>
 
                             <div className="anime-staff-works-grid">
-                                {authorshipWorks.map((work, idx) => (
+                                {authorshipWorks.map((work, idx) => {
+                                    const isClickable = Boolean(work.mal_id || work.manga_id)
+                                    return (
                                     <div
-                                        key={`auth-${work.mal_id || idx}-${work.title}`}
+                                        key={`auth-${work.mal_id || work.manga_id || idx}-${work.title}`}
                                         onClick={() => {
+                                            if (work.media_type === 'MANGA' && work.manga_id) {
+                                                if (onSelectManga) {
+                                                    onSelectManga(work.manga_id)
+                                                } else {
+                                                    navigate(`/manga/${work.manga_id}`)
+                                                }
+                                                window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                return
+                                            }
                                             if (work.mal_id && onSelectAnime) {
                                                 onSelectAnime(work.mal_id)
                                                 window.scrollTo({ top: 0, behavior: 'smooth' })
                                             }
                                         }}
-                                        role={work.mal_id ? 'button' : undefined}
-                                        tabIndex={work.mal_id ? 0 : undefined}
-                                        className={`anime-staff-work-card ${work.mal_id ? 'is-clickable' : ''}`}
+                                        role={isClickable ? 'button' : undefined}
+                                        tabIndex={isClickable ? 0 : undefined}
+                                        className={`anime-staff-work-card ${isClickable ? 'is-clickable' : ''}`}
                                     >
                                         <img
                                             src={work.image_url}
@@ -622,7 +636,8 @@ export const AnimeStaffView: React.FC<AnimeStaffViewProps> = ({
                                             </div>
                                         </div>
                                     </div>
-                                ))}
+                                    )
+                                })}
                             </div>
                         </div>
                     )}

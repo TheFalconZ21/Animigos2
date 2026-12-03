@@ -501,6 +501,7 @@ export interface ToggleFavoriteCharacterResponse {
 
 export interface StaffProductionWorkItem {
     mal_id?: number | null
+    manga_id?: number | null
     media_type: 'ANIME' | 'MANGA' | string
     title: string
     image_url: string

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense, type ComponentType } from 'react'
-import { Users, Film, Sparkles } from 'lucide-react'
+import { Users, Film, Sparkles, BookOpen } from 'lucide-react'
 import { Navbar } from './components/Navbar'
 import { PlatformSidebar, type PlatformView } from './components/PlatformSidebar'
 import { LoginModal } from './components/LoginModal'
@@ -41,6 +41,7 @@ const MiLista = lazyWithRetry(() => import('./components/mi-lista/MiLista').then
 const AgendaView = lazyWithRetry(() => import('./components/agenda/AgendaView').then((m) => ({ default: m.AgendaView })))
 const WatchPartyRoom = lazyWithRetry(() => import('./components/watch-party/WatchPartyRoom').then((m) => ({ default: m.WatchPartyRoom })))
 const AnimeCatalog = lazyWithRetry(() => import('./components/catalogo/AnimeCatalog').then((m) => ({ default: m.AnimeCatalog })))
+const MangaCatalog = lazyWithRetry(() => import('./components/manga/MangaCatalog').then((m) => ({ default: m.MangaCatalog })))
 const Tablon = lazyWithRetry(() => import('./components/tablon/Tablon').then((m) => ({ default: m.Tablon })))
 const Calendario = lazyWithRetry(() => import('./components/calendario/Calendario').then((m) => ({ default: m.Calendario })))
 const PerfilView = lazyWithRetry(() => import('./components/perfil/PerfilView').then((m) => ({ default: m.PerfilView })))
@@ -96,7 +97,9 @@ function App() {
   const [profileSubView, setProfileSubView] = useState<ProfileSubView | null>(null)
   const [visitedUsername, setVisitedUsername] = useState<string | undefined>(undefined)
   const [selectedAnimeId, setSelectedAnimeId] = useState<number | null>(null)
+  const [selectedMangaId, setSelectedMangaId] = useState<number | null>(null)
   const [catalogPage, setCatalogPage] = useState<number>(1)
+  const [mangaPage, setMangaPage] = useState<number>(1)
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('')
   const [catalogInitialFilters, setCatalogInitialFilters] = useState<{
     year?: number | string | null
@@ -142,9 +145,33 @@ function App() {
         const rawId = Number(path.slice('/anime/'.length).trim())
         if (Number.isFinite(rawId) && rawId > 0) {
           setSelectedAnimeId(rawId)
+          setSelectedMangaId(null)
           setVisitedUsername(undefined)
           setCurrentView('catalogo')
         }
+      } else if (path.startsWith('/manga/')) {
+        const rawId = Number(path.slice('/manga/'.length).trim())
+        if (Number.isFinite(rawId) && rawId > 0) {
+          setSelectedMangaId(rawId)
+          setSelectedAnimeId(null)
+          setVisitedUsername(undefined)
+          setCurrentView('manga')
+        }
+      } else if (path === '/manga' || path === '/mangas') {
+        setSelectedMangaId(null)
+        setSelectedAnimeId(null)
+        setVisitedUsername(undefined)
+        setMangaPage(1)
+        setCurrentView('manga')
+        navigate('/mangas/1', { replace: true })
+      } else if (/^\/mangas\/\d+$/.test(path)) {
+        const pageStr = path.split('/').pop() || '1'
+        const parsedPage = Math.max(1, parseInt(pageStr, 10) || 1)
+        setSelectedMangaId(null)
+        setSelectedAnimeId(null)
+        setVisitedUsername(undefined)
+        setMangaPage(parsedPage)
+        setCurrentView('manga')
       } else if (path === '/agenda' || path === '/pendientes') {
         setSelectedAnimeId(null)
         setVisitedUsername(undefined)
@@ -358,6 +385,19 @@ function App() {
                           <span>Ver Catálogo</span>
                         </a>
                         <a
+                          href="/mangas"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            setSelectedMangaId(null)
+                            navigate('/mangas')
+                            setCurrentView('manga')
+                          }}
+                          className="btn btn-outline-light btn-sm px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2"
+                        >
+                          <BookOpen size={15} />
+                          <span>Explorar Manga</span>
+                        </a>
+                        <a
                           href="/recomendador"
                           onClick={(e) => {
                             e.preventDefault()
@@ -390,6 +430,16 @@ function App() {
               initialSeason={catalogInitialFilters.season}
               initialGenre={catalogInitialFilters.genre}
               initialOrdering={catalogInitialFilters.ordering}
+            />
+          </div>
+        )
+      case 'manga':
+        return (
+          <div className="py-2">
+            <MangaCatalog
+              initialMangaId={selectedMangaId}
+              initialPage={mangaPage}
+              onSelectAnime={handleSelectAnime}
             />
           </div>
         )
@@ -458,6 +508,10 @@ function App() {
           if (v === 'landing') {
             navigate('/')
             setCurrentView('landing')
+          } else if (v === 'manga') {
+            setSelectedMangaId(null)
+            navigate('/mangas')
+            setCurrentView('manga')
           } else {
             navigate(`/${v}`)
             setCurrentView(v)

@@ -13,6 +13,7 @@ def api_root_view(request):
         "endpoints": {
             "admin": "/admin/",
             "animes": "/api/animes/",
+            "mangas": "/api/mangas/",
             "top_animes": "/api/animes/top/",
             "studios": "/api/animes/studios/",
             "schedule": "/api/animes/schedule/",
@@ -29,12 +30,14 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     # Prefijo estándar /api/
     path('api/animes/', include('animes.urls')),
+    path('api/mangas/', include('mangas.urls')),
     path('api/groups/', include('groups.urls')),
     path('api/admin/', include('groups.admin_urls')),
     path('api/users/', include('users.urls')),
     path('api/news/', NewsView.as_view(), name='news'),
     # Respaldo directo sin /api/
     path('animes/', include('animes.urls')),
+    path('mangas/', include('mangas.urls')),
     path('groups/', include('groups.urls')),
     path('users/', include('users.urls')),
     path('news/', NewsView.as_view(), name='news-fallback'),

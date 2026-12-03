@@ -21,6 +21,7 @@ import {
     CalendarCheck,
     AlertTriangle,
     Trophy,
+    BookOpen,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../context/AuthContext'
@@ -189,7 +190,14 @@ export function Navbar({
     }, [currentView])
 
     const handleNavClick = (view: NonNullable<NavbarProps['currentView']>) => {
-        const path = view === 'landing' ? '/' : view === 'sala' ? '/listas' : `/${view}`
+        const path =
+            view === 'landing'
+                ? '/'
+                : view === 'sala'
+                  ? '/listas'
+                  : view === 'manga'
+                    ? '/mangas'
+                    : `/${view}`
         navigate(path)
         onSelectView?.(view)
         setIsMobileMenuOpen(false)
@@ -267,6 +275,7 @@ export function Navbar({
                                 <span className="navbar-breadcrumb-title">
                                     {currentView === 'landing' && 'Animigos · Inicio'}
                                     {currentView === 'catalogo' && 'Catálogo de Animes'}
+                                    {currentView === 'manga' && 'Área de Manga'}
                                     {currentView === 'recomendador' && 'Recomendador Inteligente'}
                                     {currentView === 'temporadas' && 'Temporadas de Anime'}
                                     {currentView === 'tablon' && 'Tablón Social'}
@@ -279,6 +288,7 @@ export function Navbar({
                                 <span className="navbar-breadcrumb-subtitle d-none d-md-inline">
                                     {currentView === 'landing' && 'Descubre y vota anime en grupo'}
                                     {currentView === 'catalogo' && '26,878 series y películas indexadas'}
+                                    {currentView === 'manga' && 'Explora manga japonés, manhwa coreano y novelas ligeras'}
                                     {currentView === 'recomendador' && 'Recomendaciones por consenso y afinidad grupal'}
                                     {currentView === 'temporadas' && 'Línea de tiempo y estaciones del año'}
                                     {currentView === 'tablon' && 'Feed de amigos, noticias y watch parties en curso'}
@@ -340,6 +350,18 @@ export function Navbar({
                                     }}
                                 >
                                     Catálogo
+                                </a>
+                            </li>
+                            <li className="nav-item">
+                                <a
+                                    className={`nav-link ${currentView === 'manga' ? 'active' : ''}`}
+                                    href="/mangas"
+                                    onClick={(e) => {
+                                        e.preventDefault()
+                                        handleNavClick('manga')
+                                    }}
+                                >
+                                    Manga
                                 </a>
                             </li>
                             <li className="nav-item">
@@ -976,6 +998,17 @@ export function Navbar({
                         >
                             <Film size={18} />
                             <span>Catálogo</span>
+                        </a>
+                        <a
+                            href="/mangas"
+                            onClick={(e) => {
+                                e.preventDefault()
+                                handleNavClick('manga')
+                            }}
+                            className={`mobile-nav-link ${currentView === 'manga' ? 'active' : ''}`}
+                        >
+                            <BookOpen size={18} />
+                            <span>Manga</span>
                         </a>
                         <a
                             href="/recomendador"

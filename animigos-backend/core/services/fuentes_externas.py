@@ -1351,7 +1351,7 @@ def obtener_detalle_staff(staff_id: int) -> dict | None:
     personajes interpretados (doblaje/seiyuu) y obras donde ha trabajado o tiene autoría.
     """
     from django.core.cache import cache
-    cache_key = f"staff_detail_v3_{staff_id}"
+    cache_key = f"staff_detail_v4_{staff_id}"
     cached = cache.get(cache_key)
     if cached:
         return cached
@@ -1555,6 +1555,7 @@ def obtener_detalle_staff(staff_id: int) -> dict | None:
                 is_auth = cat == 'author' or media_type == 'MANGA' or 'story' in raw_role.lower() or 'art' in raw_role.lower() or 'creator' in raw_role.lower()
                 staff_works_by_key[w_key] = {
                     'mal_id': mal_id if media_type == 'ANIME' else None,
+                    'manga_id': anilist_media_id if media_type == 'MANGA' else None,
                     'media_type': media_type,
                     'title': m_titles.get('romaji') or m_titles.get('english') or 'Obra',
                     'image_url': m_cover.get('large') or m_cover.get('medium') or '',

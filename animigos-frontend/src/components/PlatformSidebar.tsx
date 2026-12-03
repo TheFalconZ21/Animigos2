@@ -11,6 +11,7 @@ import {
     CalendarCheck,
     LogIn,
     Trophy,
+    BookOpen,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { AnimigosLogo } from './AnimigosLogo'
@@ -21,6 +22,7 @@ import './platform-sidebar.css'
 export type PlatformView =
     | 'landing'
     | 'catalogo'
+    | 'manga'
     | 'recomendador'
     | 'temporadas'
     | 'agenda'
@@ -129,6 +131,13 @@ export const PlatformSidebar: React.FC<PlatformSidebarProps> = ({
                     icon: <Film size={17} />,
                     hash: 'catalogo',
                     description: '26,878 series y películas indexadas'
+                },
+                {
+                    id: 'manga',
+                    label: 'Manga',
+                    icon: <BookOpen size={17} />,
+                    hash: 'mangas',
+                    description: 'Manga, manhwa y novelas ligeras'
                 },
                 {
                     id: 'recomendador',
