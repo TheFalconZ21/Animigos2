@@ -110,8 +110,8 @@ export const USER_TIERS: readonly OtakuTier[] = [
 ] as const
 
 const KNOWN_ONGOING_LIMITS: Record<number, [number, number]> = {
-    21: [1130, 24],     // One Piece
-    235: [1160, 25],    // Meitantei Conan
+    21: [1250, 24],     // One Piece
+    235: [1250, 25],    // Meitantei Conan
     966: [1260, 21],    // Crayon Shin-chan
     1199: [2550, 10],   // Nintama Rantarou
     1960: [1700, 24],   // Soreike! Anpanman

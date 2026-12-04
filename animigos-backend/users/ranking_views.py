@@ -41,8 +41,8 @@ import re
 # Límites realistas (episodios emitidos aprox., duración real en minutos) para series
 # longevas en emisión cuyo campo `anime.episodes` figura como NULL en catálogo.
 KNOWN_ONGOING_LIMITS: dict[int, tuple[int, int]] = {
-    21: (1130, 24),     # One Piece
-    235: (1160, 25),    # Meitantei Conan
+    21: (1250, 24),     # One Piece
+    235: (1250, 25),    # Meitantei Conan
     966: (1260, 21),    # Crayon Shin-chan
     1199: (2550, 10),   # Nintama Rantarou (episodios reales de 10 min)
     1960: (1700, 24),   # Soreike! Anpanman
