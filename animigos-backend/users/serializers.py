@@ -1,7 +1,15 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from .models import Profile, UserPreferences, UserAnimeFolder, UserAnimeEntry
+from .models import (
+    Profile,
+    UserPreferences,
+    UserAnimeFolder,
+    UserAnimeEntry,
+    UserMangaFolder,
+    UserMangaEntry,
+)
 from animes.serializers import AnimeSerializer
+from mangas.serializers import MangaListSerializer
 
 class UserPreferencesSerializer(serializers.ModelSerializer):
     class Meta:
@@ -139,6 +147,66 @@ class UserAnimeEntrySerializer(serializers.ModelSerializer):
             'tags',
             'notes',
             'anime',
+            'created_at',
+            'updated_at',
+        ]
+
+
+class UserMangaFolderSerializer(serializers.ModelSerializer):
+    entries_count = serializers.SerializerMethodField()
+    average_score = serializers.SerializerMethodField()
+    covers = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserMangaFolder
+        fields = [
+            'id',
+            'name',
+            'entries_count',
+            'average_score',
+            'covers',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_entries_count(self, obj):
+        return obj.entries.count()
+
+    def get_average_score(self, obj):
+        entries_with_score = obj.entries.filter(score__isnull=False)
+        if not entries_with_score.exists():
+            return None
+        scores = [e.score for e in entries_with_score]
+        return round(sum(scores) / len(scores), 1)
+
+    def get_covers(self, obj):
+        entries = obj.entries.select_related('manga').all()[:4]
+        return [e.manga.image_url for e in entries if e.manga.image_url]
+
+
+class UserMangaEntrySerializer(serializers.ModelSerializer):
+    manga = MangaListSerializer(read_only=True)
+    anilist_id = serializers.IntegerField(source='manga.anilist_id', read_only=True)
+    mal_id = serializers.IntegerField(source='manga.mal_id', read_only=True, allow_null=True)
+    folder_id = serializers.UUIDField(source='folder.id', read_only=True, allow_null=True)
+    folder_name = serializers.CharField(source='folder.name', read_only=True, allow_null=True)
+
+    class Meta:
+        model = UserMangaEntry
+        fields = [
+            'id',
+            'anilist_id',
+            'mal_id',
+            'status',
+            'score',
+            'chapters_read',
+            'volumes_read',
+            'is_favorite',
+            'folder_id',
+            'folder_name',
+            'tags',
+            'notes',
+            'manga',
             'created_at',
             'updated_at',
         ]

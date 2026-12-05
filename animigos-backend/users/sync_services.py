@@ -19,8 +19,9 @@ from django.db.models import Q
 from django.utils import timezone
 
 from animes.models import Anime
+from mangas.models import Manga
 from core.utils.db_resilience import run_with_db_retry
-from .models import Profile, UserAnimeEntry, UserPreferences
+from .models import Profile, UserAnimeEntry, UserMangaEntry, UserPreferences
 
 MAL_AUTH_URL = 'https://myanimelist.net/v1/oauth2/authorize'
 MAL_TOKEN_URL = 'https://myanimelist.net/v1/oauth2/token'
@@ -60,6 +61,39 @@ ANIMIGOS_TO_ANILIST_STATUS = {
     'visto': 'COMPLETED',
     'pendiente': 'PLANNING',
     'esperando': 'PLANNING',
+    'dropeado': 'DROPPED',
+}
+
+MAL_MANGA_TO_ANIMIGOS_STATUS = {
+    'reading': 'leyendo',
+    'completed': 'leido',
+    'plan_to_read': 'pendiente',
+    'on_hold': 'pausado',
+    'dropped': 'dropeado',
+}
+
+ANIMIGOS_TO_MAL_MANGA_STATUS = {
+    'leyendo': 'reading',
+    'leido': 'completed',
+    'pendiente': 'plan_to_read',
+    'pausado': 'on_hold',
+    'dropeado': 'dropped',
+}
+
+ANILIST_MANGA_TO_ANIMIGOS_STATUS = {
+    'CURRENT': 'leyendo',
+    'REPEATING': 'leyendo',
+    'COMPLETED': 'leido',
+    'PLANNING': 'pendiente',
+    'PAUSED': 'pausado',
+    'DROPPED': 'dropeado',
+}
+
+ANIMIGOS_TO_ANILIST_MANGA_STATUS = {
+    'leyendo': 'CURRENT',
+    'leido': 'COMPLETED',
+    'pendiente': 'PLANNING',
+    'pausado': 'PAUSED',
     'dropeado': 'DROPPED',
 }
 
@@ -295,14 +329,174 @@ def pull_mal_list(user) -> dict:
     sync['mal'] = mal
     _save_sync_state(prefs, sync)
 
+    manga_res = {'created': 0, 'updated': 0, 'total_remote': 0}
+    try:
+        manga_res = pull_mal_manga_list(user)
+    except Exception:
+        pass
+
+    manga_suffix = (
+        f" Manga: {manga_res['created']} nuevos, {manga_res['updated']} actualizados."
+        if (manga_res.get('created') or manga_res.get('updated'))
+        else ''
+    )
+
     return {
         'provider': 'mal',
         'total_remote': len(items),
         'created': created_count,
         'updated': updated_count,
         'not_found': not_found_count,
-        'message': f'Sincronización con MyAnimeList completada: {created_count} nuevos, {updated_count} actualizados.',
+        'manga_total_remote': manga_res.get('total_remote', 0),
+        'manga_created': manga_res.get('created', 0),
+        'manga_updated': manga_res.get('updated', 0),
+        'message': f'Sincronización con MyAnimeList completada: {created_count} nuevos, {updated_count} actualizados.{manga_suffix}',
     }
+
+
+def pull_mal_manga_list(user) -> dict:
+    """
+    Importa la lista de Manga y Novelas Ligeras del usuario autenticado desde
+    MyAnimeList (/v2/users/@me/mangalist).
+    """
+    prefs = _get_or_create_prefs(user)
+    sync = _read_sync_state(prefs)
+    mal = sync.get('mal') if isinstance(sync.get('mal'), dict) else {}
+    access_token = mal.get('access_token')
+    if not access_token:
+        raise ValueError('No tienes una cuenta de MyAnimeList vinculada.')
+
+    headers = {'Authorization': f'Bearer {access_token}'}
+    url = f'{MAL_API_BASE}/users/@me/mangalist?fields=list_status,num_chapters,num_volumes,media_type,main_picture,alternative_titles&limit=1000&nsfw=true'
+    items = []
+    pages = 0
+
+    while url and pages < 10:
+        resp = requests.get(url, headers=headers, timeout=15)
+        if resp.status_code == 401:
+            raise ValueError('Tu sesión de MyAnimeList expiró. Vuelve a vincular tu cuenta.')
+        if resp.status_code != 200:
+            raise ValueError(f'Error consultando lista de manga en MyAnimeList ({resp.status_code}).')
+        data = resp.json()
+        items.extend(data.get('data') or [])
+        url = (data.get('paging') or {}).get('next')
+        pages += 1
+
+    mal_ids = [int(it['node']['id']) for it in items if it.get('node', {}).get('id')]
+    manga_map = {m.mal_id: m for m in Manga.objects.filter(mal_id__in=mal_ids) if m.mal_id}
+
+    created_count = 0
+    updated_count = 0
+    not_found_count = 0
+
+    def _upsert():
+        nonlocal created_count, updated_count, not_found_count
+        for it in items:
+            node = it.get('node') or {}
+            ls = it.get('list_status') or {}
+            mid = node.get('id')
+            if not mid:
+                continue
+            mid = int(mid)
+            manga = manga_map.get(mid)
+            if not manga:
+                # Crear ficha sintética local usando ID negativo reservado para MAL sin resolver,
+                # o sincronizar perezosamente si existe título e imagen
+                title = (node.get('title') or '').strip()
+                if not title:
+                    not_found_count += 1
+                    continue
+                pic = node.get('main_picture') or {}
+                img = pic.get('large') or pic.get('medium') or ''
+                raw_mt = str(node.get('media_type') or 'manga').upper()
+                fmt = 'NOVEL' if 'NOVEL' in raw_mt else ('ONE_SHOT' if 'ONE_SHOT' in raw_mt or 'ONESHOT' in raw_mt else 'MANGA')
+                origin = 'KR' if raw_mt == 'MANHWA' else ('CN' if raw_mt == 'MANHUA' else 'JP')
+                # Si no tenemos anilist_id aún, usamos 900_000_000 + mal_id como clave local estable sin colisión
+                synthetic_al_id = 900_000_000 + mid
+                manga, _ = Manga.objects.get_or_create(
+                    anilist_id=synthetic_al_id,
+                    defaults={
+                        'mal_id': mid,
+                        'title': title,
+                        'title_english': ((node.get('alternative_titles') or {}).get('en') or '')[:350],
+                        'title_native': ((node.get('alternative_titles') or {}).get('ja') or '')[:350],
+                        'image_url': img,
+                        'format': fmt,
+                        'country_of_origin': origin,
+                        'chapters': node.get('num_chapters') or None,
+                        'volumes': node.get('num_volumes') or None,
+                    },
+                )
+                manga_map[mid] = manga
+
+            mapped_status = MAL_MANGA_TO_ANIMIGOS_STATUS.get(ls.get('status', ''), 'pendiente')
+            raw_score = ls.get('score') or 0
+            score_val = int(raw_score) if 1 <= int(raw_score) <= 10 else None
+            ch_val = max(0, int(ls.get('num_chapters_read') or 0))
+            vol_val = max(0, int(ls.get('num_volumes_read') or 0))
+
+            _, created = UserMangaEntry.objects.update_or_create(
+                user=user,
+                manga=manga,
+                defaults={
+                    'status': mapped_status,
+                    'score': score_val,
+                    'chapters_read': ch_val,
+                    'volumes_read': vol_val,
+                },
+            )
+            if created:
+                created_count += 1
+            else:
+                updated_count += 1
+
+    run_with_db_retry(_upsert)
+
+    mal['last_manga_synced_at'] = timezone.now().isoformat()
+    sync['mal'] = mal
+    _save_sync_state(prefs, sync)
+
+    return {
+        'provider': 'mal',
+        'media_type': 'manga',
+        'total_remote': len(items),
+        'created': created_count,
+        'updated': updated_count,
+        'not_found': not_found_count,
+        'message': f'Lista de manga de MyAnimeList sincronizada: {created_count} nuevos, {updated_count} actualizados.',
+    }
+
+
+def push_manga_entry_to_mal(user, entry: UserMangaEntry) -> None:
+    if not entry.manga.mal_id:
+        return
+    prefs = _get_or_create_prefs(user)
+    sync = _read_sync_state(prefs)
+    mal = sync.get('mal') if isinstance(sync.get('mal'), dict) else {}
+    access_token = mal.get('access_token')
+    if not (mal.get('connected') and access_token and mal.get('auto_push', True)):
+        return
+
+    payload = {
+        'status': ANIMIGOS_TO_MAL_MANGA_STATUS.get(entry.status, 'reading'),
+        'num_chapters_read': max(0, int(entry.chapters_read or 0)),
+        'num_volumes_read': max(0, int(entry.volumes_read or 0)),
+    }
+    if entry.score is not None and 1 <= int(entry.score) <= 10:
+        payload['score'] = int(entry.score)
+
+    try:
+        requests.patch(
+            f'{MAL_API_BASE}/manga/{entry.manga.mal_id}/my_list_status',
+            headers={
+                'Authorization': f'Bearer {access_token}',
+                'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            data=payload,
+            timeout=10,
+        )
+    except Exception:
+        pass
 
 
 def push_entry_to_mal(user, entry: UserAnimeEntry) -> None:
@@ -537,6 +731,18 @@ def pull_anilist_list(user, public_username: str | None = None) -> dict:
     sync['anilist'] = anilist
     _save_sync_state(prefs, sync)
 
+    manga_res = {'created': 0, 'updated': 0, 'total_remote': 0}
+    try:
+        manga_res = pull_anilist_manga_list(user, public_username=public_username)
+    except Exception:
+        pass
+
+    manga_suffix = (
+        f" Manga: {manga_res['created']} nuevos, {manga_res['updated']} actualizados."
+        if (manga_res.get('created') or manga_res.get('updated'))
+        else ''
+    )
+
     return {
         'provider': 'anilist',
         'username': anilist['username'],
@@ -544,8 +750,257 @@ def pull_anilist_list(user, public_username: str | None = None) -> dict:
         'created': created_count,
         'updated': updated_count,
         'not_found': not_found_count,
-        'message': f"Sincronización con AniList (@{anilist['username']}) completada: {created_count} nuevos, {updated_count} actualizados.",
+        'manga_total_remote': manga_res.get('total_remote', 0),
+        'manga_created': manga_res.get('created', 0),
+        'manga_updated': manga_res.get('updated', 0),
+        'message': f"Sincronización con AniList (@{anilist['username']}) completada: {created_count} nuevos, {updated_count} actualizados.{manga_suffix}",
     }
+
+
+def pull_anilist_manga_list(user, public_username: str | None = None) -> dict:
+    """
+    Importa la lista de Manga, Manhwa, Manhua y Novelas Ligeras desde AniList GraphQL (type: MANGA),
+    persistiendo automáticamente en el catálogo local de Manga cualquier título nuevo.
+    """
+    prefs = _get_or_create_prefs(user)
+    sync = _read_sync_state(prefs)
+    anilist = sync.get('anilist') if isinstance(sync.get('anilist'), dict) else {}
+    access_token = anilist.get('access_token')
+    target_username = (public_username or anilist.get('username') or '').strip().lstrip('@')
+    target_user_id = anilist.get('user_id') if not public_username else None
+
+    if not target_username and not target_user_id:
+        raise ValueError('Ingresa tu nombre de usuario de AniList o vincula tu cuenta por OAuth2.')
+
+    query = """
+    query ($userId: Int, $userName: String) {
+      MediaListCollection(userId: $userId, userName: $userName, type: MANGA) {
+        user { id name }
+        lists {
+          entries {
+            status
+            score(format: POINT_10)
+            progress
+            progressVolumes
+            notes
+            media {
+              id
+              idMal
+              format
+              countryOfOrigin
+              status
+              chapters
+              volumes
+              averageScore
+              popularity
+              favourites
+              genres
+              startDate { year }
+              title { romaji english native }
+              coverImage { extraLarge large medium color }
+              bannerImage
+            }
+          }
+        }
+      }
+    }
+    """
+    variables = {'userId': target_user_id} if target_user_id else {'userName': target_username}
+    headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
+    if access_token:
+        headers['Authorization'] = f'Bearer {access_token}'
+
+    resp = requests.post(
+        ANILIST_GRAPHQL_URL,
+        json={'query': query, 'variables': variables},
+        headers=headers,
+        timeout=20,
+    )
+    if resp.status_code != 200:
+        raise ValueError(f'No se pudo consultar la lista de manga en AniList (HTTP {resp.status_code}).')
+
+    payload = resp.json()
+    if payload.get('errors'):
+        msg = payload['errors'][0].get('message', 'Error en AniList GraphQL')
+        raise ValueError(f'AniList: {msg}')
+
+    collection = (payload.get('data') or {}).get('MediaListCollection') or {}
+    lists = collection.get('lists') or []
+
+    all_entries = []
+    for lst in lists:
+        all_entries.extend(lst.get('entries') or [])
+
+    al_ids = [int(e['media']['id']) for e in all_entries if e.get('media') and e['media'].get('id')]
+    manga_map = {m.anilist_id: m for m in Manga.objects.filter(anilist_id__in=al_ids)}
+
+    created_count = 0
+    updated_count = 0
+
+    def _upsert():
+        nonlocal created_count, updated_count
+        seen_al = set()
+        for e in all_entries:
+            media = e.get('media') or {}
+            al_id = media.get('id')
+            if not al_id or al_id in seen_al:
+                continue
+            al_id = int(al_id)
+            seen_al.add(al_id)
+
+            manga = manga_map.get(al_id)
+            if not manga:
+                titles = media.get('title') or {}
+                cover = media.get('coverImage') or {}
+                avg_sc = media.get('averageScore')
+                manga, _ = Manga.objects.get_or_create(
+                    anilist_id=al_id,
+                    defaults={
+                        'mal_id': int(media['idMal']) if media.get('idMal') else None,
+                        'title': (titles.get('romaji') or titles.get('english') or titles.get('native') or f'Manga #{al_id}')[:350],
+                        'title_english': (titles.get('english') or '')[:350],
+                        'title_native': (titles.get('native') or '')[:350],
+                        'image_url': cover.get('extraLarge') or cover.get('large') or cover.get('medium') or '',
+                        'banner_url': media.get('bannerImage') or '',
+                        'cover_color': (cover.get('color') or '')[:20],
+                        'format': (media.get('format') or 'MANGA')[:30],
+                        'country_of_origin': (media.get('countryOfOrigin') or 'JP')[:10],
+                        'status': (media.get('status') or 'FINISHED')[:40],
+                        'chapters': media.get('chapters'),
+                        'volumes': media.get('volumes'),
+                        'start_year': (media.get('startDate') or {}).get('year'),
+                        'score': round(float(avg_sc) / 10.0, 2) if avg_sc else None,
+                        'popularity': int(media.get('popularity') or 0),
+                        'favourites': int(media.get('favourites') or 0),
+                        'genres': media.get('genres') or [],
+                    },
+                )
+                manga_map[al_id] = manga
+
+            mapped_status = ANILIST_MANGA_TO_ANIMIGOS_STATUS.get(e.get('status', ''), 'pendiente')
+            raw_score = e.get('score') or 0
+            score_val = int(round(float(raw_score))) if float(raw_score) >= 1 else None
+            if score_val is not None:
+                score_val = max(1, min(10, score_val))
+            ch_val = max(0, int(e.get('progress') or 0))
+            vol_val = max(0, int(e.get('progressVolumes') or 0))
+
+            defaults = {
+                'status': mapped_status,
+                'score': score_val,
+                'chapters_read': ch_val,
+                'volumes_read': vol_val,
+            }
+            if e.get('notes'):
+                defaults['notes'] = str(e['notes'])
+
+            _, created = UserMangaEntry.objects.update_or_create(
+                user=user,
+                manga=manga,
+                defaults=defaults,
+            )
+            if created:
+                created_count += 1
+            else:
+                updated_count += 1
+
+    run_with_db_retry(_upsert)
+
+    anilist['last_manga_synced_at'] = timezone.now().isoformat()
+    sync['anilist'] = anilist
+    _save_sync_state(prefs, sync)
+
+    return {
+        'provider': 'anilist',
+        'media_type': 'manga',
+        'total_remote': len(all_entries),
+        'created': created_count,
+        'updated': updated_count,
+        'message': f'Lista de manga de AniList sincronizada: {created_count} nuevos, {updated_count} actualizados.',
+    }
+
+
+def push_manga_entry_to_anilist(user, entry: UserMangaEntry) -> None:
+    prefs = _get_or_create_prefs(user)
+    sync = _read_sync_state(prefs)
+    anilist = sync.get('anilist') if isinstance(sync.get('anilist'), dict) else {}
+    access_token = anilist.get('access_token')
+    if not (anilist.get('connected') and access_token and anilist.get('auto_push', True)):
+        return
+
+    headers = {
+        'Authorization': f'Bearer {access_token}',
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+    }
+    try:
+        media_id = int(entry.manga.anilist_id)
+        if media_id >= 900_000_000 and entry.manga.mal_id:
+            resolve_resp = requests.post(
+                ANILIST_GRAPHQL_URL,
+                json={
+                    'query': 'query ($idMal: Int) { Media(idMal: $idMal, type: MANGA) { id } }',
+                    'variables': {'idMal': entry.manga.mal_id},
+                },
+                headers=headers,
+                timeout=10,
+            )
+            resolved = ((resolve_resp.json().get('data') or {}).get('Media') or {}).get('id')
+            if not resolved:
+                return
+            media_id = int(resolved)
+
+        mutation = """
+        mutation ($mediaId: Int!, $progress: Int!, $progressVolumes: Int, $status: MediaListStatus!, $scoreRaw: Int) {
+          SaveMediaListEntry(
+            mediaId: $mediaId,
+            progress: $progress,
+            progressVolumes: $progressVolumes,
+            status: $status,
+            scoreRaw: $scoreRaw
+          ) {
+            id
+            progress
+            progressVolumes
+            status
+          }
+        }
+        """
+        variables = {
+            'mediaId': media_id,
+            'progress': max(0, int(entry.chapters_read or 0)),
+            'progressVolumes': max(0, int(entry.volumes_read or 0)),
+            'status': ANIMIGOS_TO_ANILIST_MANGA_STATUS.get(entry.status, 'CURRENT'),
+        }
+        if entry.score is not None and 1 <= int(entry.score) <= 10:
+            variables['scoreRaw'] = int(entry.score) * 10
+
+        requests.post(
+            ANILIST_GRAPHQL_URL,
+            json={'query': mutation, 'variables': variables},
+            headers=headers,
+            timeout=10,
+        )
+    except Exception:
+        pass
+
+
+def sync_manga_entry_to_linked_providers_async(user, entry: UserMangaEntry) -> None:
+    """
+    Envía en segundo plano la actualización de capítulos/tomos/estado de Manga
+    a MyAnimeList y AniList si el usuario los tiene vinculados con OAuth2 y auto_push activo.
+    """
+    def _worker():
+        try:
+            push_manga_entry_to_mal(user, entry)
+        except Exception:
+            pass
+        try:
+            push_manga_entry_to_anilist(user, entry)
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 def push_entry_to_anilist(user, entry: UserAnimeEntry) -> None:

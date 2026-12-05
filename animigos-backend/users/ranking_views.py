@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Friendship, Profile, UserAnimeEntry, UserPreferences
+from .models import Friendship, Profile, UserAnimeEntry, UserMangaEntry, UserPreferences
 
 
 def _is_prefs_opted_in_ranking(prefs_obj) -> bool:
@@ -48,8 +48,9 @@ def _entry_minutes_and_episodes(entry_status: str, episodes_watched: int | None,
 
 def compute_user_watch_stats(user_ids: list[int] | None = None) -> dict[int, dict[str, int]]:
     """
-    Calcula { total_minutes, total_hours, total_episodes, animes_completed } por user_id
-    en una sola consulta ligera (sin N+1).
+    Calcula { total_minutes, total_hours, total_episodes, animes_completed,
+              chapters_read, volumes_read, mangas_completed } por user_id
+    en consultas ligeras (sin N+1).
     """
     qs = UserAnimeEntry.objects.filter(status__in=['visto', 'viendo'])
     if user_ids is not None:
@@ -73,12 +74,51 @@ def compute_user_watch_stats(user_ids: list[int] | None = None) -> dict[int, dic
                 'total_hours': 0,
                 'total_episodes': 0,
                 'animes_completed': 0,
+                'chapters_read': 0,
+                'volumes_read': 0,
+                'mangas_completed': 0,
             }
             agg[uid] = bucket
         bucket['total_minutes'] += mins
         bucket['total_episodes'] += eps
         if st == 'visto':
             bucket['animes_completed'] += 1
+
+    manga_qs = UserMangaEntry.objects.filter(status__in=['leido', 'leyendo', 'pausado'])
+    if user_ids is not None:
+        manga_qs = manga_qs.filter(user_id__in=user_ids)
+
+    manga_rows = manga_qs.values_list(
+        'user_id',
+        'status',
+        'chapters_read',
+        'volumes_read',
+        'manga__chapters',
+        'manga__volumes',
+    )
+
+    for uid, m_st, ch_r, vol_r, m_ch, m_vol in manga_rows:
+        bucket = agg.get(uid)
+        if bucket is None:
+            bucket = {
+                'total_minutes': 0,
+                'total_hours': 0,
+                'total_episodes': 0,
+                'animes_completed': 0,
+                'chapters_read': 0,
+                'volumes_read': 0,
+                'mangas_completed': 0,
+            }
+            agg[uid] = bucket
+        if m_st == 'leido':
+            eff_ch = ch_r if (ch_r and ch_r > 0) else (m_ch or 0)
+            eff_vol = vol_r if (vol_r and vol_r > 0) else (m_vol or 0)
+            bucket['mangas_completed'] += 1
+        else:
+            eff_ch = ch_r or 0
+            eff_vol = vol_r or 0
+        bucket['chapters_read'] += max(0, int(eff_ch))
+        bucket['volumes_read'] += max(0, int(eff_vol))
 
     for bucket in agg.values():
         bucket['total_hours'] = round(bucket['total_minutes'] / 60)
@@ -149,6 +189,9 @@ def user_ranking_view(request):
         total_hours = int(st.get('total_hours', 0))
         total_episodes = int(st.get('total_episodes', 0))
         animes_completed = int(st.get('animes_completed', 0))
+        chapters_read = int(st.get('chapters_read', 0))
+        volumes_read = int(st.get('volumes_read', 0))
+        mangas_completed = int(st.get('mangas_completed', 0))
 
         entries.append({
             'user_id': u.id,
@@ -158,12 +201,15 @@ def user_ranking_view(request):
             'total_hours': total_hours,
             'total_episodes': total_episodes,
             'animes_completed': animes_completed,
+            'chapters_read': chapters_read,
+            'volumes_read': volumes_read,
+            'mangas_completed': mangas_completed,
             'is_friend': u.id in friend_ids,
             'is_current_user': is_auth and u.id == request.user.id,
         })
 
-    # Ordenar por horas descendente, luego episodios descendente, luego username ascendente
-    entries.sort(key=lambda item: (-item['total_hours'], -item['total_episodes'], item['username'].lower()))
+    # Ordenar por horas descendente, luego episodios descendente, luego capítulos leídos descendente, luego username ascendente
+    entries.sort(key=lambda item: (-item['total_hours'], -item['total_episodes'], -item['chapters_read'], item['username'].lower()))
 
     for idx, item in enumerate(entries, start=1):
         item['rank'] = idx
@@ -199,6 +245,9 @@ def user_ranking_view(request):
                 'total_hours': my_hours,
                 'total_episodes': me['total_episodes'],
                 'animes_completed': me['animes_completed'],
+                'chapters_read': me['chapters_read'],
+                'volumes_read': me['volumes_read'],
+                'mangas_completed': me['mangas_completed'],
                 'percentile': percentile,
                 'top_percent': top_percent,
                 'z_score': z_score,

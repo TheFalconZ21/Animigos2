@@ -198,13 +198,15 @@ def social_feed_view(request):
             notifs.insert(0, {
                 'id': str(uuid.uuid4()),
                 'type': 'anime_recommendation',
+                'media_type': anime_obj.get('mediaType') or ('manga' if anime_obj.get('anilistId') else 'anime'),
                 'from_username': sender_info['usuario'],
                 'from_display_name': sender_info['nombre'],
                 'from_avatar': sender_info['avatarUrl'],
                 'anime_id': anime_obj.get('malId'),
-                'anime_title': anime_obj.get('titulo') or 'Anime',
+                'manga_id': anime_obj.get('anilistId'),
+                'anime_title': anime_obj.get('titulo') or 'Obra recomendada',
                 'anime_poster': anime_obj.get('imagenUrl') or '',
-                'message': rec_data.get('nota') or '¡Te recomiendo este anime!',
+                'message': rec_data.get('nota') or '¡Te recomiendo esta obra!',
                 'created_at': timezone.now().isoformat(),
                 'read': False,
             })

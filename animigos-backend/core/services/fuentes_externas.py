@@ -669,7 +669,7 @@ FORMAT_NAMES = {
 
 
 def obtener_relaciones_anime(mal_id: int) -> list[dict]:
-    """Obtiene las obras relacionadas (precuelas, secuelas, spin-offs...) de AniList GraphQL."""
+    """Obtiene las obras relacionadas (obra original en manga/novela, precuelas, secuelas, spin-offs...) de AniList GraphQL."""
     consulta = """
     query ($id: Int) {
       Media(idMal: $id, type: ANIME) {
@@ -682,10 +682,15 @@ def obtener_relaciones_anime(mal_id: int) -> list[dict]:
               idMal
               type
               format
+              countryOfOrigin
               status
+              chapters
+              volumes
+              averageScore
               seasonYear
+              startDate { year }
               title { romaji english native }
-              coverImage { large medium }
+              coverImage { extraLarge large medium }
             }
           }
         }
@@ -700,41 +705,90 @@ def obtener_relaciones_anime(mal_id: int) -> list[dict]:
         edges = media.get('relations', {}).get('edges', [])
         relaciones: list[dict] = []
         prioridad_orden = {
-            'PREQUEL': 1,
-            'SEQUEL': 2,
-            'PARENT': 3,
-            'SIDE_STORY': 4,
-            'SPIN_OFF': 5,
-            'ALTERNATIVE': 6,
-            'SUMMARY': 7,
-            'CHARACTER': 8,
-            'COMPILATION': 9,
-            'OTHER': 10,
+            'SOURCE': 0,
+            'ADAPTATION': 1,
+            'PREQUEL': 2,
+            'SEQUEL': 3,
+            'PARENT': 4,
+            'SIDE_STORY': 5,
+            'SPIN_OFF': 6,
+            'ALTERNATIVE': 7,
+            'SUMMARY': 8,
+            'CHARACTER': 9,
+            'COMPILATION': 10,
+            'OTHER': 11,
+        }
+        manga_fmt_names = {
+            'MANGA': 'Manga',
+            'MANHWA': 'Manhwa',
+            'MANHUA': 'Manhua',
+            'NOVEL': 'Novela Ligera',
+            'ONE_SHOT': 'One-Shot',
+        }
+        rel_names = {
+            **RELATION_TYPE_NAMES,
+            'SOURCE': 'Obra original',
+            'ADAPTATION': 'Adaptación',
         }
 
+        seen: set[tuple[str, int]] = set()
         for e in edges:
             node = e.get('node') or {}
-            if node.get('type') != 'ANIME':
+            m_type = node.get('type') or 'ANIME'
+            if m_type not in ('ANIME', 'MANGA'):
                 continue
+            al_id = node.get('id')
+            if not al_id:
+                continue
+            key = (m_type, int(al_id))
+            if key in seen:
+                continue
+            seen.add(key)
+
             r_type = e.get('relationType') or 'OTHER'
             titles = node.get('title') or {}
             romaji = titles.get('romaji') or ''
             eng = titles.get('english') or ''
+            native = titles.get('native') or ''
             cover = node.get('coverImage') or {}
-            img = cover.get('large') or cover.get('medium') or ''
-            fmt = node.get('format') or 'TV'
+            img = cover.get('extraLarge') or cover.get('large') or cover.get('medium') or ''
+            fmt = node.get('format') or ('TV' if m_type == 'ANIME' else 'MANGA')
+            origin = (node.get('countryOfOrigin') or 'JP').upper()
+            year = node.get('seasonYear') or ((node.get('startDate') or {}).get('year'))
+            avg_score = node.get('averageScore')
+
+            if m_type == 'MANGA':
+                if fmt == 'NOVEL':
+                    subtype = 'NOVEL'
+                elif fmt == 'ONE_SHOT':
+                    subtype = 'ONE_SHOT'
+                elif origin == 'KR':
+                    subtype = 'MANHWA'
+                elif origin in ('CN', 'TW', 'HK'):
+                    subtype = 'MANHUA'
+                else:
+                    subtype = 'MANGA'
+                fmt_display = manga_fmt_names.get(subtype, fmt)
+            else:
+                subtype = fmt
+                fmt_display = FORMAT_NAMES.get(fmt, fmt)
 
             relaciones.append({
                 'relation_type': r_type,
-                'relation_type_display': RELATION_TYPE_NAMES.get(r_type, r_type.replace('_', ' ').capitalize()),
+                'relation_type_display': rel_names.get(r_type, r_type.replace('_', ' ').capitalize()),
+                'media_type': m_type,
+                'subtype': subtype,
                 'format': fmt,
-                'format_display': FORMAT_NAMES.get(fmt, fmt),
+                'format_display': fmt_display,
                 'mal_id': node.get('idMal'),
-                'anilist_id': node.get('id'),
-                'title': romaji or eng or 'Anime relacionado',
+                'anilist_id': int(al_id),
+                'title': romaji or eng or native or 'Obra relacionada',
                 'title_english': eng,
                 'image_url': img,
-                'season_year': node.get('seasonYear'),
+                'season_year': year,
+                'chapters': node.get('chapters'),
+                'volumes': node.get('volumes'),
+                'score': round(float(avg_score) / 10.0, 2) if avg_score else None,
                 'status': node.get('status'),
                 'priority': prioridad_orden.get(r_type, 99),
             })

@@ -19,6 +19,11 @@ urlpatterns = [
     path('my-list/<uuid:entry_id>/', views.user_my_list_entry_detail_view, name='user-my-list-entry-detail'),
     path('my-list/folders/', views.user_my_list_folders_view, name='user-my-list-folders'),
     path('my-list/folders/<uuid:folder_id>/', views.user_my_list_folder_detail_view, name='user-my-list-folder-detail'),
+    # Mi Lista personal de Manga y Novelas Ligeras
+    path('my-manga-list/', views.user_my_manga_list_view, name='user-my-manga-list'),
+    path('my-manga-list/folders/', views.user_my_manga_list_folders_view, name='user-my-manga-list-folders'),
+    path('my-manga-list/folders/<uuid:folder_id>/', views.user_my_manga_list_folder_detail_view, name='user-my-manga-list-folder-detail'),
+    path('my-manga-list/<uuid:entry_id>/', views.user_my_manga_list_entry_detail_view, name='user-my-manga-list-entry-detail'),
     # Integraciones Externas y Auto-Tracking (MAL, AniList, Extensión Crunchyroll/Netflix)
     path('integrations/status/', sync_views.integrations_status_view, name='user-integrations-status'),
     path('integrations/mal/connect/', sync_views.mal_connect_view, name='user-integrations-mal-connect'),

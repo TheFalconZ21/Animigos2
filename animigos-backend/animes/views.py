@@ -733,19 +733,26 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             return Response([])
 
     @action(detail=True, methods=['get'])
-    @cached_api_response(timeout=CACHE_TTL_LONG, prefix='anime_relations')
+    @cached_api_response(timeout=CACHE_TTL_LONG, prefix='anime_relations_v2')
     def relations(self, request, pk=None):
-        """Devuelve las obras relacionadas de la franquicia (precuelas, secuelas, spin-offs...)."""
+        """Devuelve las obras relacionadas de la franquicia (obra original en manga/novela, precuelas, secuelas...)."""
         anime = self.get_object()
-        if anime.relations_data and len(anime.relations_data) > 0:
+        has_unified_schema = bool(
+            anime.relations_data
+            and len(anime.relations_data) > 0
+            and isinstance(anime.relations_data[0], dict)
+            and 'media_type' in anime.relations_data[0]
+        )
+        if has_unified_schema:
             return Response(anime.relations_data)
 
-        # Si aún no tiene relaciones cacheadas en la DB, consultar a AniList
+        # Si aún no tiene relaciones cacheadas o provienen del esquema previo sin manga/novelas, consultar a AniList
         rels = obtener_relaciones_anime(anime.mal_id)
         if rels:
             anime.relations_data = rels
             anime.save(update_fields=['relations_data'])
-        return Response(rels)
+            return Response(rels)
+        return Response(anime.relations_data or [])
 
     def _enrich_characters_with_user_favorites(self, chars, request_user):
         """

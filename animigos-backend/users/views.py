@@ -16,15 +16,27 @@ from pathlib import Path
 from django.conf import settings
 import uuid
 from animes.models import Anime
+from mangas.models import Manga
 from core.services.fuentes_externas import obtener_estado_emision_animes
 from core.utils.db_resilience import run_with_db_retry
-from .models import Profile, UserPreferences, UserAnimeFolder, UserAnimeEntry, Friendship, FriendRequest
+from .models import (
+    Profile,
+    UserPreferences,
+    UserAnimeFolder,
+    UserAnimeEntry,
+    UserMangaFolder,
+    UserMangaEntry,
+    Friendship,
+    FriendRequest,
+)
 from .serializers import (
     ProfileSerializer,
     UserPreferencesSerializer,
     UserRegistrationSerializer,
     UserAnimeFolderSerializer,
     UserAnimeEntrySerializer,
+    UserMangaFolderSerializer,
+    UserMangaEntrySerializer,
 )
 
 @api_view(['POST'])
@@ -564,6 +576,311 @@ def user_my_list_folder_detail_view(request, folder_id):
             folder.name = name
             folder.save(update_fields=['name', 'updated_at'])
         return Response(UserAnimeFolderSerializer(folder).data)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def user_my_manga_list_view(request):
+    """
+    GET: Lista completa de mangas y novelas ligeras del usuario autenticado con carpetas, tags y estadísticas.
+    POST: Agrega o actualiza un manga/novela en la lista personal del usuario autenticado.
+    """
+    try:
+        user = request.user
+
+        if request.method == 'GET':
+            entries_qs = (
+                UserMangaEntry.objects.filter(user=user)
+                .select_related('manga', 'folder')
+                .order_by('-updated_at')
+            )
+            folders_qs = UserMangaFolder.objects.filter(user=user).prefetch_related('entries__manga')
+
+            total_count = entries_qs.count()
+            leido_count = entries_qs.filter(status='leido').count()
+            leyendo_count = entries_qs.filter(status='leyendo').count()
+            pendiente_count = entries_qs.filter(status='pendiente').count()
+            pausado_count = entries_qs.filter(status='pausado').count()
+            dropeado_count = entries_qs.filter(status='dropeado').count()
+
+            scores = [e.score for e in entries_qs if e.score is not None]
+            avg_score = round(sum(scores) / len(scores), 1) if scores else None
+
+            chapters_total = 0
+            volumes_total = 0
+            for e in entries_qs:
+                if e.status == 'leido':
+                    chapters_total += e.chapters_read if e.chapters_read > 0 else (e.manga.chapters or 0)
+                    volumes_total += e.volumes_read if e.volumes_read > 0 else (e.manga.volumes or 0)
+                else:
+                    chapters_total += e.chapters_read or 0
+                    volumes_total += e.volumes_read or 0
+
+            tag_counts = {}
+            for entry in entries_qs:
+                for tag in (entry.tags or []):
+                    tag_counts[tag] = tag_counts.get(tag, 0) + 1
+            tags_list = [{'tag': k, 'count': v} for k, v in sorted(tag_counts.items(), key=lambda x: -x[1])]
+
+            return Response({
+                'entries': UserMangaEntrySerializer(entries_qs, many=True).data,
+                'folders': UserMangaFolderSerializer(folders_qs, many=True).data,
+                'tags': tags_list,
+                'stats': {
+                    'total': total_count,
+                    'leido': leido_count,
+                    'leyendo': leyendo_count,
+                    'pendiente': pendiente_count,
+                    'pausado': pausado_count,
+                    'dropeado': dropeado_count,
+                    'chapters_read': chapters_total,
+                    'volumes_read': volumes_total,
+                    'average_score': avg_score,
+                    'percent_completed': round((leido_count / total_count * 100)) if total_count > 0 else 0,
+                },
+            })
+
+        elif request.method == 'POST':
+            raw_anilist_id = request.data.get('anilist_id') or request.data.get('manga_id')
+            raw_mal_id = request.data.get('mal_id')
+            if not raw_anilist_id and not raw_mal_id:
+                return Response({'error': 'anilist_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+
+            manga = None
+            anilist_id = None
+            if raw_anilist_id:
+                try:
+                    anilist_id = int(raw_anilist_id)
+                except (ValueError, TypeError):
+                    return Response({'error': 'anilist_id debe ser un número entero'}, status=status.HTTP_400_BAD_REQUEST)
+                manga = Manga.objects.filter(anilist_id=anilist_id).first()
+
+            if not manga and raw_mal_id:
+                try:
+                    mal_id_int = int(raw_mal_id)
+                    manga = Manga.objects.filter(mal_id=mal_id_int).first()
+                except (ValueError, TypeError):
+                    mal_id_int = None
+            else:
+                try:
+                    mal_id_int = int(raw_mal_id) if raw_mal_id else None
+                except (ValueError, TypeError):
+                    mal_id_int = None
+
+            if not manga:
+                manga_meta = request.data.get('manga') if isinstance(request.data.get('manga'), dict) else {}
+                title = (request.data.get('title') or manga_meta.get('title') or '').strip()
+                if title and anilist_id:
+                    image_url = (request.data.get('image_url') or manga_meta.get('image_url') or '').strip()
+                    chapters = request.data.get('chapters') if request.data.get('chapters') is not None else manga_meta.get('chapters')
+                    volumes = request.data.get('volumes') if request.data.get('volumes') is not None else manga_meta.get('volumes')
+                    fmt = str(request.data.get('format') or manga_meta.get('format') or 'MANGA').upper()[:30]
+                    origin = str(request.data.get('country_of_origin') or manga_meta.get('country_of_origin') or 'JP').upper()[:10]
+                    manga_status = str(manga_meta.get('status') or 'RELEASING')[:40]
+                    manga, _ = run_with_db_retry(
+                        lambda: Manga.objects.get_or_create(
+                            anilist_id=anilist_id,
+                            defaults={
+                                'mal_id': mal_id_int,
+                                'title': title[:350],
+                                'title_english': str(manga_meta.get('title_english') or '')[:350],
+                                'title_native': str(manga_meta.get('title_native') or '')[:350],
+                                'image_url': image_url,
+                                'banner_url': str(manga_meta.get('banner_url') or ''),
+                                'chapters': int(chapters) if (chapters is not None and str(chapters).isdigit()) else None,
+                                'volumes': int(volumes) if (volumes is not None and str(volumes).isdigit()) else None,
+                                'format': fmt,
+                                'country_of_origin': origin,
+                                'status': manga_status,
+                                'start_year': manga_meta.get('start_year') if isinstance(manga_meta.get('start_year'), int) else None,
+                                'genres': manga_meta.get('genres') if isinstance(manga_meta.get('genres'), list) else [],
+                            },
+                        )
+                    )
+                else:
+                    from mangas.services import get_or_sync_manga_detail
+                    if anilist_id:
+                        manga = get_or_sync_manga_detail(anilist_id, by_mal=False)
+                    elif mal_id_int:
+                        manga = get_or_sync_manga_detail(mal_id_int, by_mal=True)
+
+            if not manga:
+                return Response({'error': 'Manga no encontrado en el catálogo'}, status=status.HTTP_404_NOT_FOUND)
+
+            status_val = str(request.data.get('status', 'pendiente')).strip().lower()
+            valid_statuses = [c[0] for c in UserMangaEntry.STATUS_CHOICES]
+            if status_val not in valid_statuses:
+                status_val = 'pendiente'
+
+            score_val = request.data.get('score')
+            try:
+                score_val = int(score_val) if score_val is not None and score_val != '' else None
+                if score_val is not None and (score_val < 1 or score_val > 10):
+                    score_val = None
+            except (ValueError, TypeError):
+                score_val = None
+
+            try:
+                chapters_val = max(0, int(request.data.get('chapters_read', 0)))
+            except (ValueError, TypeError):
+                chapters_val = 0
+
+            try:
+                volumes_val = max(0, int(request.data.get('volumes_read', 0)))
+            except (ValueError, TypeError):
+                volumes_val = 0
+
+            if status_val == 'leido':
+                if chapters_val == 0 and manga.chapters:
+                    chapters_val = manga.chapters
+                if volumes_val == 0 and manga.volumes:
+                    volumes_val = manga.volumes
+
+            is_fav = bool(request.data.get('is_favorite', False))
+            folder_id = request.data.get('folder_id')
+            tags_val = request.data.get('tags', [])
+            notes_val = str(request.data.get('notes', '') or '')
+
+            folder = None
+            if folder_id and _is_valid_uuid(folder_id):
+                folder = UserMangaFolder.objects.filter(id=folder_id, user=user).first()
+
+            entry, created = run_with_db_retry(
+                lambda: UserMangaEntry.objects.update_or_create(
+                    user=user,
+                    manga=manga,
+                    defaults={
+                        'status': status_val,
+                        'score': score_val,
+                        'chapters_read': chapters_val,
+                        'volumes_read': volumes_val,
+                        'is_favorite': is_fav,
+                        'folder': folder,
+                        'tags': tags_val if isinstance(tags_val, list) else [],
+                        'notes': notes_val,
+                    },
+                )
+            )
+
+            try:
+                from .sync_services import sync_manga_entry_to_linked_providers_async
+                sync_manga_entry_to_linked_providers_async(user, entry)
+            except Exception:
+                pass
+
+            return Response(
+                UserMangaEntrySerializer(entry).data,
+                status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+            )
+
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).exception(f"Error inesperado en user_my_manga_list_view: {e}")
+        return Response({'error': f'Error al procesar tu lista de manga: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def user_my_manga_list_entry_detail_view(request, entry_id):
+    """
+    PATCH: Actualiza nota, estado, capítulos, tomos, favorito, carpeta, tags o notas de un manga del usuario.
+    DELETE: Elimina el manga de la lista del usuario.
+    """
+    user = request.user
+    if not _is_valid_uuid(entry_id):
+        return Response({'error': 'ID de entrada no válido'}, status=status.HTTP_404_NOT_FOUND)
+
+    entry = get_object_or_404(UserMangaEntry.objects.select_related('manga', 'folder'), id=entry_id, user=user)
+
+    if request.method == 'DELETE':
+        run_with_db_retry(entry.delete)
+        return Response({'message': 'Manga eliminado de tu lista correctamente'})
+
+    elif request.method == 'PATCH':
+        if 'status' in request.data:
+            st = str(request.data['status']).strip().lower()
+            if st in [c[0] for c in UserMangaEntry.STATUS_CHOICES]:
+                entry.status = st
+        if 'score' in request.data:
+            val = request.data['score']
+            try:
+                entry.score = int(val) if val is not None and val != '' else None
+                if entry.score is not None and (entry.score < 1 or entry.score > 10):
+                    entry.score = None
+            except (ValueError, TypeError):
+                entry.score = None
+        if 'chapters_read' in request.data:
+            try:
+                entry.chapters_read = max(0, int(request.data['chapters_read']))
+            except (ValueError, TypeError):
+                pass
+        if 'volumes_read' in request.data:
+            try:
+                entry.volumes_read = max(0, int(request.data['volumes_read']))
+            except (ValueError, TypeError):
+                pass
+        if entry.status == 'leido':
+            if entry.chapters_read == 0 and entry.manga.chapters:
+                entry.chapters_read = entry.manga.chapters
+            if entry.volumes_read == 0 and entry.manga.volumes:
+                entry.volumes_read = entry.manga.volumes
+        if 'is_favorite' in request.data:
+            entry.is_favorite = bool(request.data['is_favorite'])
+        if 'notes' in request.data:
+            entry.notes = str(request.data['notes'] or '')
+        if 'tags' in request.data:
+            entry.tags = request.data['tags'] if isinstance(request.data['tags'], list) else []
+        if 'folder_id' in request.data:
+            fid = request.data['folder_id']
+            entry.folder = UserMangaFolder.objects.filter(id=fid, user=user).first() if (fid and _is_valid_uuid(fid)) else None
+
+        run_with_db_retry(entry.save)
+        try:
+            from .sync_services import sync_manga_entry_to_linked_providers_async
+            sync_manga_entry_to_linked_providers_async(user, entry)
+        except Exception:
+            pass
+        return Response(UserMangaEntrySerializer(entry).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def user_my_manga_list_folders_view(request):
+    """
+    POST: Crea una nueva carpeta personal de manga.
+    """
+    user = request.user
+    name = request.data.get('name', '').strip()
+    if not name:
+        return Response({'error': 'El nombre de la carpeta es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+
+    folder, created = UserMangaFolder.objects.get_or_create(user=user, name=name)
+    return Response(UserMangaFolderSerializer(folder).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def user_my_manga_list_folder_detail_view(request, folder_id):
+    """
+    PATCH: Renombra una carpeta de manga del usuario autenticado.
+    DELETE: Elimina la carpeta de manga (las obras permanecen en la lista).
+    """
+    user = request.user
+    if not _is_valid_uuid(folder_id):
+        return Response({'error': 'ID de carpeta no válido'}, status=status.HTTP_404_NOT_FOUND)
+
+    folder = get_object_or_404(UserMangaFolder, id=folder_id, user=user)
+
+    if request.method == 'DELETE':
+        folder.delete()
+        return Response({'message': 'Carpeta eliminada correctamente'})
+
+    elif request.method == 'PATCH':
+        name = request.data.get('name', '').strip()
+        if name:
+            folder.name = name
+            folder.save(update_fields=['name', 'updated_at'])
+        return Response(UserMangaFolderSerializer(folder).data)
 
 
 
@@ -1726,6 +2043,9 @@ def public_user_profile_view(request, username):
     entries_data = []
     folders_data = []
     tags_list = []
+    manga_entries_data = []
+    manga_folders_data = []
+    manga_tags_list = []
 
     if is_self or privacy['isListPublic'] or privacy['showStats']:
         entries_qs = (
@@ -1734,6 +2054,14 @@ def public_user_profile_view(request, username):
             .order_by('-updated_at')
         )
         entries_data = UserAnimeEntrySerializer(entries_qs, many=True).data
+
+        manga_entries_qs = (
+            UserMangaEntry.objects.filter(user=target_user)
+            .select_related('manga', 'folder')
+            .order_by('-updated_at')
+        )
+        manga_entries_data = UserMangaEntrySerializer(manga_entries_qs, many=True).data
+
         if is_self or privacy['isListPublic']:
             folders_qs = UserAnimeFolder.objects.filter(user=target_user).prefetch_related('entries__anime')
             folders_data = UserAnimeFolderSerializer(folders_qs, many=True).data
@@ -1742,6 +2070,14 @@ def public_user_profile_view(request, username):
                 for tag in (entry.tags or []):
                     tag_counts[tag] = tag_counts.get(tag, 0) + 1
             tags_list = [{'tag': k, 'count': v} for k, v in sorted(tag_counts.items(), key=lambda x: -x[1])]
+
+            manga_folders_qs = UserMangaFolder.objects.filter(user=target_user).prefetch_related('entries__manga')
+            manga_folders_data = UserMangaFolderSerializer(manga_folders_qs, many=True).data
+            m_tag_counts = {}
+            for m_entry in manga_entries_qs:
+                for tag in (m_entry.tags or []):
+                    m_tag_counts[tag] = m_tag_counts.get(tag, 0) + 1
+            manga_tags_list = [{'tag': k, 'count': v} for k, v in sorted(m_tag_counts.items(), key=lambda x: -x[1])]
 
     taste_analytics = None
     if is_self or privacy['showStats']:
@@ -1789,6 +2125,9 @@ def public_user_profile_view(request, username):
         'entries': entries_data if (is_self or privacy['isListPublic'] or privacy['showStats']) else [],
         'folders': folders_data if (is_self or privacy['isListPublic']) else [],
         'tags': tags_list if (is_self or privacy['isListPublic']) else [],
+        'manga_entries': manga_entries_data if (is_self or privacy['isListPublic'] or privacy['showStats']) else [],
+        'manga_folders': manga_folders_data if (is_self or privacy['isListPublic']) else [],
+        'manga_tags': manga_tags_list if (is_self or privacy['isListPublic']) else [],
         'taste_analytics': taste_analytics,
         'total_watch_hours': total_watch_hours,
         'favorite_characters': favorite_characters,

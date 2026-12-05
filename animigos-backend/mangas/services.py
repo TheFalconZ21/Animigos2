@@ -940,3 +940,133 @@ def get_or_sync_manga_detail(identifier: int, by_mal: bool = False) -> Manga | N
             return objs[0] if objs else None
 
     return existing
+
+
+def search_staff_hybrid(query: str, limit: int = 5) -> list[dict]:
+    """
+    Búsqueda híbrida de Mangakas, Directores, Seiyuus y Staff para el buscador global Ctrl+K:
+    1. Consulta AniList GraphQL (Page.staff ordenada por favoritos) con caché corta.
+    2. Si AniList falla o está sin conexión, extrae coincidencias de `Manga.authors_data`
+       y `Anime.staff_data` almacenados localmente en la base de datos.
+    """
+    clean_q = (query or '').strip()
+    if len(clean_q) < 2:
+        return []
+
+    safe_limit = max(1, min(int(limit or 5), 15))
+    cache_key = f"manga_staff_search_v1:{hashlib.md5(f'{clean_q.lower()}:{safe_limit}'.encode('utf-8')).hexdigest()}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    gql = """
+    query ($search: String, $perPage: Int) {
+      Page(page: 1, perPage: $perPage) {
+        staff(search: $search, sort: [FAVOURITES_DESC, SEARCH_MATCH]) {
+          id
+          name { full native }
+          image { large medium }
+          primaryOccupations
+          favourites
+        }
+      }
+    }
+    """
+    try:
+        resp = _post_json(ANILIST_URL, {'query': gql, 'variables': {'search': clean_q, 'perPage': safe_limit}})
+        staff_nodes = ((resp.get('data') or {}).get('Page') or {}).get('staff') or []
+        results: list[dict] = []
+        occ_map = {
+            'Manga Artist': 'Mangaka',
+            'Mangaka': 'Mangaka',
+            'Light Novel Author': 'Autor de Novela Ligera',
+            'Writer': 'Guionista / Autor',
+            'Illustrator': 'Ilustrador/a',
+            'Director': 'Director/a',
+            'Voice Actor': 'Seiyuu / Actor de Voz',
+            'Music': 'Compositor/a',
+            'Character Designer': 'Diseño de Personajes',
+        }
+        for node in staff_nodes:
+            sid = node.get('id')
+            name_obj = node.get('name') or {}
+            full_name = (name_obj.get('full') or '').strip()
+            if not sid or not full_name:
+                continue
+            occs = [o for o in (node.get('primaryOccupations') or []) if o]
+            role_label = 'Mangaka / Staff'
+            if occs:
+                mapped = [occ_map.get(o, o) for o in occs[:2]]
+                role_label = ' · '.join(dict.fromkeys(mapped))
+            img_obj = node.get('image') or {}
+            results.append({
+                'id': int(sid),
+                'name': full_name,
+                'native_name': (name_obj.get('native') or '').strip(),
+                'image_url': img_obj.get('large') or img_obj.get('medium') or '',
+                'role_display': role_label,
+                'favourites': int(node.get('favourites') or 0),
+            })
+        cache.set(cache_key, results, 60 * 15)
+        return results
+    except Exception as exc:
+        logger.debug("Fallback local en search_staff_hybrid para '%s': %s", clean_q, exc)
+
+    # Fallback local sobre Manga.authors_data y Anime.staff_data
+    q_low = clean_q.lower()
+    seen_ids: set[int] = set()
+    local_results: list[dict] = []
+
+    for authors in Manga.objects.exclude(authors_data=[]).values_list('authors_data', flat=True)[:300]:
+        if not isinstance(authors, list):
+            continue
+        for a in authors:
+            if not isinstance(a, dict):
+                continue
+            aid = a.get('id')
+            aname = str(a.get('name') or '').strip()
+            anative = str(a.get('native_name') or '').strip()
+            if not aid or not aname or int(aid) in seen_ids:
+                continue
+            if q_low in aname.lower() or (anative and q_low in anative.lower()):
+                seen_ids.add(int(aid))
+                local_results.append({
+                    'id': int(aid),
+                    'name': aname,
+                    'native_name': anative,
+                    'image_url': str(a.get('image_url') or ''),
+                    'role_display': str(a.get('role_display') or 'Mangaka'),
+                    'favourites': 0,
+                })
+                if len(local_results) >= safe_limit:
+                    return local_results
+
+    try:
+        from animes.models import Anime
+        for staff_list in Anime.objects.exclude(staff_data=[]).values_list('staff_data', flat=True)[:300]:
+            if not isinstance(staff_list, list):
+                continue
+            for st in staff_list:
+                if not isinstance(st, dict):
+                    continue
+                sid = st.get('id')
+                sname = str(st.get('name') or '').strip()
+                snative = str(st.get('native_name') or '').strip()
+                if not sid or not sname or int(sid) in seen_ids:
+                    continue
+                if q_low in sname.lower() or (snative and q_low in snative.lower()):
+                    seen_ids.add(int(sid))
+                    local_results.append({
+                        'id': int(sid),
+                        'name': sname,
+                        'native_name': snative,
+                        'image_url': str(st.get('image_url') or ''),
+                        'role_display': str(st.get('role_display') or 'Staff'),
+                        'favourites': 0,
+                    })
+                    if len(local_results) >= safe_limit:
+                        return local_results
+    except Exception:
+        pass
+
+    return local_results

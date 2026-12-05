@@ -9,6 +9,7 @@ from .serializers import MangaListSerializer, MangaDetailSerializer
 from .services import (
     fetch_and_cache_manga_catalog,
     get_or_sync_manga_detail,
+    search_staff_hybrid,
 )
 
 DEFAULT_MANGA_GENRES = [
@@ -111,3 +112,13 @@ class MangaViewSet(viewsets.GenericViewSet):
             ],
             'cached_count': Manga.objects.count(),
         })
+
+    @action(detail=False, methods=['get'], url_path='staff')
+    def staff(self, request):
+        q = request.query_params.get('q', '').strip()
+        try:
+            limit = int(request.query_params.get('limit', 5))
+        except (TypeError, ValueError):
+            limit = 5
+        results = search_staff_hybrid(q, limit=limit)
+        return Response({'results': results})

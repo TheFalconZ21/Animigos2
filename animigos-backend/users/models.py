@@ -5,6 +5,7 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from animes.models import Anime
+from mangas.models import Manga
 
 class Profile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -156,6 +157,72 @@ class UserAnimeEntry(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.anime.title} [{self.status}]"
+
+
+class UserMangaFolder(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='manga_folders')
+    name = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Carpeta de Manga"
+        verbose_name_plural = "Carpetas de Manga"
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'name'], name='unique_user_manga_folder_name')
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.user.username})"
+
+
+class UserMangaEntry(models.Model):
+    STATUS_CHOICES = [
+        ('leyendo', 'Leyendo'),
+        ('leido', 'Leído'),
+        ('pendiente', 'Pendiente'),
+        ('pausado', 'Pausado'),
+        ('dropeado', 'Dropeado'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='manga_list_entries')
+    manga = models.ForeignKey(Manga, on_delete=models.CASCADE, related_name='user_list_entries')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pendiente', db_index=True)
+    chapters_read = models.PositiveIntegerField(default=0)
+    volumes_read = models.PositiveIntegerField(default=0)
+    score = models.PositiveSmallIntegerField(
+        null=True, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        help_text="Calificación personal del usuario (1 a 10)"
+    )
+    is_favorite = models.BooleanField(default=False, db_index=True)
+    folder = models.ForeignKey(
+        UserMangaFolder,
+        null=True, blank=True,
+        on_delete=models.SET_NULL,
+        related_name='entries'
+    )
+    tags = models.JSONField(
+        default=list, blank=True,
+        help_text="Lista de etiquetas personalizadas: ['#obra-maestra', '#arte-10']"
+    )
+    notes = models.TextField(blank=True, default='', help_text="Comentario o reseña personal")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Entrada de Mi Lista de Manga"
+        verbose_name_plural = "Entradas de Mi Lista de Manga"
+        ordering = ['-updated_at']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'manga'], name='unique_user_manga_list_entry')
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.manga.title} [{self.status}]"
 
 
 class Friendship(models.Model):

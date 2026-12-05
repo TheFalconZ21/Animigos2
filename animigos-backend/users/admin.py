@@ -1,6 +1,14 @@
 from django.contrib import admin
 from django.contrib.auth.models import Permission
-from .models import Profile, UserPreferences, UserAnimeFolder, UserAnimeEntry, Friendship
+from .models import (
+    Profile,
+    UserPreferences,
+    UserAnimeFolder,
+    UserAnimeEntry,
+    UserMangaFolder,
+    UserMangaEntry,
+    Friendship,
+)
 
 @admin.register(Permission)
 class PermissionAdmin(admin.ModelAdmin):
@@ -44,4 +52,22 @@ class FriendshipAdmin(admin.ModelAdmin):
     list_display = ('user', 'friend', 'created_at')
     search_fields = ('user__username', 'friend__username')
     ordering = ('-created_at',)
+    list_per_page = 25
+
+
+@admin.register(UserMangaFolder)
+class UserMangaFolderAdmin(admin.ModelAdmin):
+    list_display = ('name', 'user', 'created_at', 'updated_at')
+    search_fields = ('name', 'user__username')
+    list_filter = ('created_at',)
+    ordering = ('name',)
+    list_per_page = 25
+
+
+@admin.register(UserMangaEntry)
+class UserMangaEntryAdmin(admin.ModelAdmin):
+    list_display = ('user', 'manga', 'status', 'score', 'chapters_read', 'volumes_read', 'is_favorite', 'folder', 'updated_at')
+    list_filter = ('status', 'is_favorite', 'score')
+    search_fields = ('user__username', 'manga__title', 'notes')
+    ordering = ('-updated_at',)
     list_per_page = 25
