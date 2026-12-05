@@ -34,11 +34,23 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
         self.room_id = self.scope['url_route']['kwargs']['room_id']
         self.room_group_name = f"room_{self.room_id}"
 
-        # Parsear query params (token y name)
+        # Parsear query params (token y name) con protección anti-spoofing de user_<id>
         query_string = self.scope.get('query_string', b'').decode('utf-8')
         params = dict(qp.split('=', 1) for qp in query_string.split('&') if '=' in qp)
-        self.user_name = urllib.parse.unquote_plus(params.get('name', 'Invitado'))
-        self.user_token = params.get('token', '')
+        scope_user = self.scope.get('user')
+        raw_token = urllib.parse.unquote_plus(params.get('token', '')).strip()
+        raw_name = urllib.parse.unquote_plus(params.get('name', 'Invitado')).strip() or 'Invitado'
+
+        if scope_user and getattr(scope_user, 'is_authenticated', False):
+            self.user_name = raw_name or scope_user.username
+            self.user_token = f"user_{scope_user.id}"
+        else:
+            # Invitados no autenticados no pueden suplantar tokens internos user_<id>
+            if not raw_token or raw_token.lower().startswith('user_') or raw_token.isdigit():
+                await self.close(code=4003)
+                return
+            self.user_name = raw_name[:60]
+            self.user_token = raw_token[:120]
 
         # Validar si la sala existe en la base de datos
         room_data = await self.get_room_summary(self.room_id)
@@ -126,9 +138,9 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
         # 3. Votación de candidatos en tiempo real (Algoritmo de Felicidad)
         if action == 'vote_anime':
             candidate_id = content.get('candidate_id')
-            score = int(content.get('interest_score', 5))
-            voter_id = content.get('voter_id') or self.user_token or self.user_name
-            voter_name = content.get('voter_name') or self.user_name
+            score = max(1, min(10, int(content.get('interest_score', 5))))
+            voter_id = self.user_token or self.user_name
+            voter_name = self.user_name
             await self.vote_candidate_db(candidate_id, score, voter_id, voter_name)
             room_data = await self.get_room_summary(self.room_id)
 

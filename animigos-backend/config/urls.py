@@ -11,7 +11,6 @@ def api_root_view(request):
         "version": "1.0.0",
         "status": "healthy",
         "endpoints": {
-            "admin": "/admin/",
             "animes": "/api/animes/",
             "top_animes": "/api/animes/top/",
             "studios": "/api/animes/studios/",

@@ -65,6 +65,39 @@ class ProfileSerializer(serializers.ModelSerializer):
         return data
 
 
+class PublicProfileSerializer(serializers.ModelSerializer):
+    """Serializer seguro para perfiles públicos: excluye email, ubicación, demografía, roles y preferencias privadas."""
+    username = serializers.CharField(source='user.username', read_only=True)
+    favorite_anime_detail = AnimeSerializer(source='favorite_anime', read_only=True)
+
+    class Meta:
+        model = Profile
+        fields = [
+            'id',
+            'username',
+            'display_name',
+            'avatar_url',
+            'bio',
+            'favorite_anime',
+            'favorite_anime_detail',
+            'created_at',
+            'updated_at',
+        ]
+
+    def to_representation(self, instance):
+        from django.conf import settings
+        data = super().to_representation(instance)
+        avatar = data.get('avatar_url')
+        if avatar and avatar.startswith('/media/'):
+            request = self.context.get('request')
+            if request:
+                data['avatar_url'] = request.build_absolute_uri(avatar)
+            else:
+                backend_base = getattr(settings, 'BACKEND_URL', 'https://api.animigos.app')
+                data['avatar_url'] = f"{backend_base.rstrip('/')}{avatar}"
+        return data
+
+
 class UserRegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=6)
     display_name = serializers.CharField(write_only=True, required=False)

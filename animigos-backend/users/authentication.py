@@ -74,13 +74,13 @@ class CsrfExemptSessionAuthentication(SessionAuthentication):
                 logger.warning("Usuario con id %s de sesión %s no encontrado o inactivo.", user_id, session_key[:8])
                 return None
 
-            # 4. Auto-sanación: si el hash difiere (ej. despliegue previo o reseteo de salt),
-            # actualizarlo en la sesión para evitar que Django la descarte en requests posteriores.
+            # 4. Verificación estricta del hash de sesión: si el usuario cambió su contraseña,
+            # invalidar la sesión inmediatamente en lugar de re-sincronizarla.
             current_auth_hash = user.get_session_auth_hash()
-            if data.get('_auth_user_hash') != current_auth_hash:
-                session_store['_auth_user_hash'] = current_auth_hash
-                session_store.save()
-                logger.info("Sesión %s... re-sincronizada con el hash actual del usuario %s.", session_key[:8], user.username)
+            session_auth_hash = data.get('_auth_user_hash')
+            if not session_auth_hash or session_auth_hash != current_auth_hash:
+                logger.warning("Sesión %s... rechazada por _auth_user_hash desactualizado para %s.", session_key[:8], user.username)
+                return None
 
             request.session = session_store
             request.user = user

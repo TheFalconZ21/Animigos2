@@ -1,6 +1,19 @@
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+
+
+class LoginRateThrottle(AnonRateThrottle):
+    scope = 'login'
+
+
+class RegisterRateThrottle(AnonRateThrottle):
+    scope = 'register'
+
+
+class XmlImportRateThrottle(UserRateThrottle):
+    scope = 'xml_import'
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
 from django.contrib.auth import authenticate, login, logout
@@ -8,7 +21,12 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q, F, Count
 from django.utils import timezone
-import xml.etree.ElementTree as ET
+try:
+    from defusedxml import ElementTree as ET
+    _HAS_DEFUSEDXML = True
+except ImportError:
+    import xml.etree.ElementTree as ET
+    _HAS_DEFUSEDXML = False
 import time
 import urllib.request
 import json
@@ -21,6 +39,7 @@ from core.utils.db_resilience import run_with_db_retry
 from .models import Profile, UserPreferences, UserAnimeFolder, UserAnimeEntry, Friendship, FriendRequest
 from .serializers import (
     ProfileSerializer,
+    PublicProfileSerializer,
     UserPreferencesSerializer,
     UserRegistrationSerializer,
     UserAnimeFolderSerializer,
@@ -29,6 +48,7 @@ from .serializers import (
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([RegisterRateThrottle])
 def register_user(request):
     """
     Registra una nueva cuenta de usuario y crea automáticamente su perfil y preferencias.
@@ -60,12 +80,11 @@ def register_user(request):
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
 def login_user(request):
     """
-    Inicia sesión con credenciales de usuario (soporta username o correo electrónico).
+    Inicia sesión con credenciales de usuario (soporta username o correo electrónico exacto).
     Establece la sesión segura y retorna el perfil asociado.
-    Valida usuarios mediante resolución multi-criterio (email, username, alias institucional)
-    y resiliencia exhaustiva para teclados virtuales / móviles (espacios, autocapitalización).
     """
     raw_user_input = request.data.get('username') or request.data.get('email') or ''
     raw_password = request.data.get('password') or ''
@@ -77,69 +96,17 @@ def login_user(request):
     if not clean_user or not clean_password:
         return Response({'error': 'Usuario o correo y contraseña requeridos'}, status=status.HTTP_400_BAD_REQUEST)
 
-    # 1. Generación de variantes de contraseña (exacta primero para evitar PBKDF2 innecesarios)
-    password_variants = []
-    def add_pw_variant(pw):
-        if pw and pw not in password_variants:
-            password_variants.append(pw)
-
-    add_pw_variant(clean_password)
-    trimmed_pw = clean_password.strip().strip('\ufeff\u200b\r\n\t')
-    add_pw_variant(trimmed_pw)
-    if trimmed_pw:
-        # Caso autocapitalización móvil: 'Villarroel123' -> 'villarroel123'
-        add_pw_variant(trimmed_pw[0].lower() + trimmed_pw[1:])
-        # Caso primera letra mayúscula: 'villarroel123' -> 'Villarroel123'
-        add_pw_variant(trimmed_pw[0].upper() + trimmed_pw[1:])
-        # Caso todo minúsculas
-        add_pw_variant(trimmed_pw.lower())
-
     authenticated_user = None
-
-    def _try_authenticate_candidates(users_list):
-        for cand_user in users_list:
-            for pw_var in password_variants:
-                if cand_user.check_password(pw_var):
-                    return cand_user
-        return None
-
-    # 2. Camino rápido: una sola query exacta por email o username (cubre >95% de logins)
     exact_candidates = list(
-        User.objects.filter(Q(email__iexact=clean_user) | Q(username__iexact=clean_user))[:5]
+        User.objects.filter(Q(email__iexact=clean_user) | Q(username__iexact=clean_user))[:2]
     )
-    authenticated_user = _try_authenticate_candidates(exact_candidates)
+    for cand_user in exact_candidates:
+        if cand_user.check_password(clean_password):
+            authenticated_user = cand_user
+            break
 
-    # 3. Fallback tolerante (solo si la coincidencia exacta no resolvió): una sola query por prefijo
     if not authenticated_user:
-        exact_ids = [u.pk for u in exact_candidates]
-        if '@' in clean_user:
-            email_prefix, email_domain = clean_user.split('@', 1)
-            email_prefix = email_prefix.strip()
-            email_domain = email_domain.strip()
-            fallback_q = (
-                Q(username__iexact=email_prefix)
-                | Q(username__istartswith=email_prefix)
-                | Q(email__istartswith=email_prefix, email__iendswith=email_domain)
-            )
-        else:
-            fallback_q = Q(username__istartswith=clean_user) | Q(email__istartswith=clean_user)
-
-        fallback_candidates = list(
-            User.objects.filter(fallback_q).exclude(pk__in=exact_ids)[:5]
-        )
-        authenticated_user = _try_authenticate_candidates(fallback_candidates)
-
-    # 4. Último fallback: autenticación estándar de Django
-    if not authenticated_user:
-        fallback_usernames = [clean_user]
-        if '@' in clean_user:
-            prefix = clean_user.split('@', 1)[0].strip()
-            if prefix and prefix not in fallback_usernames:
-                fallback_usernames.append(prefix)
-        for uname in fallback_usernames:
-            authenticated_user = authenticate(request, username=uname, password=trimmed_pw or clean_password)
-            if authenticated_user:
-                break
+        authenticated_user = authenticate(request, username=clean_user, password=clean_password)
 
     # 5. Validación final del usuario autenticado y establecimiento de sesión
     if authenticated_user is not None:
@@ -483,8 +450,8 @@ def user_my_list_view(request):
 
     except Exception as e:
         import logging
-        logging.getLogger(__name__).exception(f"Error inesperado en user_my_list_view: {e}")
-        return Response({'error': f'Error al procesar tu lista: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        logging.getLogger(__name__).exception("Error inesperado en user_my_list_view: %s", e)
+        return Response({'error': 'Error interno al procesar tu lista. Intenta nuevamente.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @api_view(['PATCH', 'DELETE'])
@@ -761,6 +728,7 @@ def user_agenda_view(request):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@throttle_classes([XmlImportRateThrottle])
 def import_mal_xml_view(request):
     """
     Importa la lista personal de anime a partir del archivo oficial animelist.xml de MyAnimeList.
@@ -771,24 +739,34 @@ def import_mal_xml_view(request):
       bloqueos por rate limit.
     """
     user = request.user
+    MAX_XML_BYTES = 5 * 1024 * 1024  # 5 MB máximo
 
     file_obj = request.FILES.get('file')
     raw_xml = request.data.get('xml_content')
 
     if file_obj:
+        if getattr(file_obj, 'size', 0) > MAX_XML_BYTES:
+            return Response({'error': 'El archivo XML excede el tamaño máximo permitido (5 MB).'}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            content = file_obj.read().decode('utf-8', errors='replace')
-        except Exception as e:
-            return Response({'error': f'No se pudo leer el archivo XML: {str(e)}'}, status=status.HTTP_400_BAD_REQUEST)
+            content = file_obj.read(MAX_XML_BYTES + 1).decode('utf-8', errors='replace')
+            if len(content.encode('utf-8')) > MAX_XML_BYTES:
+                return Response({'error': 'El archivo XML excede el tamaño máximo permitido (5 MB).'}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception:
+            return Response({'error': 'No se pudo leer el archivo XML enviado.'}, status=status.HTTP_400_BAD_REQUEST)
     elif raw_xml:
-        content = raw_xml
+        content = str(raw_xml)
+        if len(content.encode('utf-8')) > MAX_XML_BYTES:
+            return Response({'error': 'El contenido XML excede el tamaño máximo permitido (5 MB).'}, status=status.HTTP_400_BAD_REQUEST)
     else:
         return Response({'error': 'Debes enviar un archivo XML en el campo "file" o contenido en "xml_content"'}, status=status.HTTP_400_BAD_REQUEST)
 
+    if not _HAS_DEFUSEDXML and ('<!DOCTYPE' in content.upper() or '<!ENTITY' in content.upper()):
+        return Response({'error': 'El archivo XML contiene declaraciones no permitidas.'}, status=status.HTTP_400_BAD_REQUEST)
+
     try:
         root = ET.fromstring(content)
-    except ET.ParseError as e:
-        return Response({'error': f'El archivo no tiene un formato XML válido: {str(e)}'}, status=status.HTTP_400_BAD_REQUEST)
+    except Exception:
+        return Response({'error': 'El archivo no tiene un formato XML válido.'}, status=status.HTTP_400_BAD_REQUEST)
 
     anime_nodes = root.findall('anime')
     if not anime_nodes:
@@ -1503,7 +1481,6 @@ def suggested_friends_view(request):
     if q:
         qs = qs.filter(
             Q(username__icontains=q)
-            | Q(email__icontains=q)
             | Q(first_name__icontains=q)
             | Q(profile__display_name__icontains=q)
         )
@@ -1746,21 +1723,20 @@ def public_user_profile_view(request, username):
     folders_data = []
     tags_list = []
 
-    if is_self or privacy['isListPublic'] or privacy['showStats']:
+    if is_self or privacy['isListPublic']:
         entries_qs = (
             UserAnimeEntry.objects.filter(user=target_user)
             .select_related('anime', 'folder')
             .order_by('-updated_at')
         )
         entries_data = UserAnimeEntrySerializer(entries_qs, many=True).data
-        if is_self or privacy['isListPublic']:
-            folders_qs = UserAnimeFolder.objects.filter(user=target_user).prefetch_related('entries__anime')
-            folders_data = UserAnimeFolderSerializer(folders_qs, many=True).data
-            tag_counts = {}
-            for entry in entries_qs:
-                for tag in (entry.tags or []):
-                    tag_counts[tag] = tag_counts.get(tag, 0) + 1
-            tags_list = [{'tag': k, 'count': v} for k, v in sorted(tag_counts.items(), key=lambda x: -x[1])]
+        folders_qs = UserAnimeFolder.objects.filter(user=target_user).prefetch_related('entries__anime')
+        folders_data = UserAnimeFolderSerializer(folders_qs, many=True).data
+        tag_counts = {}
+        for entry in entries_qs:
+            for tag in (entry.tags or []):
+                tag_counts[tag] = tag_counts.get(tag, 0) + 1
+        tags_list = [{'tag': k, 'count': v} for k, v in sorted(tag_counts.items(), key=lambda x: -x[1])]
 
     taste_analytics = None
     if is_self or privacy['showStats']:
@@ -1793,8 +1769,9 @@ def public_user_profile_view(request, username):
     total_watch_hours = compute_single_user_watch_hours(target_user.id) if (is_self or privacy['showStats']) else 0
     favorite_characters = serialize_user_favorite_characters(target_user) if (is_self or privacy['isListPublic'] or privacy['showStats']) else []
 
+    profile_serializer_cls = ProfileSerializer if is_self else PublicProfileSerializer
     return Response({
-        'user': ProfileSerializer(profile, context={'request': request}).data,
+        'user': profile_serializer_cls(profile, context={'request': request}).data,
         'privacy': privacy,
         'socials': ps.get('socials', {}) if isinstance(ps.get('socials'), dict) else {},
         'flag_url': ps.get('flag_url', None),
@@ -1805,7 +1782,7 @@ def public_user_profile_view(request, username):
         'mutual_friends_count': mutual_friends_count,
         'comments': _get_hydrated_wall_comments(preferences, request.user),
         'can_comment': can_comment,
-        'entries': entries_data if (is_self or privacy['isListPublic'] or privacy['showStats']) else [],
+        'entries': entries_data if (is_self or privacy['isListPublic']) else [],
         'folders': folders_data if (is_self or privacy['isListPublic']) else [],
         'tags': tags_list if (is_self or privacy['isListPublic']) else [],
         'taste_analytics': taste_analytics,

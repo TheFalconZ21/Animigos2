@@ -202,8 +202,13 @@ def google_auth_view(request):
 
     token_data = verify_resp.json()
     expected_client_id = (os.getenv('GOOGLE_CLIENT_ID') or '').strip()
+    if not expected_client_id:
+        return Response(
+            {'error': 'El inicio de sesión con Google no está configurado en el servidor.'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     token_aud = str(token_data.get('aud') or '').strip()
-    if expected_client_id and token_aud != expected_client_id:
+    if token_aud != expected_client_id:
         return Response(
             {'error': 'El token de Google no corresponde a esta aplicación.'},
             status=status.HTTP_401_UNAUTHORIZED,

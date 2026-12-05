@@ -1238,10 +1238,11 @@ def admin_create_user(request):
     """
     from django.contrib.auth.models import User
     from users.models import Profile
+    import secrets
     data = request.data or {}
     username = str(data.get('username', '')).strip()
     email = str(data.get('email', '')).strip()
-    password = str(data.get('password', '')).strip() or 'animigos2026'
+    password = str(data.get('password', '')).strip() or secrets.token_urlsafe(16)
     role = str(data.get('role', 'user')).lower().strip()
     display_name = str(data.get('display_name', '')).strip() or username
 

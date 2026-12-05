@@ -1,8 +1,10 @@
 from collections import Counter, defaultdict
 from rest_framework import viewsets, filters, status
 from rest_framework.decorators import action
+from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
+from django.conf import settings
 from django.db.models import Q, F, Count, Avg
 from django.core.cache import cache
 
@@ -345,10 +347,11 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         if response.status_code == 200 and hasattr(response, 'data'):
             cache.set(cache_key, response.data, timeout=CACHE_TTL_SHORT)
             response['X-Cache-Status'] = 'MISS'
-            response['X-Cache-Key'] = cache_key
+            if settings.DEBUG:
+                response['X-Cache-Key'] = cache_key
         return response
 
-    @action(detail=False, methods=['get', 'post'], url_path='sync_catalog')
+    @action(detail=False, methods=['post'], url_path='sync_catalog', permission_classes=[IsAdminUser])
     def sync_catalog(self, request):
         """Carga masivamente los 30,000+ animes, tags, historial temporal y recomendaciones."""
         import logging
@@ -388,7 +391,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             'message': 'Catálogo maestro, tags, historial, recomendaciones y relaciones sincronizados completamente.',
         })
 
-    @action(detail=False, methods=['get', 'post'], url_path='sync-catalog')
+    @action(detail=False, methods=['post'], url_path='sync-catalog', permission_classes=[IsAdminUser])
     def sync_catalog_hyphen(self, request):
         return self.sync_catalog(request)
 
@@ -396,7 +399,10 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
     @cached_api_response(timeout=CACHE_TTL_MEDIUM, prefix=CACHE_PREFIX_TOP_ANIMES)
     def top(self, request):
         """Devuelve los mejores animes por puntuación (en caché por 30 minutos)."""
-        limit = int(request.query_params.get('limit', 50))
+        try:
+            limit = max(1, min(int(request.query_params.get('limit', 50)), 100))
+        except (TypeError, ValueError):
+            limit = 50
         top_animes = Anime.objects.filter(score__isnull=False, scored_by__gte=500).order_by('-score', '-scored_by')[:limit]
         serializer = self.get_serializer(top_animes, many=True)
         return Response(serializer.data)

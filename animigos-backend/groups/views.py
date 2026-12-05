@@ -31,10 +31,17 @@ class SharedListViewSet(viewsets.ModelViewSet):
     """
     serializer_class = SharedListSerializer
 
+    def _is_spoofed_user_token(self, token: str) -> bool:
+        """Impide que usuarios anónimos usen tokens predecibles tipo user_<id> o IDs numéricos."""
+        if not token:
+            return True
+        clean = token.strip().lower()
+        return clean.startswith('user_') or clean.isdigit() or len(clean) < 8
+
     def get_queryset(self):
         qs = SharedList.objects.all().prefetch_related('members', 'candidates__votes', 'candidates__anime')
         user = self.request.user
-        token = self.request.query_params.get('token')
+        token = (self.request.query_params.get('token') or '').strip()
 
         if user.is_authenticated:
             display_name = getattr(getattr(user, 'profile', None), 'display_name', '')
@@ -50,19 +57,20 @@ class SharedListViewSet(viewsets.ModelViewSet):
                 user_filter |= Q(members__guest_name=display_name)
             return qs.filter(user_filter).distinct()
 
-        if token:
+        if token and not self._is_spoofed_user_token(token):
             return qs.filter(members__guest_token=token).distinct()
 
         return qs.none()
 
     def _is_owner(self, shared_list, request) -> bool:
-        """Verifica si el usuario actual autenticado o poseedor del guest_token es el creador/anfitrión de la sala."""
+        """Verifica si el usuario actual autenticado o poseedor del guest_token válido es el creador/anfitrión de la sala."""
         user = request.user
         token = (
             request.data.get('guest_token')
             or request.query_params.get('token')
             or request.query_params.get('guest_token')
-        )
+            or ''
+        ).strip()
 
         if user and user.is_authenticated:
             profile_id = getattr(getattr(user, 'profile', None), 'id', '')
@@ -76,32 +84,34 @@ class SharedListViewSet(viewsets.ModelViewSet):
             display_name = getattr(getattr(user, 'profile', None), 'display_name', '')
             if display_name:
                 owner_filter |= Q(guest_name=display_name)
-            if token:
+            if token and not self._is_spoofed_user_token(token):
                 owner_filter |= Q(guest_token=token)
 
             if shared_list.members.filter(role='owner').filter(owner_filter).exists():
                 return True
 
-        if token:
+        if token and not self._is_spoofed_user_token(token):
             return shared_list.members.filter(role='owner', guest_token=token).exists()
 
         return False
 
     def create(self, request, *args, **kwargs):
+        import secrets
         import urllib.parse
         name = request.data.get('name', 'Sala de Anime con Amigos')
         description = request.data.get('description', '')
         user = request.user
 
-        guest_token = request.data.get('guest_token', '').strip()
+        guest_token = (request.data.get('guest_token') or '').strip()
 
         if user.is_authenticated:
             creator_name = getattr(getattr(user, 'profile', None), 'display_name', None) or user.username
             profile_id = getattr(getattr(user, 'profile', None), 'id', None)
-            if not guest_token:
-                guest_token = f"user_{profile_id}" if profile_id else f"user_{user.id}"
+            guest_token = f"user_{profile_id}" if profile_id else f"user_{user.id}"
         else:
             creator_name = request.data.get('creator_name', 'Creador')
+            if self._is_spoofed_user_token(guest_token):
+                guest_token = f"guest_{secrets.token_urlsafe(24)}"
 
         creator_name = urllib.parse.unquote_plus(creator_name)
         shared_list = SharedList.objects.create(name=name, description=description)

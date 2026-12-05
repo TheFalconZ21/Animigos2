@@ -24,7 +24,6 @@ class SharedListMemberSerializer(serializers.ModelSerializer):
         model = SharedListMember
         fields = [
             'id',
-            'guest_token',
             'guest_name',
             'role',
             'episodes_watched',
@@ -84,7 +83,6 @@ class SharedListCandidateSerializer(serializers.ModelSerializer):
 class SharedListAnimeParticipationSerializer(serializers.ModelSerializer):
     member_id = serializers.UUIDField(source='member.id', read_only=True)
     guest_name = serializers.SerializerMethodField()
-    guest_token = serializers.CharField(source='member.guest_token', read_only=True)
     sync_status = serializers.SerializerMethodField()
     episodes_behind = serializers.SerializerMethodField()
 
@@ -94,7 +92,6 @@ class SharedListAnimeParticipationSerializer(serializers.ModelSerializer):
             'id',
             'member_id',
             'guest_name',
-            'guest_token',
             'episodes_watched',
             'is_participating',
             'sync_status',

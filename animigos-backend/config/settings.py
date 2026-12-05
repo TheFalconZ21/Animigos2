@@ -15,7 +15,7 @@ load_dotenv(BASE_DIR / '.env')
 
 SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', 'django-insecure-animigos-dev-key-change-in-production')
 
-DEBUG = os.getenv('DJANGO_DEBUG', 'True').lower() in ('true', '1', 'yes')
+DEBUG = os.getenv('DJANGO_DEBUG', 'False').lower() in ('true', '1', 'yes')
 
 ALLOWED_HOSTS = ['*'] if DEBUG else os.getenv('DJANGO_ALLOWED_HOSTS', '*').split(',')
 
@@ -227,6 +227,17 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 24,
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': os.getenv('DRF_THROTTLE_ANON', '120/minute'),
+        'user': os.getenv('DRF_THROTTLE_USER', '300/minute'),
+        'login': os.getenv('DRF_THROTTLE_LOGIN', '10/minute'),
+        'register': os.getenv('DRF_THROTTLE_REGISTER', '5/minute'),
+        'xml_import': os.getenv('DRF_THROTTLE_XML_IMPORT', '5/minute'),
+    },
     'DEFAULT_RENDERER_CLASSES': (
         [
             'rest_framework.renderers.JSONRenderer',
@@ -243,43 +254,39 @@ REST_FRAMEWORK = {
 _extra_cors = [o.strip() for o in os.getenv('EXTRA_CORS_ORIGINS', '').split(',') if o.strip()]
 _extra_csrf = [o.strip() for o in os.getenv('EXTRA_CSRF_ORIGINS', '').split(',') if o.strip()]
 
+_local_origins = (
+    [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://localhost:5174',
+        'http://127.0.0.1:5174',
+        'http://localhost:5175',
+        'http://127.0.0.1:5175',
+    ]
+    if DEBUG
+    else []
+)
+
 CORS_ALLOWED_ORIGINS = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:5174',
-    'http://127.0.0.1:5174',
-    'http://localhost:5175',
-    'http://127.0.0.1:5175',
+    *_local_origins,
     'https://animigos.app',
     'https://www.animigos.app',
     'https://api.animigos.app',
-    'http://34.231.198.115',
-    'http://34.231.198.115:80',
-    'http://34.231.198.115:8000',
-    'http://34.231.198.115:5173',
+    'https://animigos-ten.vercel.app',
     *_extra_cors,
 ]
-CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^http://(localhost|127\.0\.0\.1):(517[0-9]|3000)$",
-    r"^https://.*\.vercel\.app$",
-]
+CORS_ALLOWED_ORIGIN_REGEXES = (
+    [r"^http://(localhost|127\.0\.0\.1):(517[0-9]|3000)$"]
+    if DEBUG
+    else []
+)
 
 CSRF_TRUSTED_ORIGINS = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:5174',
-    'http://127.0.0.1:5174',
-    'http://localhost:5175',
-    'http://127.0.0.1:5175',
+    *_local_origins,
     'https://animigos.app',
     'https://www.animigos.app',
     'https://api.animigos.app',
-    'https://*.vercel.app',
-    'https://*.onrender.com',
-    'http://34.231.198.115',
-    'http://34.231.198.115:80',
-    'http://34.231.198.115:8000',
-    'http://34.231.198.115:5173',
+    'https://animigos-ten.vercel.app',
     *_extra_csrf,
 ]
 
