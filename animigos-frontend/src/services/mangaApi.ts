@@ -188,3 +188,26 @@ export async function fetchMangaTaxonomies(): Promise<MangaTaxonomiesResponse> {
     }
     return response.json()
 }
+
+export interface StaffSearchItem {
+    id: number
+    name: string
+    native_name?: string
+    image_url: string
+    role_display: string
+    favourites?: number
+}
+
+export async function searchMangaStaff(query: string, limit = 5): Promise<StaffSearchItem[]> {
+    const clean = query.trim()
+    if (clean.length < 2) return []
+    const searchParams = new URLSearchParams({ q: clean, limit: String(limit) })
+    const response = await fetch(`${API_BASE_URL}/mangas/staff/?${searchParams.toString()}`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+    })
+    if (!response.ok) return []
+    const data = await response.json()
+    return Array.isArray(data?.results) ? data.results : []
+}

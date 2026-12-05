@@ -5,6 +5,7 @@ import { useTablon } from '../../hooks/useTablon'
 import { useHorario } from '../../hooks/useCalendario'
 import { useAhora } from '../../hooks/useAhora'
 import { useMyList } from '../../hooks/useMyList'
+import { useMyMangaList } from '../../hooks/useMyMangaList'
 import { useAuth } from '../../context/AuthContext'
 import { filtrarActividades, type Actividad, type AnimeResumen, type FiltroTablon } from '../../services/feedApi'
 import { TablonBanner, type PosterBanner } from './TablonBanner'
@@ -46,6 +47,7 @@ export function Tablon() {
     const horario = useHorario()
     const ahora = useAhora()
     const { filas, agregarAnime } = useMyList()
+    const { entriesByAnilistId: mangaEntriesByAnilistId, agregarManga } = useMyMangaList()
     const { isAuthenticated, user } = useAuth()
     const [seccion, setSeccion] = useState<Seccion>('actividad')
     const [filtro, setFiltro] = useState<FiltroTablon>('todo')
@@ -112,14 +114,36 @@ export function Tablon() {
 
     const guardar = (a: Actividad) => {
         if (!isAuthenticated) return abrirLogin()
-        const { malId } = a.recomendacion!.anime
-        agregarAnime({ malId, estado: 'pendiente', nota: null, episodiosVistos: 0, favorito: false, tags: [] }).catch((err) => {
+        const obra = a.recomendacion!.anime
+        if (obra.mediaType === 'manga' || obra.anilistId) {
+            agregarManga({
+                anilist_id: obra.anilistId || obra.malId,
+                status: 'pendiente',
+                title: obra.titulo,
+                image_url: obra.imagenUrl,
+            }).catch((err) => {
+                console.error('Error al guardar manga desde tablón:', err)
+            })
+            return
+        }
+        agregarAnime({ malId: obra.malId, estado: 'pendiente', nota: null, episodiosVistos: 0, favorito: false, tags: [] }).catch((err) => {
             console.error('Error al guardar anime desde tablón:', err)
         })
     }
 
     const guardarAnimeResumen = (anime: AnimeResumen) => {
         if (!isAuthenticated) return abrirLogin()
+        if (anime.mediaType === 'manga' || anime.anilistId) {
+            agregarManga({
+                anilist_id: anime.anilistId || anime.malId,
+                status: 'pendiente',
+                title: anime.titulo,
+                image_url: anime.imagenUrl,
+            }).catch((err) => {
+                console.error('Error al guardar manga desde tablón:', err)
+            })
+            return
+        }
         agregarAnime({ malId: anime.malId, estado: 'pendiente', nota: null, episodiosVistos: 0, favorito: false, tags: [] }).catch((err) => {
             console.error('Error al guardar anime desde tablón:', err)
         })
@@ -211,7 +235,12 @@ export function Tablon() {
                                         <Publicacion
                                             key={a.id}
                                             actividad={a}
-                                            enMiLista={(malId) => idsEnLista.has(malId)}
+                                            enMiLista={(malId, obra) =>
+                                                obra?.mediaType === 'manga' || obra?.anilistId
+                                                    ? isAuthenticated &&
+                                                      mangaEntriesByAnilistId.has(obra.anilistId || malId)
+                                                    : idsEnLista.has(malId)
+                                            }
                                             onGuardar={guardar}
                                             onAgradecer={tablon.agradecer}
                                             onVotar={tablon.votarEncuesta}
@@ -256,6 +285,7 @@ export function Tablon() {
                 onRecomendar={tablon.publicarRecomendacion}
                 onBuscar={tablon.publicarBusqueda}
                 onEncuesta={tablon.publicarEncuesta}
+                onHito={tablon.publicarHito}
             />
 
             <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />

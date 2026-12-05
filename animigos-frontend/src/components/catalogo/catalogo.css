@@ -2131,6 +2131,50 @@
         0 4px 14px color-mix(in srgb, var(--cat-acento) 35%, transparent);
 }
 
+/* ---------- Badges unificados de MediaCard y Puente Anime ↔ Manga ---------- */
+.media-card-list-pill {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    z-index: 10;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    color: #f4f4f5;
+    background: rgba(12, 12, 18, 0.9);
+    border: 1px solid color-mix(in srgb, var(--mc-status-color, #22c55e) 50%, rgba(255, 255, 255, 0.16));
+    backdrop-filter: blur(6px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.media-card-list-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--mc-status-color, #22c55e);
+    box-shadow: 0 0 6px var(--mc-status-color, #22c55e);
+    flex-shrink: 0;
+}
+
+.media-bridge-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e4e4e7;
+}
+
+
 
 
 

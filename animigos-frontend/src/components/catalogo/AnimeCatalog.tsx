@@ -3,19 +3,14 @@ import { getCurrentPath, navigate } from '../../utils/navigation'
 import {
     Search,
     SlidersHorizontal,
-    Star,
     Check,
-    Plus,
     ChevronLeft,
     ChevronRight,
     Loader2,
     Film,
-    Building2,
-    Award,
     ChevronDown,
     Tag,
     X,
-    Play,
 } from 'lucide-react'
 import {
     useCatalogQuery,
@@ -30,6 +25,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useAssociatedLinks } from '../../hooks/useAssociatedLinks'
 import type { ApiAnimeData } from '../../services/userListApi'
 import { AnimeProfileView } from './AnimeProfileView'
+import { MediaCard } from '../shared/MediaCard'
 import './catalogo.css'
 
 interface AnimeCatalogProps {
@@ -1135,107 +1131,49 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                     <div className="cat-grid">
                         {animes.map((anime) => {
                             const staticRank = anime.rank && anime.rank > 0 ? anime.rank : null
+                            const myEntry = filas.find((f) => f.malId === anime.mal_id)
                             const inMyList = myListIds.has(anime.mal_id)
                             const justAdded = addedAnimeId === anime.mal_id
+                            const statusLabelMap: Record<string, { label: string; color: string }> = {
+                                visto: { label: 'Visto', color: '#38bdf8' },
+                                viendo: { label: 'Viendo', color: '#22c55e' },
+                                pendiente: { label: 'Pendiente', color: '#a1a1aa' },
+                                esperando: { label: 'Esperando', color: '#a78bfa' },
+                                dropeado: { label: 'Dropeado', color: '#ef4444' },
+                            }
+                            const statusInfo = myEntry ? statusLabelMap[myEntry.estado] : undefined
 
                             return (
-                                <article key={anime.mal_id} className="cat-anime-card">
-                                    {/* Póster con Proporción Áurea 3/4 y Badges Superpuestos */}
-                                    <div
-                                        className="cat-poster-wrapper"
-                                        onClick={() => handleOpenAnimeProfile(anime)}
-                                        title={`Ver perfil completo de ${anime.title}`}
-                                    >
-                                        <img
-                                            src={anime.image_url}
-                                            alt={anime.title}
-                                            loading="lazy"
-                                            className="cat-poster-img"
-                                        />
-
-                                        {/* Badge de Ranking Estático Global (#1, #2, #3...) */}
-                                        {staticRank !== null && (
-                                            <div
-                                                className="cat-rank-badge"
-                                                title={`Puesto #${staticRank} en el Top Global`}
-                                            >
-                                                <Award size={10} className="text-warning" />
-                                                <span>#{staticRank}</span>
-                                            </div>
-                                        )}
-
-                                        {/* Badge de Temporada */}
-                                        {anime.season_display && (
-                                            <div className="cat-season-badge">{anime.season_display}</div>
-                                        )}
-
-                                        {/* Badge de Score MAL */}
-                                        <div className="cat-score-badge">
-                                            <Star size={11} fill="currentColor" />
-                                            <span>
-                                                {anime.score ? Number(anime.score).toFixed(2) : 'N/A'}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {/* Contenido Inferior de la Tarjeta */}
-                                    <div className="cat-card-body">
-                                        <div>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleOpenAnimeProfile(anime)}
-                                                className="cat-card-title"
-                                                title={anime.title}
-                                            >
-                                                {anime.title}
-                                            </button>
-
-                                            <div className="cat-card-studio">
-                                                <Building2 size={11} className="text-secondary shrink-0" />
-                                                <span>{anime.studio || 'Estudio no especificado'}</span>
-                                            </div>
-                                        </div>
-
-                                        {/* Botón de Añadir a Mi Lista y Botón Ver */}
-                                        <div className="cat-card-actions">
-                                            <button
-                                                type="button"
-                                                onClick={(e) => handleQuickAdd(anime, e)}
-                                                className={`cat-btn-add flex-grow-1 ${inMyList ? 'in-list' : ''}`}
-                                                disabled={inMyList}
-                                            >
-                                                {justAdded ? (
-                                                    <>
-                                                        <Check size={12} className="text-success" />
-                                                        <span>¡Guardado!</span>
-                                                    </>
-                                                ) : inMyList ? (
-                                                    <>
-                                                        <Check size={12} />
-                                                        <span>En mi lista</span>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <Plus size={12} />
-                                                        <span>Añadir</span>
-                                                    </>
-                                                )}
-                                            </button>
-
-                                            {isLinksEnabled && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => openAnimeLink({ title: anime.title, title_english: anime.title_english }, e)}
-                                                    className="cat-btn-ver"
-                                                    title={`Abrir enlace asociado a ${anime.title}`}
-                                                >
-                                                    <Play size={10} fill="currentColor" />
-                                                    <span>Ver</span>
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                </article>
+                                <MediaCard
+                                    key={anime.mal_id}
+                                    title={anime.title}
+                                    imageUrl={anime.image_url}
+                                    score={anime.score}
+                                    rank={staticRank}
+                                    topRightBadge={anime.season_display || null}
+                                    subtitle={anime.studio || 'Estudio no especificado'}
+                                    subtitleIcon="studio"
+                                    inList={inMyList}
+                                    listStatusLabel={statusInfo?.label || null}
+                                    listStatusColor={statusInfo?.color}
+                                    justAdded={justAdded}
+                                    onOpenDetail={() => handleOpenAnimeProfile(anime)}
+                                    onQuickAdd={(e) => handleQuickAdd(anime, e)}
+                                    secondaryAction={
+                                        isLinksEnabled
+                                            ? {
+                                                  label: 'Ver',
+                                                  title: `Abrir enlace asociado a ${anime.title}`,
+                                                  icon: 'play',
+                                                  onClick: (e) =>
+                                                      openAnimeLink(
+                                                          { title: anime.title, title_english: anime.title_english },
+                                                          e
+                                                      ),
+                                              }
+                                            : null
+                                    }
+                                />
                             )
                         })}
                     </div>

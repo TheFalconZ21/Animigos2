@@ -2,6 +2,7 @@ import type { SyntheticEvent } from 'react'
 import { MOCK_TOP_ANIMES, type ExtendedAnime } from '../../data/anime-data'
 
 import type { ApiUserListEntry } from '../../services/userListApi'
+import type { ApiUserMangaEntry } from '../../services/mangaListApi'
 
 // ============================================================
 // MI LISTA — Tipos, escala de notas y adaptadores de API
@@ -78,6 +79,59 @@ export function apiEntryToFila(entry: ApiUserListEntry): FilaLista {
         estado: entry.status,
         nota: entry.score,
         episodiosVistos: entry.episodes_watched,
+        favorito: entry.is_favorite,
+        tags: entry.tags || [],
+        comentario: entry.notes || '',
+        carpetaId: entry.folder_id || undefined,
+        createdAt: entry.created_at,
+        updatedAt: entry.updated_at,
+        anime,
+    }
+}
+
+export function apiMangaEntryToFila(entry: ApiUserMangaEntry): FilaLista {
+    const m = entry.manga
+    const scoreNum =
+        typeof m.score === 'number'
+            ? m.score
+            : m.score
+              ? parseFloat(String(m.score))
+              : 8.0
+    const mappedEstado: EstadoLista =
+        entry.status === 'leido'
+            ? 'visto'
+            : entry.status === 'leyendo'
+              ? 'viendo'
+              : entry.status === 'dropeado'
+                ? 'dropeado'
+                : 'pendiente'
+
+    const anime: ExtendedAnime = {
+        malId: entry.anilist_id,
+        title: m.title,
+        titleEnglish: m.title_english,
+        titleJapanese: m.title_native,
+        imageUrl: m.image_url,
+        score: isNaN(scoreNum) ? 8.0 : scoreNum,
+        rank: m.popularity || 1,
+        popularity: m.popularity || undefined,
+        durationMinutes: 15,
+        episodes: m.chapters || 100,
+        status: m.status_display || m.status || 'En publicación',
+        year: m.start_year || undefined,
+        studio: m.authors_data?.[0]?.name || m.subtype_display || 'Manga',
+        genres: m.genres || [],
+        tagsData: m.tags_data || [],
+        synopsis: m.synopsis_display || m.synopsis_es || m.synopsis || '',
+        type: m.subtype_display || m.format,
+    }
+
+    return {
+        id: entry.id,
+        malId: entry.anilist_id,
+        estado: mappedEstado,
+        nota: entry.score,
+        episodiosVistos: entry.chapters_read,
         favorito: entry.is_favorite,
         tags: entry.tags || [],
         comentario: entry.notes || '',

@@ -16,6 +16,7 @@ import {
     Play,
     ExternalLink,
     Bell,
+    BookOpen,
     Briefcase,
     GitFork,
     Users,
@@ -30,6 +31,8 @@ import type { AnimeCharacterItem, AnimeStaffMember } from '../../services/catalo
 import { AnimeCharacterView } from './AnimeCharacterView'
 import { AnimeStaffView } from './AnimeStaffView'
 import { useMyList } from '../../hooks/useMyList'
+import { useMyMangaList } from '../../hooks/useMyMangaList'
+import { ESTADO_MANGA_LABEL } from '../../services/mangaListApi'
 import { useAuth } from '../../context/AuthContext'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import { useAssociatedLinks } from '../../hooks/useAssociatedLinks'
@@ -61,6 +64,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
     const { isAuthenticated } = useAuth()
     const { acento } = useThemeAccent()
     const { filas, agregarAnime, actualizar, quitar } = useMyList()
+    const { entriesByAnilistId: mangaEntriesByAnilistId } = useMyMangaList()
     const { openAnimeLink, isEnabled: isLinksEnabled } = useAssociatedLinks()
 
     const { data: fetchedAnime, isLoading } = useAnimeDetailQuery(malId)
@@ -81,6 +85,45 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
         if (anime?.relations_data && anime.relations_data.length > 0) return anime.relations_data
         return []
     }, [fetchedRelations, anime?.relations_data])
+
+    const printedSourceRelations = useMemo(
+        () =>
+            relations.filter(
+                (r) =>
+                    r.media_type === 'MANGA' ||
+                    r.format === 'NOVEL' ||
+                    r.format === 'MANGA' ||
+                    r.format === 'ONE_SHOT'
+            ),
+        [relations]
+    )
+
+    const animeRelations = useMemo(
+        () =>
+            relations.filter(
+                (r) =>
+                    r.media_type !== 'MANGA' &&
+                    r.format !== 'NOVEL' &&
+                    r.format !== 'MANGA' &&
+                    r.format !== 'ONE_SHOT'
+            ),
+        [relations]
+    )
+
+    const animeStatusMap = useMemo(() => {
+        const labels: Record<string, string> = {
+            visto: 'Visto',
+            viendo: 'Viendo',
+            pendiente: 'Pendiente',
+            esperando: 'Esperando estreno',
+            dropeado: 'Dropeado',
+        }
+        const m = new Map<number, string>()
+        for (const f of filas) {
+            m.set(Number(f.malId), labels[f.estado] || f.estado)
+        }
+        return m
+    }, [filas])
 
     const [activeTab, setActiveTab] = useState<'details' | 'characters' | 'stats' | 'recommendations'>('details')
     const [selectedCharacter, setSelectedCharacter] = useState<AnimeCharacterItem | null>(null)
@@ -335,6 +378,12 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                             } else {
                                 navigate(`/anime/${nextMalId}`)
                             }
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                        }}
+                        onSelectManga={(nextMangaId) => {
+                            setSelectedStaff(null)
+                            setSelectedCharacter(null)
+                            navigate(`/manga/${nextMangaId}`)
                             window.scrollTo({ top: 0, behavior: 'smooth' })
                         }}
                     />
@@ -1073,17 +1122,117 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                     )}
                                 </div>
 
+                                {/* Puente Anime -> Manga / Novela Ligera (Obra Original / Adaptación Impresa) */}
+                                {printedSourceRelations.length > 0 && (
+                                    <div className="anime-profile-section-card">
+                                        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                            <h3 className="anime-profile-section-heading mb-0 d-flex align-items-center gap-2">
+                                                <BookOpen size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
+                                                <span>Obra Original y Adaptación Impresa</span>
+                                            </h3>
+                                            {myEntry && (
+                                                <span className="media-bridge-status-pill">
+                                                    Tu Anime:{' '}
+                                                    <strong>{animeStatusMap.get(anime.mal_id) || myEntry.estado}</strong>
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="small text-secondary mb-3" style={{ fontSize: '0.8rem', lineHeight: '1.5' }}>
+                                            Explora el manga, manhwa o novela ligera de origen en el Área de Manga y consulta el estado cruzado entre tus listas.
+                                        </p>
+
+                                        <div className="anime-profile-relations-grid">
+                                            {printedSourceRelations.map((rel, idx) => {
+                                                const targetAnilistId = rel.anilist_id ? Number(rel.anilist_id) : null
+                                                const relatedMangaEntry = targetAnilistId
+                                                    ? mangaEntriesByAnilistId.get(targetAnilistId)
+                                                    : undefined
+                                                const thisAnimeLabel = myEntry
+                                                    ? animeStatusMap.get(anime.mal_id) || myEntry.estado
+                                                    : null
+                                                const relatedMangaLabel = relatedMangaEntry
+                                                    ? ESTADO_MANGA_LABEL[relatedMangaEntry.status]
+                                                    : null
+
+                                                return (
+                                                    <div
+                                                        key={`manga-src-${targetAnilistId || idx}-${rel.relation_type}`}
+                                                        className="anime-relation-card"
+                                                        onClick={() => {
+                                                            if (targetAnilistId) {
+                                                                navigate(`/manga/${targetAnilistId}`)
+                                                                window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                            }
+                                                        }}
+                                                        role={targetAnilistId ? 'button' : undefined}
+                                                        tabIndex={targetAnilistId ? 0 : undefined}
+                                                        title={
+                                                            targetAnilistId
+                                                                ? `Ir a la ficha impresa de ${rel.title}`
+                                                                : rel.title
+                                                        }
+                                                        onKeyDown={(e) => {
+                                                            if (
+                                                                targetAnilistId &&
+                                                                (e.key === 'Enter' || e.key === ' ')
+                                                            ) {
+                                                                e.preventDefault()
+                                                                navigate(`/manga/${targetAnilistId}`)
+                                                                window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                            }
+                                                        }}
+                                                    >
+                                                        <div className="anime-relation-poster-wrap">
+                                                            <img
+                                                                src={rel.image_url}
+                                                                alt={rel.title}
+                                                                className="anime-relation-poster-img"
+                                                                loading="lazy"
+                                                            />
+                                                        </div>
+                                                        <div className="anime-relation-info">
+                                                            <div className="anime-relation-badge-row d-flex flex-wrap gap-1">
+                                                                <span className="anime-relation-badge relation-source">
+                                                                    {rel.relation_type_display || 'Obra original'} (
+                                                                    {rel.format_display || 'Manga'})
+                                                                </span>
+                                                                {(thisAnimeLabel || relatedMangaLabel) && (
+                                                                    <span className="media-bridge-status-pill">
+                                                                        Anime: {thisAnimeLabel || 'No en lista'} ·{' '}
+                                                                        {rel.format === 'NOVEL' ? 'Novela' : 'Manga'}:{' '}
+                                                                        {relatedMangaLabel || 'No en lista'}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <div className="anime-relation-title">{rel.title}</div>
+                                                            <div className="anime-relation-meta">
+                                                                {rel.season_year && <span>{rel.season_year}</span>}
+                                                                {rel.volumes ? (
+                                                                    <span>· {rel.volumes} tomos</span>
+                                                                ) : rel.chapters ? (
+                                                                    <span>· {rel.chapters} caps</span>
+                                                                ) : null}
+                                                                {rel.score && <span>· ★ {Number(rel.score).toFixed(2)}</span>}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                )
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* Cronología y Obras Relacionadas (Precuelas, Secuelas, Spin-offs) */}
-                                {(relations.length > 0 || loadingRelations) && (
+                                {(animeRelations.length > 0 || (loadingRelations && relations.length === 0)) && (
                                     <div className="anime-profile-section-card">
                                         <div className="d-flex align-items-center justify-content-between mb-2">
                                             <h3 className="anime-profile-section-heading mb-0 d-flex align-items-center gap-2">
                                                 <GitFork size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
                                                 <span>Cronología y Obras Relacionadas</span>
                                             </h3>
-                                            {relations.length > 0 && (
+                                            {animeRelations.length > 0 && (
                                                 <span className="small text-secondary font-mono" style={{ fontSize: '0.74rem' }}>
-                                                    {relations.length} {relations.length === 1 ? 'obra vinculada' : 'obras vinculadas'}
+                                                    {animeRelations.length} {animeRelations.length === 1 ? 'obra vinculada' : 'obras vinculadas'}
                                                 </span>
                                             )}
                                         </div>
@@ -1091,15 +1240,16 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                             Sigue la historia en orden: conecta esta temporada con sus precuelas, secuelas directas, historias paralelas y derivados.
                                         </p>
 
-                                        {loadingRelations && relations.length === 0 ? (
+                                        {loadingRelations && animeRelations.length === 0 ? (
                                             <div className="d-flex align-items-center justify-content-center py-4 text-secondary gap-2">
                                                 <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
                                                 <span className="small">Cargando relaciones de la franquicia...</span>
                                             </div>
                                         ) : (
                                             <div className="anime-profile-relations-grid">
-                                                {relations.map((rel, idx) => {
+                                                {animeRelations.map((rel, idx) => {
                                                     const typeKey = (rel.relation_type || 'other').toLowerCase()
+                                                    const relListState = rel.mal_id ? animeStatusMap.get(rel.mal_id) : undefined
                                                     return (
                                                         <div
                                                             key={`${rel.mal_id || rel.anilist_id || idx}-${rel.relation_type}`}
@@ -1131,10 +1281,15 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                                 />
                                                             </div>
                                                             <div className="anime-relation-info">
-                                                                <div className="anime-relation-badge-row">
+                                                                <div className="anime-relation-badge-row d-flex flex-wrap gap-1">
                                                                     <span className={`anime-relation-badge relation-${typeKey}`}>
                                                                         {rel.relation_type_display || rel.relation_type} ({rel.format_display || rel.format || 'Anime'})
                                                                     </span>
+                                                                    {relListState && (
+                                                                        <span className="media-bridge-status-pill">
+                                                                            {relListState}
+                                                                        </span>
+                                                                    )}
                                                                 </div>
                                                                 <div className="anime-relation-title">
                                                                     {rel.title}

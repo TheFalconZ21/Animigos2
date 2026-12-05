@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Lightbulb, Search, Send, Tag, Vote, X } from 'lucide-react'
+import { BookOpen, Film, Lightbulb, Search, Send, Tag, Trophy, Vote, X } from 'lucide-react'
 import { fetchFriends, type FriendUser } from '../../services/friendsApi'
 import type { AnimeResumen, NuevaRecomendacion } from '../../services/feedApi'
-import { useBuscarAnimes } from '../../hooks/useTablon'
+import { useBuscarAnimes, type MediaSearchScope } from '../../hooks/useTablon'
 import { searchRegisteredTags } from '../../shared/tagDescriptions'
 import { Dialogo } from '../mi-lista/piezas'
 import { alFallarPoster } from '../mi-lista/mi-lista-data'
 
-export type ModoPublicar = 'recomendar' | 'buscar' | 'encuesta'
+export type ModoPublicar = 'recomendar' | 'buscar' | 'encuesta' | 'hito'
 
 export interface Borrador {
     modo: ModoPublicar
@@ -20,6 +20,7 @@ const MODOS: { id: ModoPublicar; label: string; icono: typeof Send }[] = [
     { id: 'recomendar', label: 'Recomendar', icono: Send },
     { id: 'buscar', label: 'Pedir sugerencia', icono: Lightbulb },
     { id: 'encuesta', label: 'Encuesta', icono: Vote },
+    { id: 'hito', label: 'Logro', icono: Trophy },
 ]
 
 const GENEROS_SUGERIDOS = [
@@ -49,6 +50,12 @@ interface Acciones {
         referenciasAnimes?: AnimeResumen[]
     }) => Promise<unknown>
     onEncuesta: (datos: { pregunta: string; opciones: AnimeResumen[] }) => Promise<unknown>
+    onHito?: (datos: {
+        titulo: string
+        descripcion: string
+        icono: 'trofeo' | 'amistad' | 'estrella'
+        obra?: AnimeResumen
+    }) => Promise<unknown>
 }
 
 // Un solo diálogo para las tres formas de publicar en el tablón
@@ -60,18 +67,27 @@ export function PublicarDialog({ borrador, onCerrar, ...acciones }: Acciones & {
     )
 }
 
-function Contenido({ borrador, onCerrar, onRecomendar, onBuscar, onEncuesta }: Acciones & { borrador: Borrador; onCerrar: () => void }) {
+function Contenido({ borrador, onCerrar, onRecomendar, onBuscar, onEncuesta, onHito }: Acciones & { borrador: Borrador; onCerrar: () => void }) {
     const [modo, setModo] = useState<ModoPublicar>(borrador.modo)
+    const [mediaScope, setMediaScope] = useState<MediaSearchScope>('all')
     const [enviando, setEnviando] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [amigos, setAmigos] = useState<FriendUser[]>([])
 
-    // Recomendar
+    // Recomendar (Anime, Manga o Novela)
     const [busqueda, setBusqueda] = useState('')
     const [textoBuscado, setTextoBuscado] = useState('')
     const [anime, setAnime] = useState<AnimeResumen | null>(null)
     const [destinatario, setDestinatario] = useState<string>(borrador.destinatarioId ?? '')
     const [nota, setNota] = useState(borrador.nota ?? '')
+
+    // Logro / Hito
+    const [hitoTitulo, setHitoTitulo] = useState('')
+    const [hitoDescripcion, setHitoDescripcion] = useState('')
+    const [hitoIcono, setHitoIcono] = useState<'trofeo' | 'amistad' | 'estrella'>('trofeo')
+    const [hitoObra, setHitoObra] = useState<AnimeResumen | null>(null)
+    const [busquedaHito, setBusquedaHito] = useState('')
+    const [textoBuscadoHito, setTextoBuscadoHito] = useState('')
 
     // Pedir sugerencia (con géneros, tags y animes de referencia del catálogo)
     const [pedido, setPedido] = useState('')
@@ -107,21 +123,28 @@ function Contenido({ borrador, onCerrar, onRecomendar, onBuscar, onEncuesta }: A
         const t = setTimeout(() => setTextoBuscado(busqueda), 300)
         return () => clearTimeout(t)
     }, [busqueda])
-    const resultados = useBuscarAnimes(textoBuscado)
+    const resultados = useBuscarAnimes(textoBuscado, mediaScope)
 
-    // Debounce búsqueda para Encuesta de animes
+    // Debounce búsqueda para Encuesta de animes/mangas
     useEffect(() => {
         const t = setTimeout(() => setTextoBuscadoEncuesta(busquedaEncuesta), 300)
         return () => clearTimeout(t)
     }, [busquedaEncuesta])
-    const resultadosEncuesta = useBuscarAnimes(textoBuscadoEncuesta)
+    const resultadosEncuesta = useBuscarAnimes(textoBuscadoEncuesta, mediaScope)
 
-    // Debounce búsqueda para "Parecido a" (animes de referencia)
+    // Debounce búsqueda para "Parecido a" (animes/mangas de referencia)
     useEffect(() => {
         const t = setTimeout(() => setTextoBuscadoRef(busquedaRef), 300)
         return () => clearTimeout(t)
     }, [busquedaRef])
-    const resultadosRef = useBuscarAnimes(textoBuscadoRef)
+    const resultadosRef = useBuscarAnimes(textoBuscadoRef, mediaScope)
+
+    // Debounce búsqueda para Logro / Hito
+    useEffect(() => {
+        const t = setTimeout(() => setTextoBuscadoHito(busquedaHito), 300)
+        return () => clearTimeout(t)
+    }, [busquedaHito])
+    const resultadosHito = useBuscarAnimes(textoBuscadoHito, mediaScope)
 
     const agregarReferenciaAnime = (elegido: AnimeResumen) => {
         if (referenciasAnimes.length >= 3) return
@@ -189,7 +212,9 @@ function Contenido({ borrador, onCerrar, onRecomendar, onBuscar, onEncuesta }: A
             ? anime !== null && nota.trim() !== ''
             : modo === 'buscar'
               ? pedido.trim() !== ''
-              : pregunta.trim() !== '' && opcionesAnime.length >= 2
+              : modo === 'encuesta'
+                ? pregunta.trim() !== '' && opcionesAnime.length >= 2
+                : hitoTitulo.trim() !== '' && hitoDescripcion.trim() !== ''
 
     const publicar = async () => {
         setEnviando(true)
@@ -215,6 +240,14 @@ function Contenido({ borrador, onCerrar, onRecomendar, onBuscar, onEncuesta }: A
             if (modo === 'encuesta') {
                 await onEncuesta({ pregunta: pregunta.trim(), opciones: opcionesAnime })
             }
+            if (modo === 'hito' && onHito) {
+                await onHito({
+                    titulo: hitoTitulo.trim(),
+                    descripcion: hitoDescripcion.trim(),
+                    icono: hitoIcono,
+                    obra: hitoObra || undefined,
+                })
+            }
             onCerrar()
         } catch {
             setError('No se pudo publicar. Inténtalo de nuevo.')
@@ -233,6 +266,28 @@ function Contenido({ borrador, onCerrar, onRecomendar, onBuscar, onEncuesta }: A
                         {MODOS.map(({ id, label, icono: Icono }) => (
                             <button key={id} type="button" aria-pressed={modo === id} onClick={() => setModo(id)}>
                                 <Icono size={14} /> {label}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="d-flex flex-wrap align-items-center gap-1.5 mt-2">
+                        <span className="small text-secondary" style={{ fontSize: '0.72rem' }}>
+                            Catálogo:
+                        </span>
+                        {(
+                            [
+                                ['all', 'Anime + Manga', null],
+                                ['anime', 'Solo Anime', Film],
+                                ['manga', 'Manga y Novelas', BookOpen],
+                            ] as const
+                        ).map(([sc, lbl, ScIcon]) => (
+                            <button
+                                key={sc}
+                                type="button"
+                                onClick={() => setMediaScope(sc)}
+                                className={`tb-picker-chip d-inline-flex align-items-center gap-1 ${mediaScope === sc ? 'is-selected' : ''}`}
+                            >
+                                {ScIcon && <ScIcon size={11} />}
+                                <span>{lbl}</span>
                             </button>
                         ))}
                     </div>
@@ -262,11 +317,19 @@ function Contenido({ borrador, onCerrar, onRecomendar, onBuscar, onEncuesta }: A
                                     {resultados.isFetching && <p className="small mb-0 mt-2">Buscando…</p>}
                                     {resultados.isError && <p className="small mb-0 mt-2">No se pudo buscar en el catálogo.</p>}
                                     {(resultados.data ?? []).map((r) => (
-                                        <button key={r.malId} type="button" className="ml-resultado" onClick={() => setAnime(r)}>
+                                        <button
+                                            key={`${r.mediaType || 'anime'}-${r.anilistId || r.malId}`}
+                                            type="button"
+                                            className="ml-resultado"
+                                            onClick={() => setAnime(r)}
+                                        >
                                             <img src={r.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
                                             <span style={{ minWidth: 0 }}>
                                                 <span className="d-block fw-semibold text-truncate">{r.titulo}</span>
-                                                <span className="small text-secondary">{r.nota !== null ? `★ ${r.nota}` : 'Sin nota'}</span>
+                                                <span className="small text-secondary">
+                                                    {r.formatoLabel ? `${r.formatoLabel} · ` : ''}
+                                                    {r.nota !== null ? `★ ${r.nota}` : 'Sin nota'}
+                                                </span>
                                             </span>
                                         </button>
                                     ))}
@@ -591,6 +654,121 @@ function Contenido({ borrador, onCerrar, onRecomendar, onBuscar, onEncuesta }: A
                                 </div>
                             )}
                         </div>
+                    </>
+                )}
+
+                {modo === 'hito' && (
+                    <>
+                        <div>
+                            <label className="ml-label" htmlFor="tb-hito-titulo">
+                                Título de tu logro de lectura o anime
+                            </label>
+                            <input
+                                id="tb-hito-titulo"
+                                data-autofocus
+                                className="ml-input w-100"
+                                maxLength={120}
+                                placeholder="Ej: ¡Me puse al día con Berserk! / ¡50 capítulos esta semana!"
+                                value={hitoTitulo}
+                                onChange={(e) => setHitoTitulo(e.target.value)}
+                            />
+                        </div>
+
+                        <div>
+                            <label className="ml-label" htmlFor="tb-hito-desc">
+                                Cuéntale a tus amigos (sin spoilers)
+                            </label>
+                            <textarea
+                                id="tb-hito-desc"
+                                className="ml-input w-100"
+                                rows={3}
+                                maxLength={280}
+                                placeholder="“El arco de la Edad Dorada superó todas mis expectativas…”"
+                                value={hitoDescripcion}
+                                onChange={(e) => setHitoDescripcion(e.target.value)}
+                            />
+                        </div>
+
+                        <div>
+                            <span className="ml-label">Insignia</span>
+                            <div className="d-flex flex-wrap gap-2">
+                                {(
+                                    [
+                                        ['trofeo', '🏆 Trofeo'],
+                                        ['estrella', '⭐ Obra completada'],
+                                        ['amistad', '🤝 Lectura en grupo'],
+                                    ] as const
+                                ).map(([ic, lbl]) => (
+                                    <button
+                                        key={ic}
+                                        type="button"
+                                        onClick={() => setHitoIcono(ic)}
+                                        className={`tb-picker-chip ${hitoIcono === ic ? 'is-selected' : ''}`}
+                                    >
+                                        {lbl}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {hitoObra ? (
+                            <div className="tb-elegido">
+                                <img src={hitoObra.imagenUrl} alt="" onError={alFallarPoster} />
+                                <div className="flex-grow-1" style={{ minWidth: 0 }}>
+                                    <div className="fw-semibold text-white text-truncate">{hitoObra.titulo}</div>
+                                    <div className="small">
+                                        {hitoObra.formatoLabel || 'Obra'} ·{' '}
+                                        {hitoObra.generos.slice(0, 2).join(' · ')}
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="ml-icon-btn"
+                                    onClick={() => setHitoObra(null)}
+                                    aria-label="Quitar obra vinculada"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                        ) : (
+                            <div>
+                                <label className="ml-label" htmlFor="tb-hito-obra">
+                                    Vincular Manga, Novela o Anime (opcional)
+                                </label>
+                                <div className="ml-buscador">
+                                    <Search size={15} />
+                                    <input
+                                        id="tb-hito-obra"
+                                        className="ml-input"
+                                        placeholder="Busca la obra de tu logro…"
+                                        value={busquedaHito}
+                                        onChange={(e) => setBusquedaHito(e.target.value)}
+                                    />
+                                </div>
+                                <div className="ml-resultados">
+                                    {(resultadosHito.data ?? []).map((r) => (
+                                        <button
+                                            key={`hito-${r.mediaType || 'anime'}-${r.anilistId || r.malId}`}
+                                            type="button"
+                                            className="ml-resultado"
+                                            onClick={() => {
+                                                setHitoObra(r)
+                                                setBusquedaHito('')
+                                            }}
+                                        >
+                                            <img src={r.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
+                                            <span style={{ minWidth: 0 }}>
+                                                <span className="d-block fw-semibold text-truncate">{r.titulo}</span>
+                                                <span className="small text-secondary">
+                                                    {r.formatoLabel ? `${r.formatoLabel} · ` : ''}
+                                                    {r.nota !== null ? `★ ${r.nota}` : 'Sin nota'}
+                                                </span>
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </>
                 )}
 

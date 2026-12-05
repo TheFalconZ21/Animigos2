@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense, type ComponentType } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense, type ComponentType, type CSSProperties } from 'react'
 import { Users, Film, Sparkles, BookOpen } from 'lucide-react'
 import { Navbar } from './components/Navbar'
 import { PlatformSidebar, type PlatformView } from './components/PlatformSidebar'
@@ -42,6 +42,7 @@ const AgendaView = lazyWithRetry(() => import('./components/agenda/AgendaView').
 const WatchPartyRoom = lazyWithRetry(() => import('./components/watch-party/WatchPartyRoom').then((m) => ({ default: m.WatchPartyRoom })))
 const AnimeCatalog = lazyWithRetry(() => import('./components/catalogo/AnimeCatalog').then((m) => ({ default: m.AnimeCatalog })))
 const MangaCatalog = lazyWithRetry(() => import('./components/manga/MangaCatalog').then((m) => ({ default: m.MangaCatalog })))
+const AnimeStaffView = lazyWithRetry(() => import('./components/catalogo/AnimeStaffView').then((m) => ({ default: m.AnimeStaffView })))
 const Tablon = lazyWithRetry(() => import('./components/tablon/Tablon').then((m) => ({ default: m.Tablon })))
 const Calendario = lazyWithRetry(() => import('./components/calendario/Calendario').then((m) => ({ default: m.Calendario })))
 const PerfilView = lazyWithRetry(() => import('./components/perfil/PerfilView').then((m) => ({ default: m.PerfilView })))
@@ -98,9 +99,11 @@ function App() {
   const [visitedUsername, setVisitedUsername] = useState<string | undefined>(undefined)
   const [selectedAnimeId, setSelectedAnimeId] = useState<number | null>(null)
   const [selectedMangaId, setSelectedMangaId] = useState<number | null>(null)
+  const [selectedStaffId, setSelectedStaffId] = useState<number | null>(null)
   const [catalogPage, setCatalogPage] = useState<number>(1)
   const [mangaPage, setMangaPage] = useState<number>(1)
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('')
+  const [mangaSearchQuery, setMangaSearchQuery] = useState('')
   const [catalogInitialFilters, setCatalogInitialFilters] = useState<{
     year?: number | string | null
     season?: string | null
@@ -114,14 +117,37 @@ function App() {
   const handleGlobalSearch = (query: string) => {
     setCatalogSearchQuery(query)
     setSelectedAnimeId(null)
+    setSelectedStaffId(null)
     navigate('/catalogo')
     setCurrentView('catalogo')
   }
 
+  const handleGlobalMangaSearch = (query: string) => {
+    setMangaSearchQuery(query)
+    setSelectedMangaId(null)
+    setSelectedStaffId(null)
+    navigate('/mangas/1')
+    setCurrentView('manga')
+  }
+
   const handleSelectAnime = (malId: number) => {
     setSelectedAnimeId(malId)
+    setSelectedStaffId(null)
     navigate(`/anime/${malId}`)
     setCurrentView('catalogo')
+  }
+
+  const handleSelectManga = (anilistId: number) => {
+    setSelectedMangaId(anilistId)
+    setSelectedAnimeId(null)
+    setSelectedStaffId(null)
+    navigate(`/manga/${anilistId}`)
+    setCurrentView('manga')
+  }
+
+  const handleSelectStaff = (staffId: number) => {
+    setSelectedStaffId(staffId)
+    navigate(`/staff/${staffId}`)
   }
 
   // Redirigir si un usuario sin permisos intenta ver secciones privadas (Tablón, Mi Lista, Agenda, Perfil, Admin)
@@ -141,6 +167,15 @@ function App() {
     if (loading) return
     const handleRoute = () => {
       const path = getCurrentPath()
+      if (path.startsWith('/staff/')) {
+        const rawStaffId = Number(path.slice('/staff/'.length).trim())
+        if (Number.isFinite(rawStaffId) && rawStaffId > 0) {
+          setSelectedStaffId(rawStaffId)
+          setVisitedUsername(undefined)
+          return
+        }
+      }
+      setSelectedStaffId(null)
       if (path.startsWith('/anime/')) {
         const rawId = Number(path.slice('/anime/'.length).trim())
         if (Number.isFinite(rawId) && rawId > 0) {
@@ -306,6 +341,28 @@ function App() {
 
   // 2. Vistas de la plataforma (incluyendo Landing, con Sidebar lateral dedicado y Navbar desaturado)
   const renderPlatformContent = () => {
+    if (selectedStaffId) {
+      return (
+        <section
+          className="cat-root py-4 px-3 px-md-4"
+          style={{ '--cat-acento': acento, '--ml-acento': acento } as CSSProperties}
+        >
+          <div className="container" style={{ maxWidth: '1240px' }}>
+            <AnimeStaffView
+              staffId={selectedStaffId}
+              animeTitle="Animigos"
+              onBack={() => {
+                setSelectedStaffId(null)
+                window.history.back()
+              }}
+              onSelectAnime={handleSelectAnime}
+              onSelectManga={handleSelectManga}
+            />
+          </div>
+        </section>
+      )
+    }
+
     switch (currentView) {
       case 'landing':
         return (
@@ -439,6 +496,7 @@ function App() {
             <MangaCatalog
               initialMangaId={selectedMangaId}
               initialPage={mangaPage}
+              initialSearch={mangaSearchQuery}
               onSelectAnime={handleSelectAnime}
             />
           </div>
@@ -536,7 +594,10 @@ function App() {
           onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
           showSidebarToggle={true}
           onSelectAnime={handleSelectAnime}
+          onSelectManga={handleSelectManga}
+          onSelectStaff={handleSelectStaff}
           onGlobalSearch={handleGlobalSearch}
+          onGlobalMangaSearch={handleGlobalMangaSearch}
           profileSubView={currentView === 'perfil' ? profileSubView : null}
           onBackFromProfileSubView={() => setProfileSubView(null)}
           profileUsername={visitedUsername || user?.username || 'usuario'}

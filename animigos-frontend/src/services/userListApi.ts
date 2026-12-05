@@ -13,6 +13,8 @@ export type EstadoLista = 'visto' | 'viendo' | 'pendiente' | 'dropeado' | 'esper
 export interface ApiAnimeRelationItem {
     relation_type: string
     relation_type_display: string
+    media_type?: 'ANIME' | 'MANGA' | string
+    subtype?: string
     format: string
     format_display: string
     mal_id: number | null
@@ -21,6 +23,9 @@ export interface ApiAnimeRelationItem {
     title_english?: string
     image_url: string
     season_year?: number | null
+    chapters?: number | null
+    volumes?: number | null
+    score?: number | null
     status?: string
 }
 

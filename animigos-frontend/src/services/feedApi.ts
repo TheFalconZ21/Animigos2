@@ -32,6 +32,9 @@ export interface AutorActividad {
 
 export interface AnimeResumen {
     malId: number
+    anilistId?: number
+    mediaType?: 'anime' | 'manga'
+    formatoLabel?: string
     titulo: string
     imagenUrl: string
     nota: number | null
@@ -71,7 +74,12 @@ export interface Actividad {
         tags?: string[]
     }
     encuesta?: { pregunta: string; opciones: OpcionEncuesta[]; miVoto?: string }
-    hito?: { titulo: string; descripcion: string; icono: 'trofeo' | 'amistad' | 'estrella' }
+    hito?: {
+        titulo: string
+        descripcion: string
+        icono: 'trofeo' | 'amistad' | 'estrella'
+        obra?: AnimeResumen
+    }
 }
 
 export interface NuevaRecomendacion {
@@ -354,6 +362,39 @@ export async function publicarEncuesta(
                 votos: 0,
                 anime,
             })),
+        },
+    }
+
+    const saved = await postActivityToServer(act)
+    const finalAct = saved || act
+
+    const feedActual = getLocalFeed()
+    const actualizado = [finalAct, ...feedActual.filter((x) => x.id !== finalAct.id)]
+    saveLocalFeed(actualizado)
+    return finalAct
+}
+
+export async function publicarHito(
+    autor: AutorActividad,
+    datos: {
+        titulo: string
+        descripcion: string
+        icono: 'trofeo' | 'amistad' | 'estrella'
+        obra?: AnimeResumen
+    }
+): Promise<Actividad> {
+    const act: Actividad = {
+        id: nuevoId(),
+        tipo: 'hito',
+        autor,
+        creadoHace: 'Ahora mismo',
+        agradecimientos: 0,
+        agradecidoPorMi: false,
+        hito: {
+            titulo: datos.titulo,
+            descripcion: datos.descripcion,
+            icono: datos.icono,
+            obra: datos.obra,
         },
     }
 

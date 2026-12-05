@@ -15,7 +15,7 @@ const ETIQUETA_TIPO: Record<TipoActividad, { texto: string; icono: typeof Send }
 
 interface Props {
     actividad: Actividad
-    enMiLista: (malId: number) => boolean
+    enMiLista: (malId: number, obra?: import('../../services/feedApi').AnimeResumen) => boolean
     onGuardar: (actividad: Actividad) => void
     onAgradecer: (id: string) => void
     onVotar: (id: string, opcionId: string) => void
@@ -111,7 +111,7 @@ export function Publicacion({
                 <CuerpoEstreno actividad={a} guardado={enMiLista(a.recomendacion?.anime.malId || 0)} onGuardar={onGuardar} onAgradecer={onAgradecer} />
             ) : (
                 <>
-                    {a.recomendacion && <CuerpoRecomendacion actividad={a} guardado={enMiLista(a.recomendacion.anime.malId)} onGuardar={onGuardar} onAgradecer={onAgradecer} />}
+                    {a.recomendacion && <CuerpoRecomendacion actividad={a} guardado={enMiLista(a.recomendacion.anime.malId, a.recomendacion.anime)} onGuardar={onGuardar} onAgradecer={onAgradecer} />}
                     {a.invitacion && <CuerpoInvitacion actividad={a} onEntrarSala={onEntrarSala} />}
                     {a.busqueda && <CuerpoBusqueda actividad={a} onSugerir={onSugerir} />}
                     {a.encuesta && <CuerpoEncuesta actividad={a} onVotar={onVotar} />}
@@ -145,13 +145,49 @@ function CuerpoRecomendacion({ actividad: a, guardado, onGuardar, onAgradecer }:
     actividad: Actividad; guardado: boolean; onGuardar: (a: Actividad) => void; onAgradecer: (id: string) => void
 }) {
     const { anime, nota, paraMi } = a.recomendacion!
+    const isManga = anime.mediaType === 'manga' || Boolean(anime.anilistId && anime.formatoLabel && anime.formatoLabel !== 'Anime')
+    const openTarget = () => {
+        if (isManga && (anime.anilistId || anime.malId)) {
+            navigate(`/manga/${anime.anilistId || anime.malId}`)
+        } else if (anime.malId) {
+            navigate(`/anime/${anime.malId}`)
+        }
+    }
     return (
         <>
             <div className="tb-reco">
-                <img className="tb-reco-poster" src={anime.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
+                <img
+                    className="tb-reco-poster"
+                    src={anime.imagenUrl}
+                    alt=""
+                    loading="lazy"
+                    onError={alFallarPoster}
+                    onClick={openTarget}
+                    style={{ cursor: 'pointer' }}
+                />
                 <div className="tb-reco-info">
-                    {paraMi && <span className="tb-para-ti">Para ti</span>}
-                    <h3 className="tb-reco-titulo">{anime.titulo}</h3>
+                    <div className="d-flex flex-wrap align-items-center gap-1.5">
+                        {paraMi && <span className="tb-para-ti">Para ti</span>}
+                        {anime.formatoLabel && (
+                            <span
+                                className="tb-para-ti"
+                                style={{
+                                    background: isManga ? 'rgba(192, 132, 252, 0.16)' : 'rgba(56, 189, 248, 0.14)',
+                                    color: isManga ? '#d8b4fe' : '#7dd3fc',
+                                    borderColor: isManga ? 'rgba(192, 132, 252, 0.35)' : 'rgba(56, 189, 248, 0.3)',
+                                }}
+                            >
+                                {anime.formatoLabel}
+                            </span>
+                        )}
+                    </div>
+                    <h3
+                        className="tb-reco-titulo"
+                        onClick={openTarget}
+                        style={{ cursor: 'pointer' }}
+                    >
+                        {anime.titulo}
+                    </h3>
                     <div className="tb-reco-meta">
                         {anime.nota !== null && <span><Star size={12} fill="currentColor" /> {anime.nota}</span>}
                         <span>{anime.generos.slice(0, 3).join(' · ')}</span>
@@ -220,10 +256,16 @@ function CuerpoBusqueda({ actividad: a, onSugerir }: { actividad: Actividad; onS
                         <span className="tb-nota-refs-label">Parecido a:</span>
                         {b.referenciasAnimes.map((refAnime) => (
                             <button
-                                key={refAnime.malId}
+                                key={`${refAnime.mediaType || 'anime'}-${refAnime.anilistId || refAnime.malId}`}
                                 type="button"
                                 className="tb-nota-ref-pill"
-                                onClick={() => navigate(`/anime/${refAnime.malId}`)}
+                                onClick={() =>
+                                    navigate(
+                                        refAnime.mediaType === 'manga'
+                                            ? `/manga/${refAnime.anilistId || refAnime.malId}`
+                                            : `/anime/${refAnime.malId}`
+                                    )
+                                }
                                 title={`Ver ficha de ${refAnime.titulo}`}
                             >
                                 <img src={refAnime.imagenUrl} alt="" onError={alFallarPoster} />
@@ -295,13 +337,35 @@ function CuerpoEncuesta({ actividad: a, onVotar }: { actividad: Actividad; onVot
 // Logro: un sello hanko grande, como los de las tarjetas de sellos japonesas
 function CuerpoHito({ actividad: a, onAgradecer }: { actividad: Actividad; onAgradecer: (id: string) => void }) {
     const h = a.hito!
-    const Icono = h.icono === 'amistad' ? Handshake : Trophy
+    const Icono = h.icono === 'amistad' ? Handshake : h.icono === 'estrella' ? Star : Trophy
+    const obra = h.obra
     return (
         <div className="tb-hito">
             <span className="tb-hito-sello" lang="ja" aria-hidden="true">{h.icono === 'amistad' ? '祝' : '達成'}</span>
             <div className="tb-hito-info">
                 <h3 className="tb-hito-titulo"><Icono size={16} /> {h.titulo}</h3>
                 <p>{h.descripcion}</p>
+                {obra && (
+                    <div className="mb-2">
+                        <button
+                            type="button"
+                            className="tb-nota-ref-pill"
+                            onClick={() =>
+                                navigate(
+                                    obra.mediaType === 'manga'
+                                        ? `/manga/${obra.anilistId || obra.malId}`
+                                        : `/anime/${obra.malId}`
+                                )
+                            }
+                        >
+                            <img src={obra.imagenUrl} alt="" onError={alFallarPoster} />
+                            <span>
+                                {obra.formatoLabel ? `${obra.formatoLabel}: ` : ''}
+                                {obra.titulo}
+                            </span>
+                        </button>
+                    </div>
+                )}
                 <BotonAgradecer a={a} onAgradecer={onAgradecer} textos={['Felicitar', '¡Felicitado!']} />
             </div>
         </div>

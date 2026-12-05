@@ -15,6 +15,9 @@ export interface RankingUserItem {
     total_hours: number
     total_episodes: number
     animes_completed: number
+    chapters_read?: number
+    volumes_read?: number
+    mangas_completed?: number
     is_friend: boolean
     is_current_user: boolean
 }
@@ -33,6 +36,9 @@ export interface RankingCurrentUserSummary {
     total_hours: number
     total_episodes: number
     animes_completed: number
+    chapters_read?: number
+    volumes_read?: number
+    mangas_completed?: number
     percentile: number
     top_percent: number
     z_score: number

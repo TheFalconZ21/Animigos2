@@ -241,6 +241,12 @@ export const RankingView: React.FC = () => {
                                                 ({(u.total_hours / 24).toFixed(1)} días)
                                             </span>
                                         </div>
+                                        {Boolean(u.chapters_read && u.chapters_read > 0) && (
+                                            <div className="small text-secondary" style={{ fontSize: '0.73rem' }}>
+                                                📖 {u.chapters_read!.toLocaleString()} caps
+                                                {u.volumes_read ? ` · ${u.volumes_read.toLocaleString()} tomos` : ''}
+                                            </div>
+                                        )}
                                     </div>
                                 )
                             })}
@@ -254,7 +260,7 @@ export const RankingView: React.FC = () => {
                             <span>Usuario</span>
                             <span className="ranking-col-tier">Rango (Tier)</span>
                             <span className="ranking-hours-cell">Horas</span>
-                            <span className="ranking-eps-cell ranking-col-eps">Episodios</span>
+                            <span className="ranking-eps-cell ranking-col-eps">Progreso</span>
                         </div>
 
                         {filteredRanking.length === 0 ? (
@@ -345,7 +351,12 @@ export const RankingView: React.FC = () => {
                                         </div>
 
                                         <div className="ranking-eps-cell ranking-col-eps">
-                                            {u.total_episodes.toLocaleString()} eps
+                                            <div>{u.total_episodes.toLocaleString()} eps</div>
+                                            {Boolean(u.chapters_read && u.chapters_read > 0) && (
+                                                <div className="text-secondary" style={{ fontSize: '0.7rem' }}>
+                                                    {u.chapters_read!.toLocaleString()} caps
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 )

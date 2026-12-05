@@ -68,6 +68,9 @@ export interface PublicUserProfileData {
     entries: ApiUserListEntry[]
     folders: ApiUserFolder[]
     tags: ApiTagCount[]
+    manga_entries?: import('./mangaListApi').ApiUserMangaEntry[]
+    manga_folders?: ApiUserFolder[]
+    manga_tags?: ApiTagCount[]
     taste_analytics: TasteAnalyticsResponse | null
     total_watch_hours?: number
     favorite_characters?: UserFavoriteCharacterItem[]
@@ -93,7 +96,9 @@ export interface UserNotificationItem {
     room_id?: string
     room_name?: string
     invite_code?: string
+    media_type?: 'anime' | 'manga' | string
     anime_id?: number
+    manga_id?: number
     anime_title?: string
     anime_poster?: string
     message: string

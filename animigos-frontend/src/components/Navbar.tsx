@@ -36,6 +36,7 @@ import {
     type UserNotificationItem,
 } from '../services/friendsApi'
 import { addAnimeToMyList } from '../services/userListApi'
+import { addMangaToMyList } from '../services/mangaListApi'
 import { resolveMediaUrl } from '../utils/mediaUrl'
 import { NavbarSearch } from './NavbarSearch'
 import type { PlatformView } from './PlatformSidebar'
@@ -48,7 +49,10 @@ interface NavbarProps {
     onToggleSidebar?: () => void
     showSidebarToggle?: boolean
     onSelectAnime?: (malId: number) => void
+    onSelectManga?: (anilistId: number) => void
+    onSelectStaff?: (staffId: number) => void
     onGlobalSearch?: (query: string) => void
+    onGlobalMangaSearch?: (query: string) => void
     profileSubView?: ProfileSubView | null
     onBackFromProfileSubView?: () => void
     profileUsername?: string
@@ -61,7 +65,10 @@ export function Navbar({
     onToggleSidebar: _onToggleSidebar,
     showSidebarToggle = false,
     onSelectAnime,
+    onSelectManga,
+    onSelectStaff,
     onGlobalSearch,
+    onGlobalMangaSearch,
     profileSubView = null,
     onBackFromProfileSubView,
     profileUsername,
@@ -130,15 +137,26 @@ export function Navbar({
     }
 
     const handleAcceptAnimeRecommendation = async (notif: UserNotificationItem) => {
-        if (!notif.anime_id) return
+        if (!notif.anime_id && !notif.manga_id) return
         try {
-            await addAnimeToMyList({
-                mal_id: notif.anime_id,
-                status: 'pendiente',
-                notes: `Recomendado por @${notif.from_username}: ${notif.message}`,
-            })
+            if (notif.media_type === 'manga' || (notif.manga_id && !notif.anime_id)) {
+                await addMangaToMyList({
+                    anilist_id: notif.manga_id || notif.anime_id!,
+                    status: 'pendiente',
+                    title: notif.anime_title,
+                    image_url: notif.anime_poster,
+                    notes: `Recomendado por @${notif.from_username}: ${notif.message}`,
+                })
+                queryClient.invalidateQueries({ queryKey: ['my-manga-list'] })
+            } else if (notif.anime_id) {
+                await addAnimeToMyList({
+                    mal_id: notif.anime_id,
+                    status: 'pendiente',
+                    notes: `Recomendado por @${notif.from_username}: ${notif.message}`,
+                })
+                queryClient.invalidateQueries({ queryKey: ['my-list'] })
+            }
             setAddedNotifIds((prev) => ({ ...prev, [notif.id]: true }))
-            queryClient.invalidateQueries({ queryKey: ['my-list'] })
             const res = await updateUserNotification({ notification_id: notif.id, action: 'mark_read' })
             setNotifications(res.notifications)
             setUnreadCount(res.unread_count)
@@ -418,11 +436,14 @@ export function Navbar({
                     </div>
                 )}
 
-                {/* Buscador Multiusos de Animes */}
-                <div className="mx-2 mx-md-3 flex-grow-1 d-flex justify-content-center" style={{ maxWidth: '420px' }}>
+                {/* Buscador Global Dual (Anime, Manga/Novelas y Staff) */}
+                <div className="mx-2 mx-md-3 flex-grow-1 d-flex justify-content-center" style={{ maxWidth: '450px' }}>
                     <NavbarSearch
                         onSelectAnime={onSelectAnime}
+                        onSelectManga={onSelectManga}
+                        onSelectStaff={onSelectStaff}
                         onSearchSubmit={onGlobalSearch}
+                        onMangaSearchSubmit={onGlobalMangaSearch}
                     />
                 </div>
 

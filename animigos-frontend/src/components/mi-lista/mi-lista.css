@@ -28,6 +28,9 @@
     --ml-pendiente: #f4f4f5;
     --ml-esperando: #38bdf8;
     --ml-dropeado: #ef4444;
+    --ml-leido: #38bdf8;
+    --ml-leyendo: #22c55e;
+    --ml-pausado: #f59e0b;
 
     --ml-radio: 14px;
     --ml-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -535,6 +538,9 @@
 .ml-punto-pendiente { background: var(--ml-pendiente); }
 .ml-punto-esperando { background: var(--ml-esperando); }
 .ml-punto-dropeado { background: var(--ml-dropeado); }
+.ml-punto-leido { background: var(--ml-leido); }
+.ml-punto-leyendo { background: var(--ml-leyendo); }
+.ml-punto-pausado { background: var(--ml-pausado); }
 
 .ml-badge-contador {
     display: inline-grid;
@@ -825,6 +831,44 @@
 .ml-estado-pendiente { color: var(--ml-pendiente); }
 .ml-estado-esperando { color: var(--ml-esperando); }
 .ml-estado-dropeado { color: var(--ml-dropeado); }
+.ml-estado-leido { color: var(--ml-leido); }
+.ml-estado-leyendo { color: var(--ml-leyendo); }
+.ml-estado-pausado { color: var(--ml-pausado); }
+
+.ml-media-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--ml-superficie-2);
+    border: 1px solid var(--ml-borde-fuerte);
+    margin-bottom: 0.65rem;
+}
+
+.ml-media-switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    color: var(--ml-texto-2);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.ml-media-switch-btn:hover {
+    color: #ffffff;
+}
+
+.ml-media-switch-btn[aria-selected="true"] {
+    background: var(--ml-acento);
+    color: #09090d;
+}
 
 /* ---------- Progreso de episodios (marcas tipo tira de película) ---------- */
 
