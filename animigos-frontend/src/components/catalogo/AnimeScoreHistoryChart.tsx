@@ -284,8 +284,8 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
     return (
         <div className="d-flex flex-column gap-2.5">
             {/* Header del bloque con etiqueta */}
-            <div className="d-flex align-items-center justify-content-between">
-                <div className="d-flex align-items-center gap-1.5">
+            <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div className="d-flex align-items-center flex-wrap gap-1.5">
                     <span className="cat-filter-label mb-0" style={{ letterSpacing: '0.08em' }}>
                         EVOLUCIÓN HISTÓRICA DE LA NOTA
                     </span>
@@ -322,9 +322,9 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
             {/* Ficha resumen de métricas clave */}
             {stats && (
                 <div className="row g-1.5 text-center font-mono">
-                    <div className="col-3">
+                    <div className="col-6 col-sm-3">
                         <div
-                            className="p-1.5 rounded-2"
+                            className="p-1.5 rounded-2 h-100"
                             style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
                         >
                             <span className="text-secondary d-block" style={{ fontSize: '0.65rem' }}>
@@ -335,9 +335,9 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
                             </span>
                         </div>
                     </div>
-                    <div className="col-3">
+                    <div className="col-6 col-sm-3">
                         <div
-                            className="p-1.5 rounded-2"
+                            className="p-1.5 rounded-2 h-100"
                             style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
                         >
                             <span className="text-secondary d-block" style={{ fontSize: '0.65rem' }}>
@@ -348,9 +348,9 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
                             </span>
                         </div>
                     </div>
-                    <div className="col-3">
+                    <div className="col-6 col-sm-3">
                         <div
-                            className="p-1.5 rounded-2"
+                            className="p-1.5 rounded-2 h-100"
                             style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
                         >
                             <span className="text-secondary d-block" style={{ fontSize: '0.65rem' }}>
@@ -361,9 +361,9 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
                             </span>
                         </div>
                     </div>
-                    <div className="col-3">
+                    <div className="col-6 col-sm-3">
                         <div
-                            className="p-1.5 rounded-2"
+                            className="p-1.5 rounded-2 h-100"
                             style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
                         >
                             <span className="text-secondary d-block" style={{ fontSize: '0.65rem' }}>

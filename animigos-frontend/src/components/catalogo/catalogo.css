@@ -2150,6 +2150,11 @@
     .anime-profile-panel {
         width: 100%;
     }
+
+    .anime-profile-tabs {
+        flex-wrap: wrap;
+        overflow-x: visible;
+    }
 }
 
 @media (max-width: 640px) {
@@ -2236,12 +2241,29 @@
     }
 
     .anime-profile-tabs {
-        gap: 0.35rem;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.45rem;
+        overflow-x: visible;
+        padding-bottom: 0.65rem;
     }
 
     .anime-profile-tab {
-        padding: 0.42rem 0.75rem;
-        font-size: 0.76rem;
+        width: 100%;
+        justify-content: center;
+        text-align: center;
+        white-space: normal;
+        line-height: 1.25;
+        padding: 0.55rem 0.5rem;
+        font-size: 0.74rem;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .anime-profile-tab.active {
+        background: color-mix(in srgb, var(--cat-acento) 18%, var(--cat-surface-2));
+        border-color: var(--cat-acento);
+        color: #ffffff;
     }
 
     .anime-profile-section-card {
