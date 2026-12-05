@@ -534,7 +534,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                         <span className="anime-profile-field-label">Estado:</span>
                                         <select
                                             className="cat-select py-1 px-2"
-                                            style={{ width: '165px', fontSize: '0.78rem' }}
+                                            style={{ width: '165px', maxWidth: '62%', fontSize: '0.78rem' }}
                                             value={myEntry.estado}
                                             onChange={(e) => {
                                                 if (e.target.value === 'eliminar') {
@@ -596,7 +596,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                         <span className="anime-profile-field-label">Tu Nota:</span>
                                         <select
                                             className="cat-select py-1 px-2"
-                                            style={{ width: '145px', fontSize: '0.78rem' }}
+                                            style={{ width: '145px', maxWidth: '58%', fontSize: '0.78rem' }}
                                             value={myEntry.nota ?? ''}
                                             onChange={(e) => handleUpdateScore(e.target.value)}
                                         >

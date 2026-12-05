@@ -25,6 +25,7 @@
     background-color: var(--cat-bg);
     color: var(--cat-text-muted);
     min-height: 90vh;
+    overflow-x: clip;
 }
 
 /* ---------- Barra Superior de Modo (Pill Toggle) ---------- */
@@ -855,48 +856,24 @@
 
 .anime-profile-grid {
     display: grid;
-    grid-template-columns: 280px 1fr;
+    grid-template-columns: 280px minmax(0, 1fr);
     gap: 1.35rem;
     align-items: start;
-}
-
-@media (max-width: 992px) {
-    .anime-profile-grid {
-        grid-template-columns: 1fr;
-        gap: 1.25rem;
-    }
-
-    .anime-profile-sidebar {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        width: 100%;
-    }
-
-    .anime-profile-poster-card {
-        max-width: 250px;
-        width: 100%;
-        margin: 0 auto;
-    }
-
-    .anime-profile-poster-img {
-        width: 100%;
-        height: auto;
-        aspect-ratio: 3 / 4.2;
-        object-fit: cover;
-        object-position: center top;
-        display: block;
-    }
-
-    .anime-profile-panel {
-        width: 100%;
-    }
+    width: 100%;
+    max-width: 100%;
 }
 
 .anime-profile-sidebar {
     display: flex;
     flex-direction: column;
     gap: 1rem;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.anime-profile-main {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .anime-profile-poster-card {
@@ -1174,6 +1151,14 @@
     gap: 0.4rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     padding-bottom: 0.5rem;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.anime-profile-tabs::-webkit-scrollbar {
+    display: none;
 }
 
 .anime-profile-tab {
@@ -1187,6 +1172,8 @@
     color: #a1a1aa;
     font-size: 0.82rem;
     font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
     cursor: pointer;
     transition: all 0.15s ease;
 }
@@ -1306,7 +1293,7 @@
 
 .anime-profile-recs-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr));
     gap: 0.85rem;
 }
 
@@ -1400,7 +1387,7 @@
 
 .anime-profile-relations-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
     gap: 0.75rem;
 }
 
@@ -1452,7 +1439,7 @@
     flex: 1;
     min-width: 0;
     display: flex;
-    flex-column: column;
+    flex-direction: column;
     justify-content: center;
     gap: 0.2rem;
 }
@@ -1651,7 +1638,7 @@
 /* Grilla y tarjetas duales de Personajes & Seiyuu */
 .anime-char-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
     gap: 0.7rem;
 }
 
@@ -1765,13 +1752,13 @@
 /* Grilla de Staff (Autores / Mangakas, Directores, Productores) y sus Obras */
 .anime-staff-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(245px, 100%), 1fr));
     gap: 0.7rem;
 }
 
 .anime-staff-works-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr));
     gap: 0.75rem;
 }
 
@@ -2129,6 +2116,164 @@
     box-shadow:
         0 0 0 2px color-mix(in srgb, var(--cat-acento) 38%, transparent),
         0 4px 14px color-mix(in srgb, var(--cat-acento) 35%, transparent);
+}
+
+/* ============================================================
+   RESPONSIVE MÓVIL Y TABLET — FICHA INDIVIDUAL DE ANIME
+   ============================================================ */
+@media (max-width: 992px) {
+    .anime-profile-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.15rem;
+    }
+
+    .anime-profile-sidebar {
+        align-items: center;
+        width: 100%;
+    }
+
+    .anime-profile-poster-card {
+        max-width: 240px;
+        width: 100%;
+        margin: 0 auto;
+    }
+
+    .anime-profile-poster-img {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 3 / 4.2;
+        object-fit: cover;
+        object-position: center top;
+        display: block;
+    }
+
+    .anime-profile-panel {
+        width: 100%;
+    }
+}
+
+@media (max-width: 640px) {
+    .anime-profile-hero {
+        min-height: 120px;
+        padding: 1rem 1.05rem;
+        border-radius: 14px;
+    }
+
+    .anime-profile-main-title {
+        font-size: 1.28rem;
+        line-height: 1.22;
+        word-break: break-word;
+    }
+
+    .anime-profile-subtitles {
+        gap: 0.3rem 0.65rem;
+        font-size: 0.78rem;
+    }
+
+    .anime-profile-poster-card {
+        max-width: 205px;
+    }
+
+    .anime-profile-panel {
+        padding: 0.9rem 0.95rem;
+        border-radius: 12px;
+    }
+
+    .anime-profile-ep-minus,
+    .anime-profile-ep-plus {
+        width: 28px;
+        height: 28px;
+        font-size: 0.92rem;
+    }
+
+    .anime-profile-score-banner {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.8rem;
+        padding: 0.9rem 1rem;
+        border-radius: 12px;
+    }
+
+    .anime-profile-score-box {
+        flex-direction: row;
+        justify-content: center;
+        gap: 0.65rem;
+        min-width: 0;
+    }
+
+    .anime-profile-score-label {
+        margin-bottom: 0;
+    }
+
+    .anime-profile-score-number {
+        font-size: 1.55rem;
+    }
+
+    .anime-profile-score-divider {
+        width: 100%;
+        height: 1px;
+    }
+
+    .anime-profile-metrics-strip {
+        align-items: center;
+        text-align: center;
+        gap: 0.55rem;
+    }
+
+    .anime-profile-metrics-strip > .d-flex {
+        justify-content: center;
+        gap: 0.75rem 1.15rem !important;
+    }
+
+    .anime-profile-metric-item {
+        font-size: 0.88rem;
+    }
+
+    .anime-profile-submeta-links {
+        justify-content: center;
+        gap: 0.4rem 0.7rem;
+        font-size: 0.74rem;
+    }
+
+    .anime-profile-tabs {
+        gap: 0.35rem;
+    }
+
+    .anime-profile-tab {
+        padding: 0.42rem 0.75rem;
+        font-size: 0.76rem;
+    }
+
+    .anime-profile-section-card {
+        padding: 0.95rem 1rem;
+        border-radius: 12px;
+    }
+
+    .anime-profile-relations-grid,
+    .anime-char-grid,
+    .anime-staff-grid,
+    .anime-staff-works-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .anime-char-card {
+        gap: 0.5rem;
+        padding: 0.5rem 0.55rem;
+    }
+
+    .anime-char-side {
+        gap: 0.45rem;
+    }
+
+    .anime-char-avatar {
+        width: 38px;
+        height: 52px;
+    }
+
+    .anime-profile-recs-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
 }
 
 
