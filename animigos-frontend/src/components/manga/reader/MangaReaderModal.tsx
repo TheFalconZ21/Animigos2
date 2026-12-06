@@ -7,11 +7,17 @@ import {
     FolderOpen,
     Globe,
     Loader2,
+    RefreshCw,
     ScrollText,
+    Search,
+    Server,
+    Settings,
     Sun,
     Type,
     X,
 } from 'lucide-react'
+import { useSuwayomiConfig } from '../../../hooks/useSuwayomiConfig'
+import { navigate } from '../../../utils/navigation'
 import {
     parseLocalComicFiles,
     parseLocalNovelFile,
@@ -23,6 +29,16 @@ import {
     searchMangaDexChaptersByTitle,
     type MangaDexChapterSummary,
 } from './mangadexClient'
+import {
+    detectSuwayomiExtensionBridge,
+    fetchSuwayomiChapterPages,
+    fetchSuwayomiChapters,
+    markSuwayomiChapterRead,
+    searchSuwayomiManga,
+    type SuwayomiChapterItem,
+    type SuwayomiMangaItem,
+    type SuwayomiSourceSummary,
+} from './suwayomiClient'
 import './reader.css'
 
 export interface MangaReaderModalProps {
@@ -38,8 +54,8 @@ export interface MangaReaderModalProps {
 }
 
 type ComicLayoutMode = 'cascade' | 'ltr' | 'rtl'
-type NovelTheme = 'oscuro' | 'sepia' | 'claro'
-type ReaderSource = 'local' | 'mangadex'
+type NovelTheme = 'oscuro' | 'sepia' | 'oscuro_puro' | 'claro'
+type ReaderSource = 'local' | 'mangadex' | 'suwayomi'
 
 export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
     open,
@@ -54,9 +70,14 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
 }) => {
     const fileInputRef = useRef<HTMLInputElement | null>(null)
     const viewportRef = useRef<HTMLDivElement | null>(null)
-    const objectUrlsRef = useRef<string[]>([])
+    const localObjectUrlsRef = useRef<string[]>([])
+    const suwayomiObjectUrlsRef = useRef<string[]>([])
 
-    const [readerType, setReaderType] = useState<'comic' | 'novel'>(isNovel ? 'novel' : 'comic')
+    const { config: suwayomiCfg, saveConfig: saveSuwayomiCfg } = useSuwayomiConfig()
+
+    const [manualReaderType, setManualReaderType] = useState<'comic' | 'novel' | null>(null)
+    const readerType: 'comic' | 'novel' = manualReaderType ?? (isNovel ? 'novel' : 'comic')
+
     const [source, setSource] = useState<ReaderSource>('local')
 
     // Estado de Cómic / Webtoon
@@ -72,6 +93,18 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
     const [mdPages, setMdPages] = useState<string[]>([])
     const [mdError, setMdError] = useState<string | null>(null)
 
+    // Estado Suwayomi-Server (Biblioteca Personal vía puente animigos-extension)
+    const [swLoading, setSwLoading] = useState(false)
+    const [swBridgeAvailable, setSwBridgeAvailable] = useState(false)
+    const [swMangas, setSwMangas] = useState<SuwayomiMangaItem[]>([])
+    const [swSources, setSwSources] = useState<SuwayomiSourceSummary[]>([])
+    const [selectedSwSourceId, setSelectedSwSourceId] = useState('')
+    const [selectedSwMangaId, setSelectedSwMangaId] = useState<number | null>(null)
+    const [swChapters, setSwChapters] = useState<SuwayomiChapterItem[]>([])
+    const [selectedSwChapterId, setSelectedSwChapterId] = useState<number | null>(null)
+    const [swPages, setSwPages] = useState<string[]>([])
+    const [swError, setSwError] = useState<string | null>(null)
+
     // Estado Novela Ligera (.epub / .txt)
     const [novelChapters, setNovelChapters] = useState<LocalNovelChapter[]>([])
     const [novelChapterIdx, setNovelChapterIdx] = useState(0)
@@ -82,37 +115,66 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
     const [errorMsg, setErrorMsg] = useState<string | null>(null)
     const [syncedChapterToast, setSyncedChapterToast] = useState<number | null>(null)
 
-    useEffect(() => {
-        setReaderType(isNovel ? 'novel' : 'comic')
-    }, [isNovel, open])
+    const revokeSuwayomiBlobUrls = () => {
+        suwayomiObjectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u))
+        suwayomiObjectUrlsRef.current = []
+    }
 
     useEffect(() => {
         return () => {
-            objectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u))
-            objectUrlsRef.current = []
+            localObjectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u))
+            localObjectUrlsRef.current = []
+            revokeSuwayomiBlobUrls()
         }
     }, [])
 
-    const recordChapterRead = (chNum: number) => {
-        if (!onChapterProgress || chNum <= 0) return
-        if (chNum > currentChapterRead) {
+    useEffect(() => {
+        if (!open) return
+        let mounted = true
+        detectSuwayomiExtensionBridge(550).then((st) => {
+            if (mounted) setSwBridgeAvailable(st.available)
+        })
+        return () => {
+            mounted = false
+        }
+    }, [open])
+
+    const recordChapterRead = (chNum: number, suwayomiChapterId?: number | null) => {
+        if (onChapterProgress && chNum > 0 && chNum > currentChapterRead) {
             onChapterProgress(chNum)
             setSyncedChapterToast(chNum)
             window.setTimeout(() => setSyncedChapterToast(null), 2600)
         }
+        if (
+            suwayomiChapterId &&
+            source === 'suwayomi' &&
+            suwayomiCfg.enabled &&
+            suwayomiCfg.syncReadBack
+        ) {
+            markSuwayomiChapterRead(suwayomiCfg, suwayomiChapterId, true).catch(() => {
+                // Silencioso si el servidor Suwayomi está en solo lectura
+            })
+        }
     }
 
     const activeComicPages =
-        source === 'mangadex'
-            ? mdPages
-            : localComicChapters[comicChapterIdx]?.pageUrls || []
+        source === 'suwayomi'
+            ? swPages
+            : source === 'mangadex'
+              ? mdPages
+              : localComicChapters[comicChapterIdx]?.pageUrls || []
+
+    const activeSwChapter = swChapters.find((c) => c.id === selectedSwChapterId) || null
 
     const activeChapterNumber =
         readerType === 'novel'
             ? novelChapters[novelChapterIdx]?.chapterNumber || currentChapterRead + 1
-            : source === 'mangadex'
-              ? mdChapters.find((c) => c.id === selectedMdChapterId)?.chapterNumber || currentChapterRead + 1
-              : localComicChapters[comicChapterIdx]?.chapterNumber || currentChapterRead + 1
+            : source === 'suwayomi'
+              ? activeSwChapter?.chapterNumber || currentChapterRead + 1
+              : source === 'mangadex'
+                ? mdChapters.find((c) => c.id === selectedMdChapterId)?.chapterNumber ||
+                  currentChapterRead + 1
+                : localComicChapters[comicChapterIdx]?.chapterNumber || currentChapterRead + 1
 
     // Navegación por teclado (Esc, flechas LTR/RTL)
     useEffect(() => {
@@ -159,18 +221,20 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
                 if (parsedNovel.length === 0) {
                     throw new Error('No se encontraron capítulos legibles dentro del archivo.')
                 }
-                setReaderType('novel')
+                setManualReaderType('novel')
                 setSource('local')
                 setNovelChapters(parsedNovel)
                 setNovelChapterIdx(0)
             } else {
-                objectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u))
+                localObjectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u))
                 const parsedComics = await parseLocalComicFiles(files, baseCh)
                 if (parsedComics.length === 0) {
-                    throw new Error('No se encontraron páginas de imagen (.jpg, .png, .webp) en el archivo seleccionado.')
+                    throw new Error(
+                        'No se encontraron páginas de imagen (.jpg, .png, .webp) en el archivo seleccionado.'
+                    )
                 }
-                objectUrlsRef.current = parsedComics.flatMap((c) => c.pageUrls)
-                setReaderType('comic')
+                localObjectUrlsRef.current = parsedComics.flatMap((c) => c.pageUrls)
+                setManualReaderType('comic')
                 setSource('local')
                 setLocalComicChapters(parsedComics)
                 setComicChapterIdx(0)
@@ -186,17 +250,20 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
 
     const loadMangaDexFeed = async () => {
         setSource('mangadex')
-        setReaderType('comic')
+        setManualReaderType('comic')
         if (mdChapters.length > 0) return
         setMdLoading(true)
         setMdError(null)
         try {
             const res = await searchMangaDexChaptersByTitle(mangaTitle, mangaAltTitle)
             if (res.chapters.length === 0) {
-                setMdError('Esta obra no tiene capítulos públicos directos en MangaDex. Puedes abrir cualquier archivo .cbz / .zip / .epub local.')
+                setMdError(
+                    'Esta obra no tiene capítulos públicos directos en MangaDex. Puedes usar Mi Suwayomi o abrir un archivo .cbz / .zip / .epub local.'
+                )
             } else {
                 setMdChapters(res.chapters)
-                const nextTarget = res.chapters.find((c) => c.chapterNumber > currentChapterRead) || res.chapters[0]
+                const nextTarget =
+                    res.chapters.find((c) => c.chapterNumber > currentChapterRead) || res.chapters[0]
                 setSelectedMdChapterId(nextTarget.id)
                 const pages = await fetchMangaDexChapterPages(nextTarget.id)
                 setMdPages(pages)
@@ -229,6 +296,112 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
         }
     }
 
+    const loadSuwayomiChapterPages = async (chapterId: number, activeCfg = suwayomiCfg) => {
+        setSelectedSwChapterId(chapterId)
+        setSwLoading(true)
+        setSwError(null)
+        try {
+            revokeSuwayomiBlobUrls()
+            const blobUrls = await fetchSuwayomiChapterPages(activeCfg, chapterId)
+            suwayomiObjectUrlsRef.current = blobUrls
+            setSwPages(blobUrls)
+            setPageIndex(0)
+            viewportRef.current?.scrollTo({ top: 0 })
+        } catch (err) {
+            setSwPages([])
+            setSwError(
+                err instanceof Error
+                    ? err.message
+                    : 'No se pudieron cargar las páginas desde tu Suwayomi-Server.'
+            )
+        } finally {
+            setSwLoading(false)
+        }
+    }
+
+    const loadSuwayomiMangaChapters = async (mangaId: number, activeCfg = suwayomiCfg) => {
+        setSelectedSwMangaId(mangaId)
+        setSwLoading(true)
+        setSwError(null)
+        try {
+            const chapters = await fetchSuwayomiChapters(activeCfg, mangaId)
+            setSwChapters(chapters)
+            if (chapters.length === 0) {
+                revokeSuwayomiBlobUrls()
+                setSwPages([])
+                setSwError('Esta entrada en Suwayomi aún no tiene capítulos disponibles.')
+                return
+            }
+            const nextTarget =
+                chapters.find((c) => c.chapterNumber > currentChapterRead) ||
+                chapters.find((c) => !c.isRead) ||
+                chapters[0]
+            await loadSuwayomiChapterPages(nextTarget.id, activeCfg)
+        } catch (err) {
+            setSwChapters([])
+            setSwPages([])
+            setSwError(
+                err instanceof Error
+                    ? err.message
+                    : 'Error al consultar capítulos en Suwayomi-Server.'
+            )
+        } finally {
+            setSwLoading(false)
+        }
+    }
+
+    const loadSuwayomiLibraryOrSources = async (
+        searchInSources = false,
+        overrideCfg?: typeof suwayomiCfg
+    ) => {
+        const activeCfg = overrideCfg || suwayomiCfg
+        setSource('suwayomi')
+        setManualReaderType('comic')
+        if (!activeCfg.enabled) return
+
+        setSwLoading(true)
+        setSwError(null)
+        try {
+            const bridge = await detectSuwayomiExtensionBridge(550)
+            setSwBridgeAvailable(bridge.available)
+
+            const { mangas, sources } = await searchSuwayomiManga(
+                activeCfg,
+                mangaTitle,
+                mangaAltTitle,
+                {
+                    searchSources: searchInSources,
+                    sourceId: selectedSwSourceId || undefined,
+                }
+            )
+            setSwSources(sources)
+            setSwMangas(mangas)
+
+            if (mangas.length === 0) {
+                revokeSuwayomiBlobUrls()
+                setSwChapters([])
+                setSwPages([])
+                setSwError(
+                    searchInSources
+                        ? `No se encontraron resultados para “${mangaTitle}” en las fuentes consultadas de Suwayomi.`
+                        : `“${mangaTitle}” aún no está en tu biblioteca de Suwayomi. Puedes buscarlo directamente en tus fuentes instaladas aquí abajo.`
+                )
+                return
+            }
+
+            const preferred = mangas[0]
+            await loadSuwayomiMangaChapters(preferred.id, activeCfg)
+        } catch (err) {
+            setSwError(
+                err instanceof Error
+                    ? err.message
+                    : 'No se pudo conectar con tu Suwayomi-Server.'
+            )
+        } finally {
+            setSwLoading(false)
+        }
+    }
+
     const handleStepChapter = (delta: 1 | -1) => {
         if (readerType === 'novel') {
             const nextIdx = novelChapterIdx + delta
@@ -238,6 +411,18 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
                 }
                 setNovelChapterIdx(nextIdx)
                 viewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+            }
+            return
+        }
+
+        if (source === 'suwayomi') {
+            const curIdx = swChapters.findIndex((c) => c.id === selectedSwChapterId)
+            const nextIdx = curIdx + delta
+            if (curIdx >= 0 && nextIdx >= 0 && nextIdx < swChapters.length) {
+                if (delta > 0) {
+                    recordChapterRead(swChapters[curIdx].chapterNumber, swChapters[curIdx].id)
+                }
+                void loadSuwayomiChapterPages(swChapters[nextIdx].id)
             }
             return
         }
@@ -281,19 +466,28 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
     const canPrevChapter =
         readerType === 'novel'
             ? novelChapterIdx > 0
-            : source === 'mangadex'
-              ? mdChapters.findIndex((c) => c.id === selectedMdChapterId) > 0
-              : comicChapterIdx > 0
+            : source === 'suwayomi'
+              ? swChapters.findIndex((c) => c.id === selectedSwChapterId) > 0
+              : source === 'mangadex'
+                ? mdChapters.findIndex((c) => c.id === selectedMdChapterId) > 0
+                : comicChapterIdx > 0
 
     const canNextChapter =
         readerType === 'novel'
             ? novelChapterIdx < novelChapters.length - 1
-            : source === 'mangadex'
+            : source === 'suwayomi'
               ? (() => {
-                    const idx = mdChapters.findIndex((c) => c.id === selectedMdChapterId)
-                    return idx >= 0 && idx < mdChapters.length - 1
+                    const idx = swChapters.findIndex((c) => c.id === selectedSwChapterId)
+                    return idx >= 0 && idx < swChapters.length - 1
                 })()
-              : comicChapterIdx < localComicChapters.length - 1
+              : source === 'mangadex'
+                ? (() => {
+                      const idx = mdChapters.findIndex((c) => c.id === selectedMdChapterId)
+                      return idx >= 0 && idx < mdChapters.length - 1
+                  })()
+                : comicChapterIdx < localComicChapters.length - 1
+
+    const isBusy = loadingFile || mdLoading || swLoading
 
     return (
         <div
@@ -317,7 +511,7 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
                 <div className="d-flex align-items-center gap-2 min-w-0">
                     <BookOpen size={17} style={{ color: accentColor }} className="flex-shrink-0" />
                     <div className="text-truncate">
-                        <strong className="small d-block text-truncate" style={{ maxWidth: '260px' }}>
+                        <strong className="small d-block text-truncate" style={{ maxWidth: '250px' }}>
                             {mangaTitle}
                         </strong>
                         <span className="text-secondary" style={{ fontSize: '0.68rem' }}>
@@ -330,32 +524,83 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
                 <div className="mreader-controls-group">
                     <button
                         type="button"
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={() => {
+                            setSource('local')
+                            fileInputRef.current?.click()
+                        }}
                         className={`mreader-pill-btn ${source === 'local' ? 'is-active' : ''}`}
                         title="Abrir archivo local (.cbz, .zip, .epub o .txt) sin subir nada al servidor"
                     >
                         <FolderOpen size={13} />
-                        <span>Archivo Local (.cbz / .epub)</span>
+                        <span>Archivo Local</span>
                     </button>
 
                     {!isNovel && (
-                        <button
-                            type="button"
-                            onClick={loadMangaDexFeed}
-                            className={`mreader-pill-btn ${source === 'mangadex' ? 'is-active' : ''}`}
-                            title="Consultar capítulos públicos en la API oficial de MangaDex"
-                        >
-                            <Globe size={13} />
-                            <span>MangaDex API</span>
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                onClick={loadMangaDexFeed}
+                                className={`mreader-pill-btn ${source === 'mangadex' ? 'is-active' : ''}`}
+                                title="Consultar capítulos públicos en la API oficial de MangaDex"
+                            >
+                                <Globe size={13} />
+                                <span>MangaDex API</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (source === 'suwayomi' && swPages.length > 0) return
+                                    void loadSuwayomiLibraryOrSources(false)
+                                }}
+                                className={`mreader-pill-btn ${source === 'suwayomi' ? 'is-active' : ''}`}
+                                title="Leer desde tu instancia personal de Suwayomi-Server vía puente Animigos Sync"
+                            >
+                                <Server size={13} />
+                                <span>Mi Suwayomi</span>
+                            </button>
+                        </>
                     )}
 
-                    {/* Selector de capítulos cuando hay varios */}
+                    {/* Selectores de obra y capítulo en Mi Suwayomi */}
+                    {readerType === 'comic' && source === 'suwayomi' && swMangas.length > 1 && (
+                        <select
+                            className="mreader-select"
+                            value={selectedSwMangaId ?? ''}
+                            onChange={(e) => void loadSuwayomiMangaChapters(Number(e.target.value))}
+                            aria-label="Seleccionar coincidencia en Suwayomi"
+                        >
+                            {swMangas.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                    {m.inLibrary ? '★ ' : ''}
+                                    {m.title}
+                                    {m.sourceName ? ` (${m.sourceName})` : ''}
+                                </option>
+                            ))}
+                        </select>
+                    )}
+
+                    {readerType === 'comic' && source === 'suwayomi' && swChapters.length > 0 && (
+                        <select
+                            className="mreader-select"
+                            value={selectedSwChapterId ?? ''}
+                            onChange={(e) => void loadSuwayomiChapterPages(Number(e.target.value))}
+                            aria-label="Seleccionar capítulo de Suwayomi"
+                        >
+                            {swChapters.map((ch) => (
+                                <option key={ch.id} value={ch.id}>
+                                    {ch.isRead ? '✓ ' : ''}Cap. {ch.chapterLabel} — {ch.name}
+                                </option>
+                            ))}
+                        </select>
+                    )}
+
+                    {/* Selector de capítulos MangaDex */}
                     {readerType === 'comic' && source === 'mangadex' && mdChapters.length > 0 && (
                         <select
                             className="mreader-select"
                             value={selectedMdChapterId}
-                            onChange={(e) => handleSelectMdChapter(e.target.value)}
+                            onChange={(e) => void handleSelectMdChapter(e.target.value)}
                             aria-label="Seleccionar capítulo de MangaDex"
                         >
                             {mdChapters.map((ch) => (
@@ -366,6 +611,7 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
                         </select>
                     )}
 
+                    {/* Selector de capítulos locales */}
                     {readerType === 'comic' && source === 'local' && localComicChapters.length > 1 && (
                         <select
                             className="mreader-select"
@@ -476,22 +722,125 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
 
             {/* Área Principal de Lectura */}
             <div ref={viewportRef} className="mreader-viewport">
-                {loadingFile || mdLoading ? (
+                {isBusy ? (
                     <div className="my-auto text-center py-5">
                         <Loader2 size={32} className="spin mb-2" style={{ color: accentColor }} />
-                        <p className="small text-secondary mb-0">Preparando páginas en el visor...</p>
+                        <p className="small text-secondary mb-0">
+                            {source === 'suwayomi'
+                                ? 'Consultando tu biblioteca Suwayomi-Server...'
+                                : 'Preparando páginas en el visor...'}
+                        </p>
+                    </div>
+                ) : source === 'suwayomi' && !suwayomiCfg.enabled ? (
+                    <div className="mreader-empty-box">
+                        <Server size={32} className="mb-2" style={{ color: accentColor }} />
+                        <h3 className="h6 fw-bold mb-2">Conecta tu Suwayomi-Server Personal</h3>
+                        <p className="small text-secondary mb-3">
+                            Lee directamente desde tu instancia local o VPS de <strong>Suwayomi-Server</strong> usando la extensión{' '}
+                            <code>Animigos Sync</code> como puente sin CORS ({swBridgeAvailable ? 'puente detectado ✓' : 'extensión opcional'}).
+                        </p>
+                        <div className="d-flex flex-wrap justify-content-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const nextCfg = { ...suwayomiCfg, enabled: true }
+                                    saveSuwayomiCfg({ enabled: true })
+                                    void loadSuwayomiLibraryOrSources(false, nextCfg)
+                                }}
+                                className="mreader-pill-btn is-active"
+                            >
+                                <Server size={14} />
+                                <span>Activar y conectar ({suwayomiCfg.serverUrl})</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onClose()
+                                    navigate('/perfil')
+                                }}
+                                className="mreader-pill-btn"
+                            >
+                                <Settings size={14} />
+                                <span>Configurar en Perfil → Integraciones</span>
+                            </button>
+                        </div>
+                    </div>
+                ) : source === 'suwayomi' && swError && swPages.length === 0 ? (
+                    <div className="mreader-empty-box">
+                        <Server size={28} className="mb-2 opacity-75" style={{ color: accentColor }} />
+                        <p className="fw-semibold mb-2">{swError}</p>
+
+                        {swSources.length > 0 && (
+                            <div className="d-flex flex-wrap justify-content-center align-items-center gap-2 my-3">
+                                <select
+                                    className="mreader-select"
+                                    value={selectedSwSourceId}
+                                    onChange={(e) => setSelectedSwSourceId(e.target.value)}
+                                    aria-label="Elegir fuente instalada en Suwayomi"
+                                >
+                                    <option value="">Fuentes principales instaladas (Auto)</option>
+                                    {swSources.map((src) => (
+                                        <option key={src.id} value={src.id}>
+                                            {src.displayName}
+                                        </option>
+                                    ))}
+                                </select>
+                                <button
+                                    type="button"
+                                    onClick={() => void loadSuwayomiLibraryOrSources(true)}
+                                    className="mreader-pill-btn is-active"
+                                >
+                                    <Search size={13} />
+                                    <span>Buscar en fuentes instaladas</span>
+                                </button>
+                            </div>
+                        )}
+
+                        <div className="d-flex flex-wrap justify-content-center gap-2 mt-2">
+                            <button
+                                type="button"
+                                onClick={() => void loadSuwayomiLibraryOrSources(false)}
+                                className="mreader-pill-btn"
+                            >
+                                <RefreshCw size={13} />
+                                <span>Reintentar</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onClose()
+                                    navigate('/perfil')
+                                }}
+                                className="mreader-pill-btn"
+                            >
+                                <Settings size={13} />
+                                <span>Ajustes Suwayomi</span>
+                            </button>
+                        </div>
                     </div>
                 ) : errorMsg || (source === 'mangadex' && mdError) ? (
                     <div className="mreader-empty-box">
                         <p className="fw-semibold mb-2">{errorMsg || mdError}</p>
-                        <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            className="mreader-pill-btn is-active mt-2"
-                        >
-                            <FolderOpen size={14} />
-                            <span>Abrir archivo local (.cbz / .zip / .epub / .txt)</span>
-                        </button>
+                        <div className="d-flex flex-wrap justify-content-center gap-2 mt-2">
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="mreader-pill-btn is-active"
+                            >
+                                <FolderOpen size={14} />
+                                <span>Abrir archivo local (.cbz / .zip / .epub)</span>
+                            </button>
+                            {!isNovel && (
+                                <button
+                                    type="button"
+                                    onClick={() => void loadSuwayomiLibraryOrSources(false)}
+                                    className="mreader-pill-btn"
+                                >
+                                    <Server size={14} />
+                                    <span>Probar Mi Suwayomi</span>
+                                </button>
+                            )}
+                        </div>
                     </div>
                 ) : readerType === 'novel' ? (
                     currentNovelChapter ? (
@@ -567,7 +916,7 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
                         <BookOpen size={34} className="mb-2 opacity-75" style={{ color: accentColor }} />
                         <h3 className="h6 fw-bold mb-2">Visor Web Ligero (Manga, Webtoon y Novelas)</h3>
                         <p className="small text-secondary mb-3">
-                            100% en cliente y libre de rastreadores: carga archivos locales <code>.cbz</code>, <code>.zip</code>, <code>.epub</code> o <code>.txt</code>, o consulta capítulos públicos desde la API oficial de MangaDex. Al avanzar de capítulo se actualizará tu progreso en Mi Lista.
+                            100% en cliente y sin scrapers en el servidor: abre archivos locales <code>.cbz</code> / <code>.zip</code> / <code>.epub</code>, consulta capítulos públicos en MangaDex o conecta tu biblioteca personal en <strong>Suwayomi-Server</strong>.
                         </p>
                         <div className="d-flex flex-wrap justify-content-center gap-2">
                             <button
@@ -579,14 +928,24 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
                                 <span>Abrir .cbz / .zip / .epub</span>
                             </button>
                             {!isNovel && (
-                                <button
-                                    type="button"
-                                    onClick={loadMangaDexFeed}
-                                    className="mreader-pill-btn"
-                                >
-                                    <Globe size={14} />
-                                    <span>Buscar en MangaDex API</span>
-                                </button>
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={loadMangaDexFeed}
+                                        className="mreader-pill-btn"
+                                    >
+                                        <Globe size={14} />
+                                        <span>MangaDex API</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => void loadSuwayomiLibraryOrSources(false)}
+                                        className="mreader-pill-btn"
+                                    >
+                                        <Server size={14} />
+                                        <span>Mi Suwayomi</span>
+                                    </button>
+                                </>
                             )}
                         </div>
                     </div>
@@ -623,7 +982,12 @@ export const MangaReaderModal: React.FC<MangaReaderModalProps> = ({
                     {onChapterProgress && (activeComicPages.length > 0 || Boolean(currentNovelChapter)) && (
                         <button
                             type="button"
-                            onClick={() => recordChapterRead(activeChapterNumber)}
+                            onClick={() =>
+                                recordChapterRead(
+                                    activeChapterNumber,
+                                    source === 'suwayomi' ? selectedSwChapterId : null
+                                )
+                            }
                             className="mreader-pill-btn"
                             title="Sincronizar este capítulo como leído en Mi Lista"
                         >
