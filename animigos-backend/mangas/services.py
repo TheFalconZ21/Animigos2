@@ -804,19 +804,21 @@ def query_local_manga_fallback(params: dict) -> tuple[int, list[Manga]]:
         except Exception:
             pass
 
+    from django.db.models import F
+
     ordering = (params.get('ordering') or 'rank').strip()
     allowed_orderings = {
-        'rank': ('-rank_score', '-score', '-popularity'),
-        '-popularity': ('-popularity', '-score'),
+        'rank': (F('rank_score').desc(nulls_last=True), F('score').desc(nulls_last=True), '-popularity'),
+        '-popularity': ('-popularity', F('score').desc(nulls_last=True)),
         '-trending': ('-trending', '-popularity'),
-        '-score': ('-score', '-popularity'),
-        'score': ('score', '-popularity'),
-        '-start_year': ('-start_year', '-popularity'),
-        'start_year': ('start_year', '-popularity'),
+        '-score': (F('score').desc(nulls_last=True), '-popularity'),
+        'score': (F('score').asc(nulls_last=True), '-popularity'),
+        '-start_year': (F('start_year').desc(nulls_last=True), '-popularity'),
+        'start_year': (F('start_year').asc(nulls_last=True), '-popularity'),
         'title': ('title',),
         '-favourites': ('-favourites', '-popularity'),
     }
-    qs = qs.order_by(*allowed_orderings.get(ordering, ('-rank_score', '-popularity', '-score')))
+    qs = qs.order_by(*allowed_orderings.get(ordering, (F('rank_score').desc(nulls_last=True), '-popularity', F('score').desc(nulls_last=True))))
 
     total = qs.count()
     page = max(1, int(params.get('page') or 1))
