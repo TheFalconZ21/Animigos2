@@ -39,6 +39,7 @@ INSTALLED_APPS = [
 
     # Aplicaciones del proyecto Animigos
     'animes.apps.AnimesConfig',
+    'mangas.apps.MangasConfig',
     'groups.apps.GroupsConfig',
     'users.apps.UsersConfig',
 ]

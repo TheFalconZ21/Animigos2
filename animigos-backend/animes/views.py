@@ -922,6 +922,21 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         enriched_list = self._enrich_characters_with_user_favorites([found], request.user)
         return Response(enriched_list[0] if enriched_list else found)
 
+    @action(detail=False, methods=['get'], url_path=r'character/(?P<char_id>\d+)')
+    def unified_character_detail(self, request, char_id=None):
+        """
+        Endpoint unificado de personaje por ID global de AniList (`GET /api/animes/character/<char_id>/`).
+        Accesible desde Anime, Manga, Manhwa, Manhua y Novelas Ligeras, devolviendo biografía en español,
+        seiyuu/actores de voz, animeografía y mangaografía/novelas completas.
+        """
+        from core.services.fuentes_externas import obtener_detalle_personaje_unificado
+
+        data = obtener_detalle_personaje_unificado(int(char_id))
+        if not data:
+            return Response({'error': 'Personaje no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+        enriched_list = self._enrich_characters_with_user_favorites([dict(data)], request.user)
+        return Response(enriched_list[0] if enriched_list else data)
+
     @action(detail=False, methods=['get'])
     @cached_api_response(timeout=CACHE_TTL_LONG, prefix=CACHE_PREFIX_STUDIOS)
     def studios(self, request):

@@ -20,7 +20,7 @@
     </header>
 
     <p class="subtitle">
-      Sincroniza capítulos vistos en Crunchyroll y Netflix con tu lista de Animigos.
+      Auto-tracking en Crunchyroll/Netflix y puente sin CORS para Suwayomi-Server.
     </p>
 
     <div class="field">
@@ -47,6 +47,25 @@
       <button id="saveBtn" class="btn primary">Guardar</button>
       <button id="clearLogsBtn" class="btn ghost">Limpiar historial</button>
     </div>
+
+    <section class="bridge-card">
+      <div class="bridge-head">
+        <h2>Puente Suwayomi-Server</h2>
+        <span id="suwayomiBadge" class="bridge-badge">Listo (:4567)</span>
+      </div>
+      <div class="field">
+        <label for="suwayomiUrl">Host de Suwayomi (local o red/VPS)</label>
+        <input
+          id="suwayomiUrl"
+          type="url"
+          placeholder="http://127.0.0.1:4567"
+          autocomplete="off"
+        />
+      </div>
+      <div class="actions">
+        <button id="grantSuwayomiBtn" class="btn ghost">Autorizar host y probar</button>
+      </div>
+    </section>
 
     <div id="statusMsg" class="status" hidden></div>
 

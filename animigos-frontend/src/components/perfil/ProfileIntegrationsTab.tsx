@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+    BookOpen,
     Check,
     Copy,
     ExternalLink,
@@ -10,9 +11,21 @@ import {
     Loader2,
     Puzzle,
     RefreshCw,
+    Server,
     Unlink,
     Upload,
 } from 'lucide-react'
+import {
+    useSuwayomiConfig,
+    type SuwayomiAuthMode,
+} from '../../hooks/useSuwayomiConfig'
+import {
+    detectSuwayomiExtensionBridge,
+    testSuwayomiConnection,
+    type SuwayomiBridgeStatus,
+    type SuwayomiConnectionInfo,
+} from '../manga/reader/suwayomiClient'
+import { syncMangaFromAniList } from '../../services/mangaApi'
 import {
     disconnectAniList,
     disconnectMal,
@@ -46,6 +59,69 @@ export const ProfileIntegrationsTab: React.FC = () => {
     // Importador CSV Netflix
     const fileInputRef = useRef<HTMLInputElement>(null)
     const [netflixResult, setNetflixResult] = useState<NetflixImportResult | null>(null)
+
+    // Integración local Suwayomi-Server (Biblioteca Personal vía puente animigos-extension)
+    const { config: suwayomiCfg, saveConfig: saveSuwayomiCfg } = useSuwayomiConfig()
+    const [bridgeStatus, setBridgeStatus] = useState<SuwayomiBridgeStatus>({ available: false })
+    const [suwayomiInfo, setSuwayomiInfo] = useState<SuwayomiConnectionInfo | null>(null)
+    const [suwayomiError, setSuwayomiError] = useState<string | null>(null)
+
+    useEffect(() => {
+        let active = true
+        const checkBridge = async () => {
+            const st = await detectSuwayomiExtensionBridge(700)
+            if (active) setBridgeStatus(st)
+        }
+        void checkBridge()
+        const timer = window.setInterval(checkBridge, 6000)
+        return () => {
+            active = false
+            window.clearInterval(timer)
+        }
+    }, [])
+
+    const handleTestSuwayomi = async () => {
+        setBusyKey('suwayomi-test')
+        setSuwayomiError(null)
+        setSuwayomiInfo(null)
+        try {
+            const nextCfg = { ...suwayomiCfg, enabled: true }
+            saveSuwayomiCfg({ enabled: true })
+            const info = await testSuwayomiConnection(nextCfg)
+            setSuwayomiInfo(info)
+            setFeedback({
+                type: 'success',
+                text: `Conectado a ${info.serverName} ${info.version} (${info.sourcesCount} fuentes · ${info.libraryCount} obras en biblioteca).`,
+            })
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : 'No se pudo conectar con Suwayomi-Server.'
+            setSuwayomiError(msg)
+        } finally {
+            setBusyKey(null)
+        }
+    }
+
+    const handleSyncAniListManga = async () => {
+        const cleanUser = anilistUsername.trim()
+        if (!cleanUser && !status?.anilist?.connected) {
+            setFeedback({ type: 'error', text: 'Ingresa tu usuario de AniList (el mismo que usas en Mihon).' })
+            return
+        }
+        setBusyKey('al-manga-sync')
+        setFeedback(null)
+        try {
+            const res = await syncMangaFromAniList(cleanUser || undefined)
+            setFeedback({ type: 'success', text: res.message })
+            await loadStatus()
+        } catch (err) {
+            setFeedback({
+                type: 'error',
+                text: err instanceof Error ? err.message : 'Error sincronizando lecturas desde AniList.',
+            })
+        } finally {
+            setBusyKey(null)
+        }
+    }
 
     const loadStatus = async () => {
         try {
@@ -467,7 +543,17 @@ export const ProfileIntegrationsTab: React.FC = () => {
                         className="ml-btn ml-btn-acento ml-btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
                     >
                         <RefreshCw size={13} />
-                        <span>{busyKey === 'al-sync' ? 'Importando...' : 'Importar lista'}</span>
+                        <span>{busyKey === 'al-sync' ? 'Importando...' : 'Importar Animes'}</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleSyncAniListManga}
+                        disabled={busyKey !== null || (!anilistUsername.trim() && !status?.anilist?.connected)}
+                        className="ml-btn ml-btn-fantasma ml-btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
+                        title="Sincroniza tus lecturas de Manga/Manhwa/Novelas (ideal si usas Mihon con tracker de AniList)"
+                    >
+                        <BookOpen size={13} />
+                        <span>{busyKey === 'al-manga-sync' ? 'Sincronizando...' : 'Sync Manga (Mihon)'}</span>
                     </button>
                 </div>
 
@@ -608,6 +694,164 @@ export const ProfileIntegrationsTab: React.FC = () => {
                         Series escaneadas: {netflixResult.total_titles_scanned} · Animes encontrados:{' '}
                         {netflixResult.matched_animes} ({netflixResult.created} nuevos, {netflixResult.updated}{' '}
                         actualizados).
+                    </div>
+                )}
+            </div>
+
+            {/* 5. Suwayomi-Server (Biblioteca Personal de Manga vía Puente Local) */}
+            <div className="p-3" style={cardStyle}>
+                <div className="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+                    <div>
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
+                            <Server size={15} style={{ color: 'var(--perfil-acento)' }} />
+                            <span className="fw-bold text-white" style={{ fontSize: '0.88rem' }}>
+                                Suwayomi-Server (Biblioteca Personal)
+                            </span>
+                            <span
+                                className="badge rounded-pill"
+                                style={{
+                                    fontSize: '0.68rem',
+                                    background: bridgeStatus.available
+                                        ? 'rgba(34, 197, 94, 0.18)'
+                                        : 'rgba(245, 158, 11, 0.16)',
+                                    color: bridgeStatus.available ? '#86efac' : '#fcd34d',
+                                }}
+                            >
+                                {bridgeStatus.available
+                                    ? `Extensión Animigos detectada${bridgeStatus.version ? ` v${bridgeStatus.version}` : ''}`
+                                    : 'Extensión no detectada · Modo directo'}
+                            </span>
+                        </div>
+                        <p className="mb-0 mt-1" style={{ color: 'var(--perfil-text-muted)', fontSize: '0.75rem' }}>
+                            Conecta tu instancia propia de Suwayomi-Server al visor web ligero de Animigos. Tus credenciales se guardan únicamente en este navegador (<code>localStorage</code>).
+                        </p>
+                    </div>
+
+                    <label
+                        className="d-inline-flex align-items-center gap-2 small"
+                        style={{ color: '#e4e4e7', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 600 }}
+                    >
+                        <input
+                            type="checkbox"
+                            className="form-check-input m-0"
+                            checked={suwayomiCfg.enabled}
+                            onChange={(e) => saveSuwayomiCfg({ enabled: e.target.checked })}
+                        />
+                        <span>Habilitado</span>
+                    </label>
+                </div>
+
+                <div className="row g-2 mt-2">
+                    <div className="col-12 col-md-7">
+                        <label className="small d-block mb-1" style={{ color: 'var(--perfil-text-muted)', fontSize: '0.72rem' }}>
+                            URL de tu Suwayomi-Server
+                        </label>
+                        <input
+                            type="url"
+                            value={suwayomiCfg.serverUrl}
+                            onChange={(e) => saveSuwayomiCfg({ serverUrl: e.target.value })}
+                            placeholder="http://127.0.0.1:4567"
+                            className="form-control form-control-sm text-white"
+                            style={{
+                                background: 'var(--perfil-card)',
+                                borderColor: 'var(--perfil-border)',
+                                fontSize: '0.78rem',
+                            }}
+                        />
+                    </div>
+
+                    <div className="col-12 col-md-5">
+                        <label className="small d-block mb-1" style={{ color: 'var(--perfil-text-muted)', fontSize: '0.72rem' }}>
+                            Modo de autenticación
+                        </label>
+                        <select
+                            value={suwayomiCfg.authMode}
+                            onChange={(e) => saveSuwayomiCfg({ authMode: e.target.value as SuwayomiAuthMode })}
+                            className="form-select form-select-sm text-white"
+                            style={{
+                                background: 'var(--perfil-card)',
+                                borderColor: 'var(--perfil-border)',
+                                fontSize: '0.78rem',
+                            }}
+                        >
+                            <option value="none">Sin autenticación (NONE)</option>
+                            <option value="basic">HTTP Basic Auth (BASIC_AUTH)</option>
+                            <option value="simple_login">Login / JWT (UI_LOGIN / SIMPLE_LOGIN)</option>
+                        </select>
+                    </div>
+
+                    {suwayomiCfg.authMode !== 'none' && (
+                        <>
+                            <div className="col-12 col-sm-6">
+                                <input
+                                    type="text"
+                                    value={suwayomiCfg.username}
+                                    onChange={(e) => saveSuwayomiCfg({ username: e.target.value })}
+                                    placeholder="Usuario de Suwayomi"
+                                    autoComplete="off"
+                                    className="form-control form-control-sm text-white"
+                                    style={{
+                                        background: 'var(--perfil-card)',
+                                        borderColor: 'var(--perfil-border)',
+                                        fontSize: '0.78rem',
+                                    }}
+                                />
+                            </div>
+                            <div className="col-12 col-sm-6">
+                                <input
+                                    type="password"
+                                    value={suwayomiCfg.password}
+                                    onChange={(e) => saveSuwayomiCfg({ password: e.target.value })}
+                                    placeholder="Contraseña de Suwayomi"
+                                    autoComplete="new-password"
+                                    className="form-control form-control-sm text-white"
+                                    style={{
+                                        background: 'var(--perfil-card)',
+                                        borderColor: 'var(--perfil-border)',
+                                        fontSize: '0.78rem',
+                                    }}
+                                />
+                            </div>
+                        </>
+                    )}
+                </div>
+
+                <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2.5 pt-2 border-top" style={{ borderColor: 'var(--perfil-border)' }}>
+                    <label
+                        className="d-flex align-items-center gap-2 small m-0"
+                        style={{ color: 'var(--perfil-text-muted)', cursor: 'pointer', fontSize: '0.74rem' }}
+                    >
+                        <input
+                            type="checkbox"
+                            className="form-check-input m-0"
+                            checked={suwayomiCfg.syncReadBack}
+                            onChange={(e) => saveSuwayomiCfg({ syncReadBack: e.target.checked })}
+                        />
+                        <span>Marcar capítulos leídos también en Suwayomi al avanzar en el visor</span>
+                    </label>
+
+                    <button
+                        type="button"
+                        onClick={handleTestSuwayomi}
+                        disabled={busyKey !== null}
+                        className="ml-btn ml-btn-acento ml-btn-sm d-inline-flex align-items-center gap-1"
+                    >
+                        <RefreshCw size={13} />
+                        <span>{busyKey === 'suwayomi-test' ? 'Probando...' : 'Probar conexión'}</span>
+                    </button>
+                </div>
+
+                {suwayomiInfo && (
+                    <div className="mt-2 small" style={{ color: '#86efac', fontSize: '0.73rem' }}>
+                        ✓ <strong>{suwayomiInfo.serverName}</strong> {suwayomiInfo.version} ({suwayomiInfo.buildType}) ·{' '}
+                        {suwayomiInfo.sourcesCount} fuentes instaladas · {suwayomiInfo.libraryCount} mangas en tu biblioteca ·{' '}
+                        {suwayomiInfo.viaBridge ? 'vía puente Animigos Sync' : 'conexión directa'}
+                    </div>
+                )}
+
+                {suwayomiError && (
+                    <div className="mt-2 small" style={{ color: '#fca5a5', fontSize: '0.73rem' }}>
+                        {suwayomiError}
                     </div>
                 )}
             </div>

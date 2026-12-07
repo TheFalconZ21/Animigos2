@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react'
 import { navigate } from '../../utils/navigation'
 import {
     ArrowLeft,
+    BookOpen,
     Building2,
     Calendar,
     Heart,
@@ -37,6 +38,7 @@ import type { ApiAnimeData, EstadoLista } from '../../services/userListApi'
 import { ESCALA_NOTAS } from '../mi-lista/mi-lista-data'
 import { getTagDescription } from '../../shared/tagDescriptions'
 import { AnimeScoreHistoryChart } from './AnimeScoreHistoryChart'
+import { fetchMangasByAnime, type ApiMangaData } from '../../services/mangaApi'
 import './catalogo.css'
 
 interface AnimeProfileViewProps {
@@ -85,10 +87,22 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
     const [activeTab, setActiveTab] = useState<'details' | 'characters' | 'stats' | 'recommendations'>('details')
     const [selectedCharacter, setSelectedCharacter] = useState<AnimeCharacterItem | null>(null)
     const [selectedStaff, setSelectedStaff] = useState<(Partial<AnimeStaffMember> & { id: number }) | null>(null)
+    const [relatedMangas, setRelatedMangas] = useState<ApiMangaData[]>([])
 
     useEffect(() => {
         setSelectedCharacter(null)
         setSelectedStaff(null)
+        let active = true
+        fetchMangasByAnime(malId)
+            .then((items) => {
+                if (active) setRelatedMangas(items)
+            })
+            .catch(() => {
+                if (active) setRelatedMangas([])
+            })
+        return () => {
+            active = false
+        }
     }, [malId])
 
     // Si se navega desde la vitrina de Personajes Favoritos del perfil (/anime/:malId?character=:charId), abrir el personaje
@@ -681,6 +695,46 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                 <ExternalLink size={12} />
                                             </span>
                                         </a>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 2.6 Obra Original / Manga Relacionado (Cruce Bidireccional Anime <-> Manga) */}
+                        {relatedMangas.length > 0 && (
+                            <div className="anime-profile-panel">
+                                <div className="anime-profile-panel-title d-flex align-items-center gap-2">
+                                    <BookOpen size={13} color="#10b981" />
+                                    <span>Manga / Obra Original</span>
+                                </div>
+                                <div className="d-flex flex-column gap-2">
+                                    {relatedMangas.map((rm) => (
+                                        <button
+                                            key={rm.id || rm.anilist_id}
+                                            type="button"
+                                            onClick={() => {
+                                                navigate(`/manga/${rm.anilist_id || rm.id}`)
+                                                window.scrollTo({ top: 0, behavior: 'smooth' })
+                                            }}
+                                            className="d-flex align-items-center gap-2.5 p-2 rounded-3 text-start w-100"
+                                            style={{
+                                                background: 'rgba(16, 185, 129, 0.08)',
+                                                border: '1px solid rgba(16, 185, 129, 0.28)',
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            <img
+                                                src={rm.image_url}
+                                                alt={rm.title}
+                                                style={{ width: 38, height: 54, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }}
+                                            />
+                                            <div style={{ minWidth: 0 }}>
+                                                <div className="small fw-bold text-white text-truncate">{rm.title}</div>
+                                                <div style={{ fontSize: '0.7rem', color: '#34d399' }}>
+                                                    {rm.subtype_display} · Ver ficha de manga →
+                                                </div>
+                                            </div>
+                                        </button>
                                     ))}
                                 </div>
                             </div>

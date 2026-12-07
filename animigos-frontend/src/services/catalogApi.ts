@@ -388,6 +388,18 @@ export interface CharacterAnimeographyItem {
     season_year?: number | null
 }
 
+export interface CharacterMangaographyItem {
+    anilist_id: number
+    mal_id?: number | null
+    title: string
+    image_url: string
+    role: string
+    format?: string
+    format_display?: string
+    is_novel?: boolean
+    year?: number | null
+}
+
 export interface AnimeCharacterItem {
     id: number
     name: string
@@ -408,6 +420,7 @@ export interface AnimeCharacterItem {
     is_favourite?: boolean
     voice_actors: AnimeVoiceActor[]
     animeography?: CharacterAnimeographyItem[]
+    mangaography?: CharacterMangaographyItem[]
 }
 
 export interface AnimeStreamingPlatform {
@@ -567,6 +580,24 @@ export async function fetchAnimeCharacterDetail(
     charId: number
 ): Promise<AnimeCharacterItem | null> {
     const response = await fetch(`${API_BASE_URL}/animes/${malId}/character/${charId}/`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+    })
+    if (!response.ok) {
+        return null
+    }
+    return response.json()
+}
+
+/**
+ * Consulta la ficha unificada de un personaje por su ID global de AniList
+ * (compatible con Anime, Manga, Manhwa, Manhua y Novelas Ligeras)
+ */
+export async function fetchUnifiedCharacterDetail(
+    charId: number
+): Promise<AnimeCharacterItem | null> {
+    const response = await fetch(`${API_BASE_URL}/animes/character/${charId}/`, {
         method: 'GET',
         headers: getAuthHeaders(),
         credentials: 'include',

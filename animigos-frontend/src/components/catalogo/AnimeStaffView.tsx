@@ -28,6 +28,7 @@ interface AnimeStaffViewProps {
     initialStaff?: Partial<AnimeStaffMember> | null
     onBack: () => void
     onSelectAnime?: (nextMalId: number) => void
+    onSelectManga?: (mangaId: number) => void
     onSelectCharacter?: (malId: number, characterId: number) => void
 }
 

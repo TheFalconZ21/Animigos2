@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, sync_views, ranking_views, report_views, google_auth_views, feed_views, character_fav_views
+from . import views, sync_views, ranking_views, report_views, google_auth_views, feed_views, character_fav_views, manga_views
 
 urlpatterns = [
     path('register/', views.register_user, name='user-register'),
@@ -59,4 +59,12 @@ urlpatterns = [
     # Sistema de Personajes Favoritos reactivo en PostgreSQL
     path('favorite-characters/', character_fav_views.list_favorite_characters_view, name='user-favorite-characters'),
     path('favorite-characters/toggle/', character_fav_views.toggle_favorite_character_view, name='user-favorite-characters-toggle'),
+    # Sistema paralelo de Manga/Manhwa/Manhua (Mi Lista, Carpetas, Ranking y Agenda)
+    path('my-manga-list/', manga_views.user_my_manga_list_view, name='user-my-manga-list'),
+    path('my-manga-list/sync-anilist/', manga_views.user_sync_manga_anilist_view, name='user-my-manga-sync-anilist'),
+    path('my-manga-list/<uuid:entry_id>/', manga_views.user_my_manga_entry_detail_view, name='user-my-manga-entry-detail'),
+    path('my-manga-list/folders/', manga_views.user_my_manga_folders_view, name='user-my-manga-folders'),
+    path('my-manga-list/folders/<uuid:folder_id>/', manga_views.user_my_manga_folder_detail_view, name='user-my-manga-folder-detail'),
+    path('manga-ranking/', manga_views.user_manga_ranking_view, name='user-manga-ranking'),
+    path('manga-agenda/', manga_views.user_manga_agenda_view, name='user-manga-agenda'),
 ]

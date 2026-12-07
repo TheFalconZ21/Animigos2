@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, lazy, Suspense, type ComponentType } from 
 import { Users, Film, Sparkles } from 'lucide-react'
 import { Navbar } from './components/Navbar'
 import { PlatformSidebar, type PlatformView } from './components/PlatformSidebar'
+import { MediaModeSwitch, type MediaMode } from './components/MediaModeSwitch'
 import { LoginModal } from './components/LoginModal'
 import { DemographicsOnboardingModal } from './components/DemographicsOnboardingModal'
 import { AssociatedLinkSelectorModal } from './components/links/AssociatedLinkSelectorModal'
@@ -47,6 +48,12 @@ const PerfilView = lazyWithRetry(() => import('./components/perfil/PerfilView').
 const RecomendadorView = lazyWithRetry(() => import('./components/recomendador/RecomendadorView').then((m) => ({ default: m.RecomendadorView })))
 const TemporadasView = lazyWithRetry(() => import('./components/temporadas/TemporadasView').then((m) => ({ default: m.TemporadasView })))
 const RankingView = lazyWithRetry(() => import('./components/ranking/RankingView').then((m) => ({ default: m.RankingView })))
+const MangaCatalog = lazyWithRetry(() => import('./components/manga/MangaCatalog').then((m) => ({ default: m.MangaCatalog })))
+const MiListaManga = lazyWithRetry(() => import('./components/manga/MiListaManga').then((m) => ({ default: m.MiListaManga })))
+const MangaRankingView = lazyWithRetry(() => import('./components/manga/MangaRankingView').then((m) => ({ default: m.MangaRankingView })))
+const MangaCalendarioView = lazyWithRetry(() => import('./components/manga/MangaCalendarioView').then((m) => ({ default: m.MangaCalendarioView })))
+const MangaAgendaView = lazyWithRetry(() => import('./components/manga/MangaAgendaView').then((m) => ({ default: m.MangaAgendaView })))
+const MangaRecomendadorView = lazyWithRetry(() => import('./components/manga/MangaRecomendadorView').then((m) => ({ default: m.MangaRecomendadorView })))
 
 function isPrivatePath(path: string): boolean {
   return (
@@ -93,6 +100,15 @@ function App() {
   isAuthenticatedRef.current = isAuthenticated
 
   const [currentView, setCurrentView] = useState<PlatformView>('landing')
+  const [mediaMode, setMediaMode] = useState<MediaMode>(() => {
+    try {
+      const saved = sessionStorage.getItem('animigos_media_mode')
+      return saved === 'manga' || saved === 'novel' ? saved : 'anime'
+    } catch {
+      return 'anime'
+    }
+  })
+  const [selectedMangaId, setSelectedMangaId] = useState<number | null>(null)
   const [profileSubView, setProfileSubView] = useState<ProfileSubView | null>(null)
   const [visitedUsername, setVisitedUsername] = useState<string | undefined>(undefined)
   const [selectedAnimeId, setSelectedAnimeId] = useState<number | null>(null)
@@ -115,9 +131,31 @@ function App() {
     setCurrentView('catalogo')
   }
 
+  const handleMediaModeChange = (nextMode: MediaMode) => {
+    setMediaMode(nextMode)
+    try {
+      sessionStorage.setItem('animigos_media_mode', nextMode)
+    } catch {}
+    if (currentView === 'catalogo') {
+      setSelectedAnimeId(null)
+      setSelectedMangaId(null)
+    }
+  }
+
   const handleSelectAnime = (malId: number) => {
+    setMediaMode('anime')
+    setSelectedMangaId(null)
     setSelectedAnimeId(malId)
     navigate(`/anime/${malId}`)
+    setCurrentView('catalogo')
+  }
+
+  const handleSelectManga = (mangaId: number, forceNovel?: boolean) => {
+    const isNovelTarget = forceNovel ?? mediaMode === 'novel'
+    setMediaMode(isNovelTarget ? 'novel' : 'manga')
+    setSelectedAnimeId(null)
+    setSelectedMangaId(mangaId)
+    navigate(isNovelTarget ? `/novela/${mangaId}` : `/manga/${mangaId}`)
     setCurrentView('catalogo')
   }
 
@@ -141,10 +179,42 @@ function App() {
       if (path.startsWith('/anime/')) {
         const rawId = Number(path.slice('/anime/'.length).trim())
         if (Number.isFinite(rawId) && rawId > 0) {
+          setMediaMode('anime')
+          setSelectedMangaId(null)
           setSelectedAnimeId(rawId)
           setVisitedUsername(undefined)
           setCurrentView('catalogo')
         }
+      } else if (path.startsWith('/manga/')) {
+        const rawId = Number(path.slice('/manga/'.length).trim())
+        if (Number.isFinite(rawId) && rawId > 0) {
+          setMediaMode('manga')
+          setSelectedAnimeId(null)
+          setSelectedMangaId(rawId)
+          setVisitedUsername(undefined)
+          setCurrentView('catalogo')
+        }
+      } else if (path.startsWith('/novela/')) {
+        const rawId = Number(path.slice('/novela/'.length).trim())
+        if (Number.isFinite(rawId) && rawId > 0) {
+          setMediaMode('novel')
+          setSelectedAnimeId(null)
+          setSelectedMangaId(rawId)
+          setVisitedUsername(undefined)
+          setCurrentView('catalogo')
+        }
+      } else if (path === '/mangas') {
+        setMediaMode('manga')
+        setSelectedAnimeId(null)
+        setSelectedMangaId(null)
+        setVisitedUsername(undefined)
+        setCurrentView('catalogo')
+      } else if (path === '/novelas') {
+        setMediaMode('novel')
+        setSelectedAnimeId(null)
+        setSelectedMangaId(null)
+        setVisitedUsername(undefined)
+        setCurrentView('catalogo')
       } else if (path === '/agenda' || path === '/pendientes') {
         setSelectedAnimeId(null)
         setVisitedUsername(undefined)
@@ -382,21 +452,53 @@ function App() {
       case 'catalogo':
         return (
           <div className="py-2">
-            <AnimeCatalog
-              initialAnimeId={selectedAnimeId}
-              initialPage={catalogPage}
-              initialSearch={catalogSearchQuery}
-              initialYear={catalogInitialFilters.year}
-              initialSeason={catalogInitialFilters.season}
-              initialGenre={catalogInitialFilters.genre}
-              initialOrdering={catalogInitialFilters.ordering}
-            />
+            {!selectedAnimeId && !selectedMangaId && (
+              <MediaModeSwitch
+                mode={mediaMode}
+                onChange={handleMediaModeChange}
+                contextLabel={
+                  mediaMode === 'novel'
+                    ? 'Catálogo de Novelas Ligeras'
+                    : mediaMode === 'manga'
+                      ? 'Catálogo Unificado de Manga · Manhwa · Manhua'
+                      : 'Catálogo Maestro de Anime'
+                }
+              />
+            )}
+            {mediaMode === 'manga' || mediaMode === 'novel' ? (
+              <MangaCatalog
+                key={mediaMode}
+                mode={mediaMode}
+                initialMangaId={selectedMangaId}
+                initialSearch={catalogSearchQuery}
+                onSelectAnime={handleSelectAnime}
+              />
+            ) : (
+              <AnimeCatalog
+                initialAnimeId={selectedAnimeId}
+                initialPage={catalogPage}
+                initialSearch={catalogSearchQuery}
+                initialYear={catalogInitialFilters.year}
+                initialSeason={catalogInitialFilters.season}
+                initialGenre={catalogInitialFilters.genre}
+                initialOrdering={catalogInitialFilters.ordering}
+              />
+            )}
           </div>
         )
       case 'recomendador':
         return (
           <div className="py-2">
-            <RecomendadorView />
+            <MediaModeSwitch
+              mode={mediaMode}
+              onChange={handleMediaModeChange}
+              contextLabel="Elige si buscas Anime, Manga o Novelas Ligeras"
+            />
+            {mediaMode === 'manga' || mediaMode === 'novel' ? (
+              <MangaRecomendadorView mode={mediaMode} onOpenMangaDetail={handleSelectManga} />
+            ) : (
+              <RecomendadorView />
+            )}
           </div>
         )
       case 'temporadas':
@@ -418,21 +520,99 @@ function App() {
       case 'tablon':
         return <Tablon />
       case 'calendario':
-        return <Calendario onOpenAnimeDetail={(malId) => handleSelectAnime(malId)} />
+        return (
+          <div>
+            <MediaModeSwitch
+              mode={mediaMode}
+              onChange={handleMediaModeChange}
+              contextLabel={
+                mediaMode === 'novel'
+                  ? 'Publicaciones semanales de Novelas Ligeras'
+                  : mediaMode === 'manga'
+                    ? 'Publicaciones semanales de Manga y Manhwa'
+                    : 'Calendario semanal de emisión de Anime'
+              }
+            />
+            {mediaMode === 'manga' || mediaMode === 'novel' ? (
+              <MangaCalendarioView mode={mediaMode} onOpenMangaDetail={handleSelectManga} />
+            ) : (
+              <Calendario onOpenAnimeDetail={(malId) => handleSelectAnime(malId)} />
+            )}
+          </div>
+        )
       case 'ranking':
-        return <RankingView />
+        return (
+          <div>
+            <MediaModeSwitch
+              mode={mediaMode}
+              onChange={handleMediaModeChange}
+              contextLabel={
+                mediaMode === 'novel'
+                  ? 'Ranking de lectura de Novelas Ligeras'
+                  : mediaMode === 'manga'
+                    ? 'Ranking de usuarios por capítulos de Manga leídos'
+                    : 'Ranking de usuarios por horas de anime vistas'
+              }
+            />
+            {mediaMode === 'manga' || mediaMode === 'novel' ? <MangaRankingView mode={mediaMode} /> : <RankingView />}
+          </div>
+        )
       case 'agenda':
         return (
-          <div className="py-4">
-            <AgendaView onOpenAnimeDetail={(malId) => handleSelectAnime(malId)} />
+          <div className="py-2">
+            <MediaModeSwitch
+              mode={mediaMode}
+              onChange={handleMediaModeChange}
+              contextLabel={
+                mediaMode === 'novel'
+                  ? 'Capítulos de Novelas Ligeras pendientes'
+                  : mediaMode === 'manga'
+                    ? 'Capítulos de Manga pendientes por leer'
+                    : 'Episodios pendientes por ver'
+              }
+            />
+            {mediaMode === 'manga' || mediaMode === 'novel' ? (
+              <MangaAgendaView mode={mediaMode} onOpenMangaDetail={handleSelectManga} />
+            ) : (
+              <div className="py-2">
+                <AgendaView onOpenAnimeDetail={(malId) => handleSelectAnime(malId)} />
+              </div>
+            )}
           </div>
         )
       case 'mi-lista':
         return (
-          <MiLista
-            visitedUsername={visitedUsername}
-            onOpenAnimeDetail={(malId) => handleSelectAnime(malId)}
-          />
+          <div>
+            {!visitedUsername && (
+              <MediaModeSwitch
+                mode={mediaMode}
+                onChange={handleMediaModeChange}
+                contextLabel={
+                  mediaMode === 'novel'
+                    ? 'Mi Biblioteca de Novelas Ligeras'
+                    : mediaMode === 'manga'
+                      ? 'Mi Biblioteca de Manga y Manhwa'
+                      : 'Mi Lista de Anime'
+                }
+              />
+            )}
+            {(mediaMode === 'manga' || mediaMode === 'novel') && !visitedUsername ? (
+              <MiListaManga
+                mode={mediaMode}
+                onOpenMangaDetail={handleSelectManga}
+                onExploreCatalog={() => {
+                  setSelectedMangaId(null)
+                  navigate(mediaMode === 'novel' ? '/novelas' : '/mangas')
+                  setCurrentView('catalogo')
+                }}
+              />
+            ) : (
+              <MiLista
+                visitedUsername={visitedUsername}
+                onOpenAnimeDetail={(malId) => handleSelectAnime(malId)}
+              />
+            )}
+          </div>
         )
       case 'perfil':
         return (

@@ -347,3 +347,65 @@ class UserFavoriteCharacter(models.Model):
     def __str__(self):
         return f"{self.user.username} ♥ {self.character_name} ({self.character_id})"
 
+
+
+
+class UserMangaFolder(models.Model):
+    """
+    Carpetas personalizadas para organizar la lista personal de Manga/Manhwa/Manhua.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='manga_folders')
+    name = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        unique_together = ['user', 'name']
+
+    def __str__(self):
+        return f"Carpeta Manga '{self.name}' de {self.user.username}"
+
+
+class UserMangaEntry(models.Model):
+    """
+    Entrada individual de la biblioteca personal de Manga, Manhwa, Manhua y Pornhwa de un usuario.
+    """
+    STATUS_CHOICES = [
+        ('leyendo', 'Leyendo'),
+        ('leido', 'Leído'),
+        ('pendiente', 'Pendiente'),
+        ('esperando', 'Esperando publicación'),
+        ('dropeado', 'Dropeado'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='manga_entries')
+    manga = models.ForeignKey('mangas.Manga', on_delete=models.CASCADE, related_name='user_entries')
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pendiente', db_index=True)
+    score = models.IntegerField(null=True, blank=True, help_text="Nota personal del 1 al 10")
+    chapters_read = models.IntegerField(default=0)
+    volumes_read = models.IntegerField(default=0)
+    is_favorite = models.BooleanField(default=False)
+
+    folder = models.ForeignKey(
+        UserMangaFolder,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='entries',
+    )
+    tags = models.JSONField(default=list, blank=True)
+    notes = models.TextField(blank=True, default='')
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+        unique_together = ['user', 'manga']
+
+    def __str__(self):
+        return f"{self.user.username} - {self.manga.title} ({self.status})"

@@ -171,3 +171,137 @@ class ExternalReferenceMedia(models.Model):
         return f"{icon} {self.title} ({self.release_year})"
 
 
+class Character(models.Model):
+    """
+    Ficha persistente unificada de Personaje (clave global: AniList Character.id).
+    Compartida entre Anime, Manga, Manhwa, Manhua y Novelas Ligeras para autonomía offline-safe.
+    """
+    anilist_id = models.IntegerField(primary_key=True)
+    name = models.CharField(max_length=255, db_index=True)
+    native_name = models.CharField(max_length=255, blank=True, default='')
+    alternative_names = models.JSONField(default=list, blank=True)
+    image_url = models.TextField(blank=True, default='')
+    role = models.CharField(max_length=32, blank=True, default='SUPPORTING')
+    role_display = models.CharField(max_length=64, blank=True, default='Secundario')
+    favourites = models.IntegerField(default=0, db_index=True)
+    age = models.CharField(max_length=64, blank=True, default='')
+    gender = models.CharField(max_length=64, blank=True, default='')
+    birthday = models.CharField(max_length=64, blank=True, default='')
+    blood_type = models.CharField(max_length=32, blank=True, default='')
+    description = models.TextField(blank=True, default='')
+    description_es = models.TextField(blank=True, default='')
+    animeography = models.JSONField(default=list, blank=True)
+    mangaography = models.JSONField(default=list, blank=True)
+    voice_actors = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Personaje Unificado"
+        verbose_name_plural = "Personajes Unificados"
+        ordering = ['-favourites', 'name']
+
+    def to_payload(self) -> dict:
+        return {
+            'id': self.anilist_id,
+            'name': self.name,
+            'native_name': self.native_name,
+            'alternative_names': self.alternative_names or [],
+            'image_url': self.image_url,
+            'role': self.role,
+            'role_display': self.role_display,
+            'favourites': self.favourites,
+            'base_favourites': self.favourites,
+            'age': self.age,
+            'gender': self.gender,
+            'birthday': self.birthday,
+            'blood_type': self.blood_type,
+            'description': self.description,
+            'description_es': self.description_es,
+            'animeography': self.animeography or [],
+            'mangaography': self.mangaography or [],
+            'voice_actors': self.voice_actors or [],
+        }
+
+    def __str__(self):
+        return f"{self.name} (AL:{self.anilist_id})"
+
+
+class StaffPerson(models.Model):
+    """
+    Ficha persistente unificada de Seiyuu / Actor de Voz / Mangaka / Autor / Staff
+    (clave global: AniList Staff.id), incluyendo redes sociales y Wikipedia cacheados en BD.
+    """
+    anilist_id = models.IntegerField(primary_key=True)
+    name = models.CharField(max_length=255, db_index=True)
+    native_name = models.CharField(max_length=255, blank=True, default='')
+    alternative_names = models.JSONField(default=list, blank=True)
+    language = models.CharField(max_length=64, blank=True, default='')
+    language_display = models.CharField(max_length=64, blank=True, default='')
+    image_url = models.TextField(blank=True, default='')
+    occupations = models.JSONField(default=list, blank=True)
+    gender = models.CharField(max_length=64, blank=True, default='')
+    age = models.CharField(max_length=64, blank=True, default='')
+    birthday = models.CharField(max_length=64, blank=True, default='')
+    hometown = models.CharField(max_length=255, blank=True, default='')
+    blood_type = models.CharField(max_length=32, blank=True, default='')
+    years_active = models.JSONField(default=list, blank=True)
+    favourites = models.IntegerField(default=0, db_index=True)
+    description = models.TextField(blank=True, default='')
+    description_es = models.TextField(blank=True, default='')
+    wikipedia = models.JSONField(null=True, blank=True)
+    social_links = models.JSONField(default=list, blank=True)
+    voice_works = models.JSONField(default=list, blank=True)
+    production_works = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Staff / Seiyuu / Autor"
+        verbose_name_plural = "Staff / Seiyuu / Autores"
+        ordering = ['-favourites', 'name']
+
+    def to_payload(self) -> dict:
+        return {
+            'id': self.anilist_id,
+            'name': self.name,
+            'native_name': self.native_name,
+            'alternative_names': self.alternative_names or [],
+            'language': self.language,
+            'language_display': self.language_display,
+            'image_url': self.image_url,
+            'occupations': self.occupations or [],
+            'gender': self.gender,
+            'age': self.age,
+            'birthday': self.birthday,
+            'hometown': self.hometown,
+            'blood_type': self.blood_type,
+            'years_active': self.years_active or [],
+            'favourites': self.favourites,
+            'description': self.description,
+            'description_es': self.description_es,
+            'wikipedia': self.wikipedia,
+            'social_links': self.social_links or [],
+            'voice_works': self.voice_works or [],
+            'production_works': self.production_works or [],
+        }
+
+    def __str__(self):
+        return f"{self.name} (AL:{self.anilist_id})"
+
+
+class ExternalSnapshot(models.Model):
+    """
+    Snapshot persistente en BD para feeds dinámicos (calendario semanal de anime,
+    próximos lanzamientos, noticias RSS) que sobrevive reinicios y caídas de APIs externas.
+    """
+    key = models.CharField(max_length=120, primary_key=True)
+    payload = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Snapshot Externo"
+        verbose_name_plural = "Snapshots Externos"
+
+    def __str__(self):
+        return f"{self.key} ({self.updated_at:%Y-%m-%d %H:%M})"
+
+

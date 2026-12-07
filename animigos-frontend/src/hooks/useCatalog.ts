@@ -11,6 +11,7 @@ import {
     fetchAnimeRelations,
     fetchAnimeCharactersStreaming,
     fetchAnimeCharacterDetail,
+    fetchUnifiedCharacterDetail,
     fetchAnimeStaffDetail,
     fetchFavoriteCharacters,
     toggleFavoriteCharacter,
@@ -158,6 +159,21 @@ export function useAnimeCharacterDetailQuery(malId: number | null, charId: numbe
             return fetchAnimeCharacterDetail(malId, charId)
         },
         enabled: Boolean(malId && malId > 0 && charId && charId > 0),
+        staleTime: 1000 * 60 * 60,
+    })
+}
+
+/**
+ * Hook unificado para la vista de personaje desde Anime, Manga o Novela Ligera
+ */
+export function useUnifiedCharacterDetailQuery(charId: number | null) {
+    return useQuery<AnimeCharacterItem | null, Error>({
+        queryKey: ['animes', 'unified-character', charId],
+        queryFn: () => {
+            if (!charId) return Promise.resolve(null)
+            return fetchUnifiedCharacterDetail(charId)
+        },
+        enabled: Boolean(charId && charId > 0),
         staleTime: 1000 * 60 * 60,
     })
 }

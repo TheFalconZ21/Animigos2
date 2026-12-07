@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Animigos Sync — Crunchyroll & Netflix Auto-Tracker",
-  "version": "1.0.0",
-  "description": "Detecta automáticamente los capítulos de anime que ves en Crunchyroll y Netflix y los sincroniza con tu lista de Animigos (y tus cuentas vinculadas de MAL/AniList).",
+  "name": "Animigos Sync — Auto-Tracker & Suwayomi Bridge",
+  "version": "1.1.0",
+  "description": "Sincroniza automáticamente capítulos vistos en Crunchyroll y Netflix con Animigos y actúa como puente local sin CORS para tu biblioteca personal en Suwayomi-Server.",
   "permissions": [
     "storage"
   ],
@@ -11,8 +11,14 @@
     "https://www.animigos.app/*",
     "http://localhost:8000/*",
     "http://127.0.0.1:8000/*",
+    "http://localhost:4567/*",
+    "http://127.0.0.1:4567/*",
     "https://www.crunchyroll.com/*",
     "https://www.netflix.com/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -22,6 +28,17 @@
     "default_popup": "popup.html"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://www.animigos.app/*",
+        "http://localhost:5173/*",
+        "http://127.0.0.1:5173/*"
+      ],
+      "js": [
+        "content_animigos_bridge.js"
+      ],
+      "run_at": "document_start"
+    },
     {
       "matches": [
         "https://www.crunchyroll.com/*"

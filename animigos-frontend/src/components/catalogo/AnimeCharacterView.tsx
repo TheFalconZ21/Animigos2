@@ -1,19 +1,21 @@
 import React, { useState } from 'react'
-import { ArrowLeft, ExternalLink, Eye, EyeOff, Film, Heart, Loader2, Mic, User } from 'lucide-react'
+import { ArrowLeft, BookOpen, ExternalLink, Eye, EyeOff, Film, Heart, Loader2, Mic, User } from 'lucide-react'
 import {
-    useAnimeCharacterDetailQuery,
+    useUnifiedCharacterDetailQuery,
     useFavoriteCharactersQuery,
     useToggleFavoriteCharacterMutation,
 } from '../../hooks/useCatalog'
 import { useAuth } from '../../context/AuthContext'
+import { navigate } from '../../utils/navigation'
 import type { AnimeCharacterItem, AnimeVoiceActor } from '../../services/catalogApi'
 
 interface AnimeCharacterViewProps {
-    malId: number
+    malId?: number
     animeTitle: string
     initialCharacter: AnimeCharacterItem
     onBack: () => void
     onSelectAnime?: (nextMalId: number) => void
+    onSelectManga?: (anilistId: number, isNovel?: boolean) => void
     onSelectStaff?: (va: AnimeVoiceActor) => void
 }
 
@@ -23,15 +25,16 @@ interface AnimeCharacterViewProps {
  * y actores de doblaje / seiyuu con sus fotografías e idioma.
  */
 export const AnimeCharacterView: React.FC<AnimeCharacterViewProps> = ({
-    malId,
+    malId = 0,
     animeTitle,
     initialCharacter,
     onBack,
     onSelectAnime,
+    onSelectManga,
     onSelectStaff,
 }) => {
     const { isAuthenticated } = useAuth()
-    const { data: detailedChar, isFetching } = useAnimeCharacterDetailQuery(malId, initialCharacter.id)
+    const { data: detailedChar, isFetching } = useUnifiedCharacterDetailQuery(initialCharacter.id)
     const { data: myFavChars = [] } = useFavoriteCharactersQuery(undefined, isAuthenticated)
     const toggleFavMutation = useToggleFavoriteCharacterMutation()
     const character = detailedChar || initialCharacter
@@ -322,6 +325,8 @@ export const AnimeCharacterView: React.FC<AnimeCharacterViewProps> = ({
                                         onClick={() => {
                                             if (onSelectAnime) {
                                                 onSelectAnime(item.mal_id)
+                                            } else {
+                                                navigate(`/anime/${item.mal_id}`)
                                             }
                                         }}
                                         role="button"
@@ -357,6 +362,71 @@ export const AnimeCharacterView: React.FC<AnimeCharacterViewProps> = ({
                                                 style={{ fontSize: '0.7rem' }}
                                             >
                                                 {item.role} {item.season_year ? `· ${item.season_year}` : ''}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Mangaografía & Novelas Ligeras */}
+                    {character.mangaography && character.mangaography.length > 0 && (
+                        <div className="anime-profile-panel">
+                            <div className="anime-profile-panel-title d-flex align-items-center gap-2">
+                                <BookOpen size={13} />
+                                <span>Manga &amp; Novelas Ligeras</span>
+                            </div>
+                            <div className="d-flex flex-column gap-2">
+                                {character.mangaography.map((item) => (
+                                    <div
+                                        key={item.anilist_id}
+                                        onClick={() => {
+                                            if (onSelectManga) {
+                                                onSelectManga(item.anilist_id, item.is_novel)
+                                            } else {
+                                                navigate(
+                                                    item.is_novel
+                                                        ? `/novela/${item.anilist_id}`
+                                                        : `/manga/${item.anilist_id}`
+                                                )
+                                            }
+                                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                                        }}
+                                        role="button"
+                                        tabIndex={0}
+                                        className="d-flex align-items-center gap-2 p-2 rounded-2"
+                                        style={{
+                                            cursor: 'pointer',
+                                            background: 'rgba(255,255,255,0.025)',
+                                            border: '1px solid rgba(255,255,255,0.06)',
+                                            transition: 'background 0.15s ease',
+                                        }}
+                                    >
+                                        <img
+                                            src={item.image_url}
+                                            alt={item.title}
+                                            style={{
+                                                width: 38,
+                                                height: 52,
+                                                objectFit: 'cover',
+                                                borderRadius: 6,
+                                                flexShrink: 0,
+                                            }}
+                                        />
+                                        <div className="overflow-hidden">
+                                            <div
+                                                className="small fw-semibold text-white text-truncate"
+                                                style={{ fontSize: '0.78rem' }}
+                                            >
+                                                {item.title}
+                                            </div>
+                                            <div
+                                                className="small text-secondary"
+                                                style={{ fontSize: '0.7rem' }}
+                                            >
+                                                {item.format_display || 'Manga'} · {item.role}{' '}
+                                                {item.year ? `· ${item.year}` : ''}
                                             </div>
                                         </div>
                                     </div>

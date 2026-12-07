@@ -138,6 +138,24 @@ def obtener_horario_semanal(dias: int = 7) -> list[Emision]:
             break
         time.sleep(0.4)  # AniList limita a ~90 peticiones por minuto
 
+    if emisiones:
+        try:
+            from animes.models import ExternalSnapshot
+            ExternalSnapshot.objects.update_or_create(
+                key=f'anime_schedule_week_{dias}',
+                defaults={'payload': {'items': emisiones}},
+            )
+        except Exception:
+            pass
+        return emisiones
+
+    try:
+        from animes.models import ExternalSnapshot
+        snap = ExternalSnapshot.objects.filter(key=f'anime_schedule_week_{dias}').first()
+        if snap and isinstance(snap.payload, dict) and snap.payload.get('items'):
+            return snap.payload['items']
+    except Exception:
+        pass
     return emisiones
 
 
@@ -502,7 +520,26 @@ def obtener_proximos_lanzamientos(dias: int = 90) -> list[Lanzamiento]:
             break
         time.sleep(0.4)
 
-    return sorted(lanzamientos, key=lambda l: (l['release_date'], -l['popularity']))
+    ordered = sorted(lanzamientos, key=lambda l: (l['release_date'], -l['popularity']))
+    if ordered:
+        try:
+            from animes.models import ExternalSnapshot
+            ExternalSnapshot.objects.update_or_create(
+                key=f'anime_upcoming_{dias}',
+                defaults={'payload': {'items': ordered}},
+            )
+        except Exception:
+            pass
+        return ordered
+
+    try:
+        from animes.models import ExternalSnapshot
+        snap = ExternalSnapshot.objects.filter(key=f'anime_upcoming_{dias}').first()
+        if snap and isinstance(snap.payload, dict) and snap.payload.get('items'):
+            return snap.payload['items']
+    except Exception:
+        pass
+    return ordered
 
 
 # ---------------------------------------------------------------------------
@@ -638,9 +675,30 @@ def obtener_noticias() -> list[Noticia]:
 
     noticias = [n for lista, _ in resultados for n in lista]
     errores = [e for _, lista in resultados for e in lista]
-    if not noticias and errores:
+    if noticias:
+        ordered = sorted(noticias, key=lambda n: n['published_at'] or 0, reverse=True)
+        try:
+            from animes.models import ExternalSnapshot
+            ExternalSnapshot.objects.update_or_create(
+                key='news_rss_feed',
+                defaults={'payload': {'items': ordered}},
+            )
+        except Exception:
+            pass
+        return ordered
+
+    # Fallback autónomo a BD si todas las fuentes RSS/WP fallaron
+    try:
+        from animes.models import ExternalSnapshot
+        snap = ExternalSnapshot.objects.filter(key='news_rss_feed').first()
+        if snap and isinstance(snap.payload, dict) and snap.payload.get('items'):
+            return snap.payload['items']
+    except Exception:
+        pass
+
+    if errores:
         raise errores[0]
-    return sorted(noticias, key=lambda n: n['published_at'] or 0, reverse=True)
+    return []
 
 
 RELATION_TYPE_NAMES = {
@@ -1343,18 +1401,25 @@ def _extract_social_and_wiki_links(raw_desc: str, full_name: str, native_name: s
     return social_links, wiki_info
 
 
-def obtener_detalle_staff(staff_id: int) -> dict | None:
+def obtener_detalle_staff(staff_id: int, force_refresh: bool = False) -> dict | None:
     """
     Obtiene la ficha dedicada de un actor de voz / seiyuu, mangaka / autor, director,
-    productor o trabajador de anime desde AniList GraphQL + Wikipedia.
-    Incluye biografía traducida al español, redes sociales, enlace a Wikipedia,
-    personajes interpretados (doblaje/seiyuu) y obras donde ha trabajado o tiene autoría.
+    productor o trabajador de anime (DB-first en `StaffPerson` -> AniList + Wikipedia -> persistencia).
     """
     from django.core.cache import cache
-    cache_key = f"staff_detail_v3_{staff_id}"
-    cached = cache.get(cache_key)
-    if cached:
-        return cached
+    from animes.models import StaffPerson
+
+    sid = int(staff_id)
+    cache_key = f"staff_detail_v3_{sid}"
+    if not force_refresh:
+        cached = cache.get(cache_key)
+        if cached:
+            return cached
+        db_obj = StaffPerson.objects.filter(anilist_id=sid).first()
+        if db_obj:
+            payload_db = db_obj.to_payload()
+            cache.set(cache_key, payload_db, timeout=60 * 60 * 24 * 7)
+            return payload_db
 
     consulta = """
     query ($id: Int) {
@@ -1594,7 +1659,240 @@ def obtener_detalle_staff(staff_id: int) -> dict | None:
             'voice_works': voice_works,
             'production_works': production_works,
         }
+        try:
+            StaffPerson.objects.update_or_create(
+                anilist_id=sid,
+                defaults={
+                    'name': full_name[:255],
+                    'native_name': native_name[:255],
+                    'alternative_names': alt_names[:5],
+                    'language': lang[:64],
+                    'language_display': lang_display[:64],
+                    'image_url': image_url,
+                    'occupations': occupations,
+                    'gender': result['gender'][:64],
+                    'age': result['age'][:64],
+                    'birthday': birthday[:64],
+                    'hometown': result['hometown'][:255],
+                    'blood_type': result['blood_type'][:32],
+                    'years_active': years_active,
+                    'favourites': result['favourites'],
+                    'description': clean_desc,
+                    'description_es': desc_es,
+                    'wikipedia': wiki_info,
+                    'social_links': social_links,
+                    'voice_works': voice_works,
+                    'production_works': production_works,
+                },
+            )
+        except Exception:
+            pass
         cache.set(cache_key, result, timeout=60 * 60 * 24 * 7)
+        return result
+    except Exception:
+        return None
+
+
+def obtener_detalle_personaje_unificado(char_id: int, force_refresh: bool = False) -> dict | None:
+    """
+    Obtiene la ficha unificada de un personaje por su ID global de AniList (`Character.id`),
+    usando estrategia DB-first (`animes.Character`) para autonomía offline-safe.
+    """
+    from django.core.cache import cache
+    from animes.models import Character
+
+    cid = int(char_id)
+    cache_key = f'animigos:unified_character:v1:{cid}'
+    if not force_refresh:
+        cached = cache.get(cache_key)
+        if cached:
+            return cached
+        db_obj = Character.objects.filter(anilist_id=cid).first()
+        if db_obj:
+            payload_db = db_obj.to_payload()
+            cache.set(cache_key, payload_db, timeout=60 * 60 * 24)
+            return payload_db
+
+    query = """
+    query ($id: Int) {
+      Character(id: $id) {
+        id
+        name { full native alternative }
+        image { large medium }
+        description(asHtml: false)
+        gender
+        age
+        bloodType
+        dateOfBirth { month day }
+        favourites
+        media(sort: [POPULARITY_DESC], perPage: 30) {
+          edges {
+            characterRole
+            voiceActors(sort: [RELEVANCE, ID]) {
+              id
+              name { full native }
+              languageV2
+              image { large medium }
+            }
+            node {
+              id
+              idMal
+              type
+              format
+              countryOfOrigin
+              title { romaji english }
+              coverImage { large medium }
+              seasonYear
+              startDate { year }
+              averageScore
+            }
+          }
+        }
+      }
+    }
+    """
+    try:
+        resp = _post_json(ANILIST_URL, {'query': query, 'variables': {'id': cid}})
+        ch = (resp.get('data') or {}).get('Character')
+        if not ch:
+            return None
+
+        names = ch.get('name') or {}
+        full_name = names.get('full') or 'Personaje'
+        native_name = names.get('native') or ''
+        alt_names = [a.strip() for a in (names.get('alternative') or []) if a and a.strip()]
+        imgs = ch.get('image') or {}
+        image_url = imgs.get('large') or imgs.get('medium') or ''
+        raw_desc = _clean_character_description(ch.get('description') or '')
+        desc_es = _translate_description_es(raw_desc) if raw_desc else ''
+        dob = ch.get('dateOfBirth') or {}
+        birthday = f"{dob['day']}/{dob['month']}" if dob.get('day') and dob.get('month') else ''
+
+        edges = ((ch.get('media') or {}).get('edges')) or []
+        animeography: list[dict] = []
+        mangaography: list[dict] = []
+        voice_actors: list[dict] = []
+        seen_anime: set[int] = set()
+        seen_manga: set[int] = set()
+        seen_va: set[tuple[int, str]] = set()
+        primary_role = 'SUPPORTING'
+
+        for edge in edges:
+            role_raw = (edge.get('characterRole') or 'SUPPORTING').upper()
+            if role_raw == 'MAIN':
+                primary_role = 'MAIN'
+            role_display = CHARACTER_ROLE_NAMES.get(role_raw, role_raw.title())
+            node = edge.get('node') or {}
+            mtype = (node.get('type') or '').upper()
+            ntitles = node.get('title') or {}
+            title = ntitles.get('romaji') or ntitles.get('english') or ''
+            ncover = (node.get('coverImage') or {}).get('large') or (node.get('coverImage') or {}).get('medium') or ''
+            fmt = (node.get('format') or '').upper()
+            country = (node.get('countryOfOrigin') or 'JP').upper()
+            year = node.get('seasonYear') or (node.get('startDate') or {}).get('year')
+
+            if mtype == 'ANIME':
+                mal_id = node.get('idMal')
+                if mal_id and mal_id not in seen_anime:
+                    seen_anime.add(mal_id)
+                    animeography.append({
+                        'mal_id': mal_id,
+                        'anilist_id': node.get('id'),
+                        'title': title,
+                        'image_url': ncover,
+                        'role': role_display,
+                        'season_year': year,
+                    })
+                for va in (edge.get('voiceActors') or []):
+                    va_id = va.get('id')
+                    va_lang = va.get('languageV2') or 'Japanese'
+                    if not va_id or (va_id, va_lang) in seen_va:
+                        continue
+                    seen_va.add((va_id, va_lang))
+                    va_names = va.get('name') or {}
+                    va_imgs = va.get('image') or {}
+                    lang_es = VA_LANGUAGE_NAMES.get(va_lang, va_lang) if 'VA_LANGUAGE_NAMES' in globals() else va_lang
+                    voice_actors.append({
+                        'id': va_id,
+                        'name': va_names.get('full') or '',
+                        'native_name': va_names.get('native') or '',
+                        'language': va_lang,
+                        'language_display': lang_es,
+                        'image_url': va_imgs.get('large') or va_imgs.get('medium') or '',
+                    })
+            elif mtype == 'MANGA':
+                al_id = node.get('id')
+                if al_id and al_id not in seen_manga:
+                    seen_manga.add(al_id)
+                    is_novel = fmt == 'NOVEL'
+                    if is_novel:
+                        fmt_label = 'Novela Ligera'
+                    elif country == 'KR':
+                        fmt_label = 'Manhwa'
+                    elif country in ('CN', 'TW', 'HK'):
+                        fmt_label = 'Manhua'
+                    else:
+                        fmt_label = 'One-Shot' if fmt == 'ONE_SHOT' else 'Manga'
+                    mangaography.append({
+                        'anilist_id': al_id,
+                        'mal_id': node.get('idMal'),
+                        'title': title,
+                        'image_url': ncover,
+                        'role': role_display,
+                        'format': fmt,
+                        'format_display': fmt_label,
+                        'is_novel': is_novel,
+                        'year': year,
+                    })
+
+        # Priorizar Japonés y Español en actores de voz
+        voice_actors.sort(key=lambda v: (0 if v['language'] == 'Japanese' else (1 if v['language'] == 'Spanish' else 2)))
+
+        result = {
+            'id': ch.get('id') or cid,
+            'name': full_name,
+            'native_name': native_name,
+            'alternative_names': alt_names[:6],
+            'image_url': image_url,
+            'role': primary_role,
+            'role_display': CHARACTER_ROLE_NAMES.get(primary_role, 'Principal' if primary_role == 'MAIN' else 'Secundario'),
+            'favourites': ch.get('favourites') or 0,
+            'base_favourites': ch.get('favourites') or 0,
+            'age': str(ch.get('age') or '').strip(),
+            'gender': str(ch.get('gender') or '').strip(),
+            'birthday': birthday,
+            'blood_type': str(ch.get('bloodType') or '').strip(),
+            'description': raw_desc,
+            'description_es': desc_es,
+            'animeography': animeography[:16],
+            'mangaography': mangaography[:16],
+            'voice_actors': voice_actors[:12],
+        }
+        try:
+            Character.objects.update_or_create(
+                anilist_id=cid,
+                defaults={
+                    'name': full_name[:255],
+                    'native_name': native_name[:255],
+                    'alternative_names': alt_names[:6],
+                    'image_url': image_url,
+                    'role': primary_role[:32],
+                    'role_display': result['role_display'][:64],
+                    'favourites': result['favourites'],
+                    'age': result['age'][:64],
+                    'gender': result['gender'][:64],
+                    'birthday': birthday[:64],
+                    'blood_type': result['blood_type'][:32],
+                    'description': raw_desc,
+                    'description_es': desc_es,
+                    'animeography': result['animeography'],
+                    'mangaography': result['mangaography'],
+                    'voice_actors': result['voice_actors'],
+                },
+            )
+        except Exception:
+            pass
+        cache.set(cache_key, result, timeout=60 * 60 * 24)
         return result
     except Exception:
         return None

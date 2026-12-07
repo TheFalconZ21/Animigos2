@@ -12,16 +12,6 @@ from users.models import Profile
 
 ADMIN_USERS = [
     {
-        'email': 'J.carmonao@udd.cl',
-        'username': 'jcarmonao',
-        'display_name': 'J. Carmona',
-    },
-    {
-        'email': 'agustingarridop@gmail.com',
-        'username': 'agustingarridop',
-        'display_name': 'Agustín Garrido',
-    },
-    {
         'email': 'mfalcong@udd.cl',
         'username': 'mfalcong',
         'display_name': 'M. Falcón',
