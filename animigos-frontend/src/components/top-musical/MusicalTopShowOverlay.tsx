@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
-import { Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
+import { Loader2, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
 import type { MusicalTopEntryItem } from '../../services/musicalTopApi'
 import './top-musical.css'
 
@@ -18,9 +18,11 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
     const showContainerRef = useRef<HTMLDivElement | null>(null)
     const showVideoRefs = useRef<[HTMLVideoElement | null, HTMLVideoElement | null]>([null, null])
     const showLayerRefs = useRef<[HTMLDivElement | null, HTMLDivElement | null]>([null, null])
+    const videoCleanupRefs = useRef<[(() => void) | null, (() => void) | null]>([null, null])
 
     const [showPaused, setShowPaused] = useState(false)
     const [showFinished, setShowFinished] = useState(false)
+    const [bufferingLabel, setBufferingLabel] = useState<string | null>(null)
     const [showOverlayVisible, setShowOverlayVisible] = useState(false)
     const [showOverlayData, setShowOverlayData] = useState<{
         rank: number
@@ -38,6 +40,7 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         fading: boolean
         preIdx: number
         preDone: boolean
+        onPreloadReady: (() => void) | null
         tickId: number | null
         rampId: number | null
         finTimeoutId: number | null
@@ -50,10 +53,19 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         fading: false,
         preIdx: -1,
         preDone: false,
+        onPreloadReady: null,
         tickId: null,
         rampId: null,
         finTimeoutId: null,
     })
+
+    const cleanupVideoSlot = useCallback((slot: 0 | 1) => {
+        const fn = videoCleanupRefs.current[slot]
+        if (fn) {
+            fn()
+            videoCleanupRefs.current[slot] = null
+        }
+    }, [])
 
     const clearShowTimers = useCallback(() => {
         const st = showStateRef.current
@@ -63,7 +75,106 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         st.tickId = null
         st.rampId = null
         st.finTimeoutId = null
-    }, [])
+        st.onPreloadReady = null
+        cleanupVideoSlot(0)
+        cleanupVideoSlot(1)
+    }, [cleanupVideoSlot])
+
+    /**
+     * Carga un video en el slot dado, hace seek REAL a startSec y espera a que el navegador
+     * tenga buffer disponible en esa posición (seeked + HAVE_FUTURE_DATA / canplay),
+     * con timeout de seguridad para evitar congelamientos.
+     */
+    const prepareVideoSlot = useCallback(
+        (
+            slot: 0 | 1,
+            url: string,
+            startSec: number,
+            opts: { muted: boolean; volume: number },
+            onReady: () => void,
+            onFail?: () => void
+        ) => {
+            cleanupVideoSlot(slot)
+            const vid = showVideoRefs.current[slot]
+            if (!vid) {
+                onFail?.()
+                return
+            }
+
+            let settled = false
+            const finish = (ok: boolean) => {
+                if (settled) return
+                settled = true
+                cleanup()
+                if (ok) onReady()
+                else onFail?.()
+            }
+
+            const onCanPlayAfterSeek = () => {
+                if (vid.readyState >= 3) {
+                    finish(true)
+                }
+            }
+
+            const onSeeked = () => {
+                if (vid.readyState >= 3) {
+                    finish(true)
+                } else {
+                    vid.addEventListener('canplay', onCanPlayAfterSeek)
+                    vid.addEventListener('canplaythrough', onCanPlayAfterSeek)
+                }
+            }
+
+            const onLoadedMetadata = () => {
+                const targetTime =
+                    vid.duration && Number.isFinite(vid.duration)
+                        ? Math.max(0, Math.min(startSec, Math.max(0, vid.duration - 0.5)))
+                        : Math.max(0, startSec)
+
+                if (targetTime > 0.15) {
+                    vid.addEventListener('seeked', onSeeked, { once: true })
+                    try {
+                        vid.currentTime = targetTime
+                    } catch {
+                        finish(true)
+                    }
+                } else if (vid.readyState >= 3) {
+                    finish(true)
+                } else {
+                    vid.addEventListener('canplay', onCanPlayAfterSeek)
+                    vid.addEventListener('canplaythrough', onCanPlayAfterSeek)
+                }
+            }
+
+            const onError = () => finish(false)
+
+            // Timeout de seguridad (14s): si ya hay al menos metadatos/frames, reproduce igual; si no, falla limpio
+            const timeoutId = window.setTimeout(() => {
+                if (vid.readyState >= 2) finish(true)
+                else finish(false)
+            }, 14000)
+
+            const cleanup = () => {
+                window.clearTimeout(timeoutId)
+                vid.removeEventListener('loadedmetadata', onLoadedMetadata)
+                vid.removeEventListener('seeked', onSeeked)
+                vid.removeEventListener('canplay', onCanPlayAfterSeek)
+                vid.removeEventListener('canplaythrough', onCanPlayAfterSeek)
+                vid.removeEventListener('error', onError)
+            }
+            videoCleanupRefs.current[slot] = cleanup
+
+            vid.pause()
+            vid.muted = opts.muted
+            vid.volume = opts.volume
+            vid.preload = 'auto'
+            vid.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
+            vid.addEventListener('error', onError, { once: true })
+            vid.src = url
+            vid.load()
+        },
+        [cleanupVideoSlot]
+    )
 
     const setLayerStyle = (k: 0 | 1, on: boolean, secs: number) => {
         const el = showLayerRefs.current[k]
@@ -99,6 +210,7 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         })
         setShowPaused(false)
         setShowFinished(false)
+        setBufferingLabel(null)
         setShowOverlayVisible(false)
         if (document.fullscreenElement) {
             document.exitFullscreen().catch(() => {})
@@ -110,6 +222,8 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         (secs = 1.4) => {
             const st = showStateRef.current
             st.fading = true
+            st.onPreloadReady = null
+            setBufferingLabel(null)
             if (st.tickId) window.clearInterval(st.tickId)
             st.tickId = null
 
@@ -135,32 +249,51 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         [exitShow]
     )
 
-    const preloadShowIndex = useCallback((idx: number) => {
-        const st = showStateRef.current
-        if (idx < 0 || idx >= st.order.length) return
-        st.preIdx = idx
-        st.preDone = false
-        const standby: 0 | 1 = st.act === 0 ? 1 : 0
-        const vid = showVideoRefs.current[standby]
-        if (!vid) return
-        const { it } = st.order[idx]
-        vid.muted = true
-        vid.volume = 0
-        vid.src = it.video_url
-        vid.load()
+    /**
+     * Precarga el siguiente clip en el <video> inactivo desde el segundo 0 del clip actual.
+     * Si el crossfade ya estaba esperando a que termine, dispara el callback de inmediato.
+     */
+    const preloadShowIndex = useCallback(
+        (idx: number) => {
+            const st = showStateRef.current
+            if (idx < 0 || idx >= st.order.length) return
+            if (st.preIdx === idx) return // Ya está precargando o precargado
 
-        const onCanPlay = () => {
-            try {
-                vid.currentTime = it.start_sec
-            } catch {
-                // noop
-            }
-            vid.pause()
-            st.preDone = true
-            vid.removeEventListener('canplay', onCanPlay)
-        }
-        vid.addEventListener('canplay', onCanPlay)
-    }, [])
+            st.preIdx = idx
+            st.preDone = false
+            const standby: 0 | 1 = st.act === 0 ? 1 : 0
+            const { it } = st.order[idx]
+
+            prepareVideoSlot(
+                standby,
+                it.video_url,
+                it.start_sec,
+                { muted: true, volume: 0 },
+                () => {
+                    if (st.preIdx !== idx) return
+                    const vid = showVideoRefs.current[standby]
+                    if (vid) vid.pause()
+                    st.preDone = true
+                    const pendingCb = st.onPreloadReady
+                    if (pendingCb) {
+                        st.onPreloadReady = null
+                        pendingCb()
+                    }
+                },
+                () => {
+                    // Si falló la precarga, marcamos done para que el crossfade no se trabe y pueda avanzar
+                    if (st.preIdx !== idx) return
+                    st.preDone = true
+                    const pendingCb = st.onPreloadReady
+                    if (pendingCb) {
+                        st.onPreloadReady = null
+                        pendingCb()
+                    }
+                }
+            )
+        },
+        [prepareVideoSlot]
+    )
 
     const crossfadeToNext = useCallback(
         (secs: number) => {
@@ -181,10 +314,11 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
             }
 
             const runBlend = () => {
+                setBufferingLabel(null)
                 nextVid.muted = false
                 nextVid.volume = 0
                 try {
-                    if (Math.abs(nextVid.currentTime - nextEntry.it.start_sec) > 0.6) {
+                    if (Math.abs(nextVid.currentTime - nextEntry.it.start_sec) > 0.8) {
                         nextVid.currentTime = nextEntry.it.start_sec
                     }
                 } catch {
@@ -212,30 +346,29 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
                         st.preIdx = -1
                         st.preDone = false
                         st.fading = false
+                        // Precarga inmediata del siguiente clip (aprovechando toda la duración del clip actual)
+                        if (st.pos + 1 < st.order.length) {
+                            preloadShowIndex(st.pos + 1)
+                        }
                     }
                 }, 40)
             }
 
             if (st.preIdx === st.pos + 1 && st.preDone) {
+                // Ya estaba 100% precargado y posicionado en start_sec -> cambio instantáneo sin pausa
                 runBlend()
+            } else if (st.preIdx === st.pos + 1 && !st.preDone) {
+                // Ya estaba descargando en segundo plano: NO reiniciar la descarga, solo esperar que termine
+                setBufferingLabel(`Cargando #${nextEntry.rank}...`)
+                st.onPreloadReady = runBlend
             } else {
-                nextVid.muted = true
-                nextVid.volume = 0
-                nextVid.src = nextEntry.it.video_url
-                nextVid.load()
-                const onReady = () => {
-                    nextVid.removeEventListener('canplay', onReady)
-                    try {
-                        nextVid.currentTime = nextEntry.it.start_sec
-                    } catch {
-                        // noop
-                    }
-                    runBlend()
-                }
-                nextVid.addEventListener('canplay', onReady)
+                // Caso borde: no había empezado la precarga todavía
+                setBufferingLabel(`Cargando #${nextEntry.rank}...`)
+                st.onPreloadReady = runBlend
+                preloadShowIndex(st.pos + 1)
             }
         },
-        [finishShow]
+        [finishShow, preloadShowIndex]
     )
 
     const startShowAt = useCallback(
@@ -247,6 +380,7 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
             st.paused = false
             st.preIdx = -1
             st.preDone = false
+            st.onPreloadReady = null
             setShowPaused(false)
             setShowFinished(false)
 
@@ -264,45 +398,63 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
             if (!v0) return
 
             const entry = st.order[index]
-            v0.muted = false
-            v0.volume = 1
-            v0.src = entry.it.video_url
-            v0.load()
+            setBufferingLabel(`Cargando #${entry.rank}...`)
 
-            const onReady = () => {
-                v0.removeEventListener('canplay', onReady)
-                try {
-                    v0.currentTime = entry.it.start_sec
-                } catch {
-                    // noop
-                }
-                v0.play().catch(() => {})
-                setLayerStyle(0, true, 1.0)
-                updateShowOverlay(entry)
+            prepareVideoSlot(
+                0,
+                entry.it.video_url,
+                entry.it.start_sec,
+                { muted: false, volume: 1 },
+                () => {
+                    setBufferingLabel(null)
+                    v0.play().catch(() => {})
+                    setLayerStyle(0, true, 1.0)
+                    updateShowOverlay(entry)
 
-                st.tickId = window.setInterval(() => {
-                    if (st.paused || st.fading) return
-                    const activeVid = showVideoRefs.current[st.act]
-                    if (!activeVid) return
-                    const curEntry = st.order[st.pos]
-                    if (!curEntry) return
-                    const fadeVal = Math.min(st.fadeSecBase, curEntry.it.length_sec / 2)
-                    const rem = curEntry.it.start_sec + curEntry.it.length_sec - activeVid.currentTime
-                    if (st.pos + 1 < st.order.length && st.preIdx !== st.pos + 1 && rem <= fadeVal + 5) {
-                        preloadShowIndex(st.pos + 1)
+                    // Precargar INMEDIATAMENTE el siguiente clip mientras se reproduce este
+                    if (index + 1 < st.order.length) {
+                        preloadShowIndex(index + 1)
                     }
-                    if (rem <= fadeVal || activeVid.ended) {
-                        if (st.pos + 1 < st.order.length) {
-                            crossfadeToNext(fadeVal)
-                        } else {
-                            finishShow(fadeVal)
+
+                    st.tickId = window.setInterval(() => {
+                        if (st.paused || st.fading) return
+                        const activeVid = showVideoRefs.current[st.act]
+                        if (!activeVid) return
+                        const curEntry = st.order[st.pos]
+                        if (!curEntry) return
+
+                        // Si el video activo está esperando buffer, no avanzar el corte antes de tiempo
+                        if (activeVid.readyState < 3 && !activeVid.ended) return
+
+                        const fadeVal = Math.min(st.fadeSecBase, curEntry.it.length_sec / 2)
+                        const rem = curEntry.it.start_sec + curEntry.it.length_sec - activeVid.currentTime
+
+                        // Respaldo por si aún no se disparó la precarga del siguiente
+                        if (st.pos + 1 < st.order.length && st.preIdx !== st.pos + 1) {
+                            preloadShowIndex(st.pos + 1)
                         }
+
+                        if (rem <= fadeVal || activeVid.ended) {
+                            if (st.pos + 1 < st.order.length) {
+                                crossfadeToNext(fadeVal)
+                            } else {
+                                finishShow(fadeVal)
+                            }
+                        }
+                    }, 140)
+                },
+                () => {
+                    // Si el video actual falló al cargar, pasar automáticamente al siguiente para no congelar el Top
+                    setBufferingLabel(null)
+                    if (index + 1 < st.order.length) {
+                        startShowAt(index + 1)
+                    } else {
+                        finishShow(0.6)
                     }
-                }, 140)
-            }
-            v0.addEventListener('canplay', onReady)
+                }
+            )
         },
-        [clearShowTimers, crossfadeToNext, finishShow, preloadShowIndex]
+        [clearShowTimers, crossfadeToNext, finishShow, preloadShowIndex, prepareVideoSlot]
     )
 
     const toggleShowPause = useCallback(() => {
@@ -405,6 +557,32 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
                     preload="auto"
                 />
             </div>
+
+            {bufferingLabel && !showFinished && (
+                <div
+                    style={{
+                        position: 'absolute',
+                        top: 20,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 8,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '0.45rem 0.95rem',
+                        borderRadius: 999,
+                        background: 'rgba(12, 12, 22, 0.85)',
+                        border: '1px solid rgba(255, 77, 125, 0.45)',
+                        color: '#f2f2f7',
+                        fontSize: '0.84rem',
+                        fontWeight: 700,
+                        backdropFilter: 'blur(6px)',
+                    }}
+                >
+                    <Loader2 size={15} className="spin" style={{ color: 'var(--theme-acento, #ff4d7d)' }} />
+                    {bufferingLabel}
+                </div>
+            )}
 
             {showOverlayData && !showFinished && (
                 <div className={`tm-show-info ${showOverlayVisible ? 'in' : 'out'}`}>
