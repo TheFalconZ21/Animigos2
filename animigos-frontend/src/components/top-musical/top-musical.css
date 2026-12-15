@@ -550,3 +550,75 @@
     background: rgba(250, 204, 21, 0.16);
     color: #fde047;
 }
+
+.tm-badge-mix {
+    background: rgba(168, 85, 247, 0.22);
+    color: #d8b4fe;
+    border: 1px solid rgba(168, 85, 247, 0.45);
+}
+
+/* Pop-ups modales centrados (Exportar MP4, Nuevo Top, Compartir) */
+.tm-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    background: rgba(6, 6, 14, 0.76);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    animation: tmFadeIn 0.18s ease-out;
+}
+
+.tm-modal {
+    width: 100%;
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: linear-gradient(145deg, rgba(26, 26, 42, 0.98), rgba(16, 16, 28, 0.99));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 18px;
+    padding: 1.45rem 1.55rem;
+    color: #f2f2f7;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 77, 125, 0.14);
+    animation: tmPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes tmFadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes tmPopIn {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* Notificación flotante (Toast) */
+.tm-toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 3200;
+    background: rgba(20, 20, 34, 0.96);
+    border: 1px solid var(--theme-acento, #ff4d7d);
+    color: #ffffff;
+    padding: 0.72rem 1.15rem;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    animation: tmPopIn 0.2s ease-out;
+}
