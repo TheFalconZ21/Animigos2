@@ -11,8 +11,8 @@ HEADERS = {
 }
 
 PAGE_QUERY = """
-query ($first: Int!, $page: Int!) {
-  animePagination(first: $first, page: $page) {
+query ($first: Int!, $page: Int!, $sort: [AnimeSort!], $year: Int) {
+  animePagination(first: $first, page: $page, sort: $sort, year: $year) {
     paginatorInfo {
       currentPage
       lastPage
@@ -226,17 +226,34 @@ class Command(BaseCommand):
         parser.add_argument('--max-pages', type=int, default=0, help='Máximo de páginas a procesar (0 = todas)')
         parser.add_argument('--page-size', type=int, default=50, help='Animes por página (default: 50, máx: 100)')
         parser.add_argument('--delay', type=float, default=1.1, help='Segundos de pausa entre peticiones (default: 1.1)')
+        parser.add_argument(
+            '--sort',
+            type=str,
+            default='',
+            help='Orden opcional de AnimeThemes GraphQL (ej. UPDATED_AT_DESC, CREATED_AT_DESC, YEAR_DESC, ID)',
+        )
+        parser.add_argument(
+            '--year',
+            type=int,
+            default=0,
+            help='Filtrar solo animes de un año específico (0 = todos)',
+        )
 
     def handle(self, *args, **options):
         start_page = max(1, int(options['start_page']))
         max_pages = max(0, int(options['max_pages']))
         page_size = max(10, min(100, int(options['page_size'])))
-        delay = max(0.3, float(options['delay']))
+        delay = max(0.15, float(options['delay']))
+        sort_val = str(options.get('sort') or '').strip().upper()
+        year_val = int(options.get('year') or 0)
 
         existing_mal_ids = set(Anime.objects.values_list('mal_id', flat=True))
+        mode_desc = f'sort={sort_val}' if sort_val else 'catálogo completo'
+        if year_val > 0:
+            mode_desc += f', year={year_val}'
         self.stdout.write(
             self.style.MIGRATE_HEADING(
-                f'Iniciando sincronización AnimeThemes.moe (catálogo local: {len(existing_mal_ids)} animes)...'
+                f'Iniciando sincronización AnimeThemes.moe ({mode_desc} | catálogo local: {len(existing_mal_ids)} animes)...'
             )
         )
 
@@ -250,12 +267,18 @@ class Command(BaseCommand):
             if max_pages and pages_done >= max_pages:
                 break
 
+            gql_vars = {'first': page_size, 'page': page}
+            if sort_val:
+                gql_vars['sort'] = [sort_val]
+            if year_val > 0:
+                gql_vars['year'] = year_val
+
             resp_json = None
             for attempt in range(4):
                 try:
                     resp = requests.post(
                         ANIMETHEMES_GRAPHQL_URL,
-                        json={'query': PAGE_QUERY, 'variables': {'first': page_size, 'page': page}},
+                        json={'query': PAGE_QUERY, 'variables': gql_vars},
                         headers=HEADERS,
                         timeout=30,
                     )

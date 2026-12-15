@@ -4,6 +4,7 @@ import json
 import re
 import time
 import urllib.request
+from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.core.cache import cache
 from django.db import transaction
@@ -42,12 +43,18 @@ class Command(BaseCommand):
             action='store_true',
             help='Modo simulación: consulta sin guardar cambios en la base de datos'
         )
+        parser.add_argument(
+            '--skip-themes',
+            action='store_true',
+            help='Omitir la sincronización incremental de Openings/Endings desde AnimeThemes.moe'
+        )
 
     def handle(self, *args, **options):
         scope = options['scope']
         pages = options['pages']
         delay = options['delay']
         dry_run = options['dry_run']
+        skip_themes = options['skip_themes']
 
         today = datetime.date.today()
         # Fecha de referencia del corte mensual (primer día del mes corriente)
@@ -242,6 +249,23 @@ class Command(BaseCommand):
 
                 page_idx += 1
                 time.sleep(delay)
+
+        if not dry_run and not skip_themes:
+            self.stdout.write(self.style.MIGRATE_HEADING(
+                "\nSincronizando Openings y Endings recientes desde AnimeThemes.moe..."
+            ))
+            try:
+                call_command(
+                    'sync_animethemes',
+                    sort='UPDATED_AT_DESC',
+                    max_pages=6,
+                    page_size=50,
+                    delay=0.25,
+                    stdout=self.stdout,
+                    stderr=self.stderr,
+                )
+            except Exception as exc:
+                self.stderr.write(f"  Error sincronizando AnimeThemes.moe: {exc}")
 
         if not dry_run:
             cache.clear()
