@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { navigate } from '../../utils/navigation'
-import { MessagesSquare, Newspaper } from 'lucide-react'
+import { MessagesSquare, Music2, Newspaper } from 'lucide-react'
 import { useTablon } from '../../hooks/useTablon'
 import { useHorario } from '../../hooks/useCalendario'
 import { useAhora } from '../../hooks/useAhora'
@@ -14,6 +14,7 @@ import { PostFeedbackDialog } from './PostFeedbackDialog'
 import { SalasLateral } from './SalasLateral'
 import { PublicarDialog, type Borrador, type ModoPublicar } from './PublicarDialog'
 import { PestanaNoticias } from './PestanaNoticias'
+import { PestanaRankingsMusicales } from './PestanaRankingsMusicales'
 import { HoyEnEmision } from './HoyEnEmision'
 import { AgendaInicioWidget } from './AgendaInicioWidget'
 import { BannerRotativo } from './BannerRotativo'
@@ -29,7 +30,7 @@ import './tablon.css'
 // las piezas propias del tablón con el prefijo tb-.
 // ============================================================
 
-type Seccion = 'actividad' | 'noticias'
+type Seccion = 'actividad' | 'noticias' | 'rankings-musicales'
 
 const FILTROS: { id: FiltroTablon; label: string; soloConSesion?: boolean }[] = [
     { id: 'todo', label: 'Todo' },
@@ -165,6 +166,7 @@ export function Tablon() {
                                 [
                                     ['actividad', 'Actividad', tablon.actividades.length, MessagesSquare],
                                     ['noticias', 'Noticias', tablon.noticias.length, Newspaper],
+                                    ['rankings-musicales', 'Rankings Musicales', 0, Music2],
                                 ] as const
                             ).map(([id, label, num, Icono]) => (
                                 <button key={id} type="button" role="tab" className="ml-tab" aria-selected={seccion === id} onClick={() => setSeccion(id)}>
@@ -183,6 +185,8 @@ export function Tablon() {
                                 onActualizar={tablon.refrescarNoticias}
                             />
                         )}
+
+                        {seccion === 'rankings-musicales' && <PestanaRankingsMusicales />}
 
                         {seccion === 'actividad' && (
                             <div className="ml-panel">

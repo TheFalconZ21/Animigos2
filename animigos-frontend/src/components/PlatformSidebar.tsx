@@ -11,6 +11,7 @@ import {
     CalendarCheck,
     LogIn,
     Trophy,
+    Music2,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { AnimigosLogo } from './AnimigosLogo'
@@ -25,6 +26,7 @@ export type PlatformView =
     | 'temporadas'
     | 'agenda'
     | 'mi-lista'
+    | 'top-musical'
     | 'sala'
     | 'tablon'
     | 'calendario'
@@ -158,6 +160,14 @@ export const PlatformSidebar: React.FC<PlatformSidebarProps> = ({
                               hash: 'mi-lista',
                               requiresAuth: true,
                               description: 'Seguimiento personal y notas de animes'
+                          },
+                          {
+                              id: 'top-musical' as PlatformView,
+                              label: 'Mi Top Musical',
+                              icon: <Music2 size={17} />,
+                              hash: 'top-musical',
+                              requiresAuth: true,
+                              description: 'Tops de openings y endings con reproductor crossfade'
                           }
                       ]
                     : []),

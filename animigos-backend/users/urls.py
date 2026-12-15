@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, sync_views, ranking_views, report_views, google_auth_views, feed_views, character_fav_views, manga_views
+from . import views, sync_views, ranking_views, report_views, google_auth_views, feed_views, character_fav_views, manga_views, musical_top_views
 
 urlpatterns = [
     path('register/', views.register_user, name='user-register'),
@@ -67,4 +67,15 @@ urlpatterns = [
     path('my-manga-list/folders/<uuid:folder_id>/', manga_views.user_my_manga_folder_detail_view, name='user-my-manga-folder-detail'),
     path('manga-ranking/', manga_views.user_manga_ranking_view, name='user-manga-ranking'),
     path('manga-agenda/', manga_views.user_manga_agenda_view, name='user-manga-agenda'),
+    # Mi Top Musical (Openings & Endings desde AnimeThemes.moe + Tops compartibles)
+    path('musical-themes/search/', musical_top_views.search_musical_themes_view, name='musical-themes-search'),
+    path('musical-tops/community/', musical_top_views.community_musical_tops_view, name='community-musical-tops'),
+    path('musical-tops/', musical_top_views.user_musical_tops_view, name='user-musical-tops'),
+    path('musical-tops/shared/<str:share_slug>/', musical_top_views.shared_musical_top_view, name='shared-musical-top'),
+    path('musical-tops/<uuid:top_id>/', musical_top_views.user_musical_top_detail_view, name='user-musical-top-detail'),
+    path('musical-tops/<uuid:top_id>/like/', musical_top_views.toggle_musical_top_like_view, name='user-musical-top-like'),
+    path('musical-tops/<uuid:top_id>/share/', musical_top_views.share_musical_top_to_feed_view, name='user-musical-top-share'),
+    path('musical-tops/<uuid:top_id>/export-video/', musical_top_views.start_musical_top_video_export_view, name='user-musical-top-export-video'),
+    path('musical-tops/exports/<str:job_id>/status/', musical_top_views.musical_top_video_export_status_view, name='musical-top-export-status'),
+    path('musical-tops/exports/<str:job_id>/download/', musical_top_views.musical_top_video_export_download_view, name='musical-top-export-download'),
 ]

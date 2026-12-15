@@ -348,8 +348,6 @@ class UserFavoriteCharacter(models.Model):
         return f"{self.user.username} ♥ {self.character_name} ({self.character_id})"
 
 
-
-
 class UserMangaFolder(models.Model):
     """
     Carpetas personalizadas para organizar la lista personal de Manga/Manhwa/Manhua.
@@ -399,7 +397,6 @@ class UserMangaEntry(models.Model):
     )
     tags = models.JSONField(default=list, blank=True)
     notes = models.TextField(blank=True, default='')
-
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -409,3 +406,42 @@ class UserMangaEntry(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.manga.title} ({self.status})"
+
+
+class UserMusicalTop(models.Model):
+    """
+    Top musical creado por un usuario (Openings, Endings o Mixto) con fragmentos de video
+    de AnimeThemes.moe, duración/inicio de cada clip y transición crossfade compartible.
+    """
+    CATEGORY_CHOICES = [
+        ('OP', 'Top Openings'),
+        ('ED', 'Top Endings'),
+        ('MIX', 'Top Mixto (OP + ED)'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='musical_tops')
+    title = models.CharField(max_length=160, default='Mi Top Openings')
+    description = models.TextField(blank=True, default='')
+    category = models.CharField(max_length=8, choices=CATEGORY_CHOICES, default='OP', db_index=True)
+    fade_seconds = models.PositiveSmallIntegerField(default=3)
+    is_public = models.BooleanField(default=True, db_index=True)
+    share_slug = models.CharField(max_length=24, unique=True, db_index=True, blank=True)
+    items = models.JSONField(default=list, blank=True)
+    likes_by = models.JSONField(default=list, blank=True)
+    views_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Top Musical de Usuario"
+        verbose_name_plural = "Tops Musicales de Usuarios"
+        ordering = ['-updated_at']
+
+    def save(self, *args, **kwargs):
+        if not self.share_slug:
+            self.share_slug = uuid.uuid4().hex[:10]
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.title} (@{self.user.username}) [{self.category}]"

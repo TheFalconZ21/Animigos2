@@ -305,3 +305,45 @@ class ExternalSnapshot(models.Model):
         return f"{self.key} ({self.updated_at:%Y-%m-%d %H:%M})"
 
 
+class AnimeTheme(models.Model):
+    """
+    Opening (OP) o Ending (ED) de un anime sincronizado desde AnimeThemes.moe (GraphQL).
+    Almacena canción, artistas, link de video .webm (priorizando NC/sin créditos) y audio .ogg.
+    """
+    THEME_TYPE_CHOICES = [
+        ('OP', 'Opening'),
+        ('ED', 'Ending'),
+    ]
+
+    animethemes_id = models.IntegerField(unique=True, db_index=True)
+    anime = models.ForeignKey(Anime, on_delete=models.CASCADE, related_name='themes')
+    animethemes_slug = models.CharField(max_length=255, blank=True, default='')
+    theme_type = models.CharField(max_length=4, choices=THEME_TYPE_CHOICES, default='OP', db_index=True)
+    sequence = models.PositiveSmallIntegerField(default=1)
+    slug = models.CharField(max_length=24, blank=True, default='OP1')
+    song_title = models.CharField(max_length=400, blank=True, default='', db_index=True)
+    song_title_native = models.CharField(max_length=400, blank=True, default='')
+    artists = models.JSONField(default=list, blank=True)
+    episodes = models.CharField(max_length=120, blank=True, default='')
+    video_url = models.TextField(blank=True, default='')
+    audio_url = models.TextField(blank=True, default='')
+    video_basename = models.CharField(max_length=300, blank=True, default='')
+    resolution = models.PositiveSmallIntegerField(null=True, blank=True)
+    is_creditless = models.BooleanField(default=False)
+    is_spoiler = models.BooleanField(default=False)
+    is_nsfw = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Tema Musical (OP/ED)"
+        verbose_name_plural = "Temas Musicales (OP/ED)"
+        ordering = ['anime_id', 'theme_type', 'sequence', 'animethemes_id']
+        indexes = [
+            models.Index(fields=['anime', 'theme_type', 'sequence']),
+            models.Index(fields=['theme_type', 'song_title']),
+        ]
+
+    def __str__(self):
+        return f"{self.anime.title} — {self.slug or self.theme_type}: {self.song_title or 'Sin título'}"
+

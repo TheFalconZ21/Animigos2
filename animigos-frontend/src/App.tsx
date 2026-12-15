@@ -54,6 +54,7 @@ const MangaRankingView = lazyWithRetry(() => import('./components/manga/MangaRan
 const MangaCalendarioView = lazyWithRetry(() => import('./components/manga/MangaCalendarioView').then((m) => ({ default: m.MangaCalendarioView })))
 const MangaAgendaView = lazyWithRetry(() => import('./components/manga/MangaAgendaView').then((m) => ({ default: m.MangaAgendaView })))
 const MangaRecomendadorView = lazyWithRetry(() => import('./components/manga/MangaRecomendadorView').then((m) => ({ default: m.MangaRecomendadorView })))
+const MiTopMusicalView = lazyWithRetry(() => import('./components/top-musical/MiTopMusicalView').then((m) => ({ default: m.MiTopMusicalView })))
 
 function isPrivatePath(path: string): boolean {
   return (
@@ -61,6 +62,7 @@ function isPrivatePath(path: string): boolean {
     path === '/pendientes' ||
     path === '/mi-lista' ||
     path.startsWith('/mi-lista/') ||
+    path === '/top-musical' ||
     path === '/tablon' ||
     path === '/dashboard' ||
     path === '/perfil' ||
@@ -111,6 +113,7 @@ function App() {
   const [selectedMangaId, setSelectedMangaId] = useState<number | null>(null)
   const [profileSubView, setProfileSubView] = useState<ProfileSubView | null>(null)
   const [visitedUsername, setVisitedUsername] = useState<string | undefined>(undefined)
+  const [sharedMusicalSlug, setSharedMusicalSlug] = useState<string | null>(null)
   const [selectedAnimeId, setSelectedAnimeId] = useState<number | null>(null)
   const [catalogPage, setCatalogPage] = useState<number>(1)
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('')
@@ -162,7 +165,7 @@ function App() {
   // Redirigir si un usuario sin permisos intenta ver secciones privadas (Tablón, Mi Lista, Agenda, Perfil, Admin)
   useEffect(() => {
     if (loading) return
-    if (!isAuthenticated && (currentView === 'tablon' || currentView === 'mi-lista' || currentView === 'agenda' || currentView === 'perfil' || currentView === 'ranking')) {
+    if (!isAuthenticated && (currentView === 'tablon' || currentView === 'mi-lista' || (currentView === 'top-musical' && !sharedMusicalSlug) || currentView === 'agenda' || currentView === 'perfil' || currentView === 'ranking')) {
       setCurrentView('catalogo')
       navigate('/catalogo', { replace: true })
     } else if (!isAdmin && currentView === 'admin') {
@@ -237,6 +240,24 @@ function App() {
           const uname = path.startsWith('/mi-lista/') ? decodeURIComponent(path.slice('/mi-lista/'.length).trim()) : undefined
           setVisitedUsername(uname || undefined)
           setCurrentView('mi-lista')
+        }
+      } else if (path.startsWith('/top-musical/ver/')) {
+        const slug = decodeURIComponent(path.slice('/top-musical/ver/'.length).trim().replace(/\/+$/, ''))
+        setSelectedAnimeId(null)
+        setVisitedUsername(undefined)
+        setSharedMusicalSlug(slug || null)
+        setCurrentView('top-musical')
+      } else if (path === '/top-musical') {
+        setSelectedAnimeId(null)
+        setVisitedUsername(undefined)
+        setSharedMusicalSlug(null)
+        if (!isAuthenticatedRef.current) {
+          navigate('/catalogo', { replace: true })
+          setCurrentView('catalogo')
+          const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
+          dialog?.showModal()
+        } else {
+          setCurrentView('top-musical')
         }
       } else if (path === '/tablon' || path === '/dashboard') {
         setSelectedAnimeId(null)
@@ -613,6 +634,13 @@ function App() {
               />
             )}
           </div>
+        )
+      case 'top-musical':
+        return (
+          <MiTopMusicalView
+            sharedSlug={sharedMusicalSlug}
+            onBackToMyTops={() => setSharedMusicalSlug(null)}
+          />
         )
       case 'perfil':
         return (

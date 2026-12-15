@@ -11,3 +11,5 @@ gunicorn>=22.0.0
 whitenoise>=6.8.0
 google-generativeai>=0.8.0
 defusedxml>=0.7.1
+Pillow>=10.0.0
+imageio-ffmpeg>=0.5.1
