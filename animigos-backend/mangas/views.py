@@ -1,5 +1,6 @@
 from collections import Counter
 from urllib.parse import urlencode
+from django.core.cache import cache
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -190,6 +191,11 @@ class MangaViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=['get'], url_path='taxonomies')
     def taxonomies(self, request):
         formato = (request.query_params.get('formato') or '').strip().upper()
+        cache_key = f"manga_taxonomies_v2_{formato or 'all'}"
+        cached_payload = cache.get(cache_key)
+        if cached_payload is not None:
+            return Response(cached_payload)
+
         base_qs = Manga.objects.filter(is_adult=False)
         if formato == 'NOVEL':
             base_qs = base_qs.filter(format='NOVEL')
@@ -243,7 +249,7 @@ class MangaViewSet(viewsets.GenericViewSet):
 
         current_year = 2026
         years = list(range(current_year + 1, 1969, -1))
-        return Response({
+        payload = {
             'genres': DEFAULT_MANGA_GENRES,
             'genres_structured': genres_structured,
             'tags': tags_structured,
@@ -265,7 +271,9 @@ class MangaViewSet(viewsets.GenericViewSet):
                 {'id': 'CANCELLED', 'label': 'Cancelado'},
             ],
             'cached_count': Manga.objects.count(),
-        })
+        }
+        cache.set(cache_key, payload, timeout=3600)
+        return Response(payload)
 
     @action(detail=False, methods=['get'], url_path=r'by-anime/(?P<anime_mal_id>\d+)')
     def by_anime(self, request, anime_mal_id=None):

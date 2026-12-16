@@ -44,6 +44,7 @@ interface OfficialReadingPlatform {
     label: string
     short: string
     color: string
+    icon: string
     forNovel?: boolean
 }
 
@@ -84,17 +85,88 @@ const ORDERING_OPTIONS = [
 ]
 
 const OFFICIAL_READING_PLATFORMS: OfficialReadingPlatform[] = [
-    { id: 'Manga Plus', label: 'MANGA Plus', short: 'M+', color: '#DC2626' },
-    { id: 'WEBTOON', label: 'WEBTOON', short: 'WT', color: '#00D564' },
-    { id: 'Tapas', label: 'Tapas', short: 'TP', color: '#FFCC00', forNovel: true },
-    { id: 'Tappytoon', label: 'Tappytoon', short: 'TT', color: '#EC4899' },
-    { id: 'VIZ', label: 'VIZ Media', short: 'VZ', color: '#EF4444' },
-    { id: 'BookWalker', label: 'BookWalker', short: 'BW', color: '#3B82F6', forNovel: true },
-    { id: 'J-Novel Club', label: 'J-Novel Club', short: 'JN', color: '#0EA5E9', forNovel: true },
-    { id: 'Yen Press', label: 'Yen Press', short: 'YP', color: '#8B5CF6', forNovel: true },
-    { id: 'Kodansha', label: 'Kodansha / K MANGA', short: 'KD', color: '#38BDF8', forNovel: true },
-    { id: 'Bilibili Comics', label: 'Bilibili Comics', short: 'BB', color: '#00A1D6' },
-    { id: 'Manta', label: 'Manta', short: 'MN', color: '#A855F7' },
+    {
+        id: 'Manga Plus',
+        label: 'MANGA Plus',
+        short: 'M+',
+        color: '#DC2626',
+        icon: 'https://www.google.com/s2/favicons?domain=mangaplus.shueisha.co.jp&sz=64',
+    },
+    {
+        id: 'WEBTOON',
+        label: 'WEBTOON',
+        short: 'WT',
+        color: '#00D564',
+        icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/133-1BfKAmrcsMqf.png',
+    },
+    {
+        id: 'Tapas',
+        label: 'Tapas',
+        short: 'TP',
+        color: '#FFCC00',
+        icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/75-RqhaL2l9Eya2.png',
+        forNovel: true,
+    },
+    {
+        id: 'Tappytoon',
+        label: 'Tappytoon',
+        short: 'TT',
+        color: '#EC4899',
+        icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/77-q4vdqY6Drdgc.png',
+    },
+    {
+        id: 'VIZ',
+        label: 'VIZ Media',
+        short: 'VZ',
+        color: '#EF4444',
+        icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/132-y2oVrTTVnFCB.png',
+    },
+    {
+        id: 'BookWalker',
+        label: 'BookWalker',
+        short: 'BW',
+        color: '#3B82F6',
+        icon: 'https://www.google.com/s2/favicons?domain=global.bookwalker.jp&sz=64',
+        forNovel: true,
+    },
+    {
+        id: 'J-Novel Club',
+        label: 'J-Novel Club',
+        short: 'JN',
+        color: '#0EA5E9',
+        icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/105-QcCvV0iWCrt7.png',
+        forNovel: true,
+    },
+    {
+        id: 'Yen Press',
+        label: 'Yen Press',
+        short: 'YP',
+        color: '#8B5CF6',
+        icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/183-l4ZkVEmBY5Af.png',
+        forNovel: true,
+    },
+    {
+        id: 'Kodansha',
+        label: 'Kodansha / K MANGA',
+        short: 'KD',
+        color: '#38BDF8',
+        icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/182-58tlR0enOnty.png',
+        forNovel: true,
+    },
+    {
+        id: 'Bilibili Comics',
+        label: 'Bilibili Comics',
+        short: 'BB',
+        color: '#00A1D6',
+        icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/45-6JAD1SYYCHI2.png',
+    },
+    {
+        id: 'Manta',
+        label: 'Manta',
+        short: 'MN',
+        color: '#A855F7',
+        icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/80-msJcCZaulAv8.png',
+    },
 ]
 
 const FALLBACK_GENRES = [
@@ -1003,24 +1075,12 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                             aria-label={platform.label}
                                             aria-pressed={isActive}
                                         >
-                                            <span
-                                                style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    width: '100%',
-                                                    height: '100%',
-                                                    borderRadius: '6px',
-                                                    background: `color-mix(in srgb, ${platform.color} 22%, #14141c)`,
-                                                    color: platform.color,
-                                                    fontSize: '0.64rem',
-                                                    fontWeight: 900,
-                                                    letterSpacing: '-0.02em',
-                                                    lineHeight: 1,
-                                                }}
-                                            >
-                                                {platform.short}
-                                            </span>
+                                            <img
+                                                src={platform.icon}
+                                                alt={platform.label}
+                                                loading="lazy"
+                                                className="cat-streaming-logo-img"
+                                            />
                                         </button>
                                     )
                                 })}
