@@ -72,6 +72,7 @@ export interface ApiMangaData {
     mangadex_id?: string | null
     mangaupdates_id?: number | null
     title: string
+    title_romaji?: string
     title_english?: string
     title_native?: string
     synopsis: string
@@ -122,14 +123,22 @@ export interface ApiMangaDetailData extends ApiMangaData {
 
 export interface MangaFilterParams {
     q?: string
+    author?: string
     genre?: string
     tag?: string
+    tags?: string
     formato?: string
+    country?: string
     include_adult?: boolean
     only_adult?: boolean
     status?: string
     year?: number | string
     min_score?: number | string
+    max_score?: number | string
+    streaming?: string
+    no_sequels?: boolean
+    not_in_my_list?: boolean
+    exclude_ids?: string
     ordering?: string
     page?: number
     page_size?: number
@@ -145,12 +154,47 @@ export interface MangaPaginatedResponse {
     results: ApiMangaData[]
 }
 
+export interface MangaTaxonomyItem {
+    name: string
+    category: string
+    count: number
+}
+
+export interface MangaAuthorTaxonomyItem {
+    name: string
+    count: number
+}
+
 export interface MangaTaxonomiesResponse {
     genres: string[]
+    genres_structured?: MangaTaxonomyItem[]
+    tags?: MangaTaxonomyItem[]
+    authors?: MangaAuthorTaxonomyItem[]
     years: number[]
     formats: { id: string; label: string; adult?: boolean }[]
     statuses: { id: string; label: string }[]
     cached_count: number
+}
+
+const KR_CN_COUNTRY_CODES = new Set(['KR', 'CN', 'TW', 'HK'])
+const KR_CN_SUBTYPES = new Set(['MANHWA', 'MANHUA', 'PORNHWA'])
+
+/**
+ * Para Manhwas (KR) y Manhuas (CN/TW/HK) devuelve el título en inglés a primera vista
+ * cuando está disponible, evitando romanizaciones coreanas o pinyin chino poco reconocibles.
+ */
+export function getMangaDisplayTitle(manga: {
+    title: string
+    title_english?: string
+    country_of_origin?: string
+    subtype?: string
+}): string {
+    const country = (manga.country_of_origin || '').trim().toUpperCase()
+    const subtype = (manga.subtype || '').trim().toUpperCase()
+    if ((KR_CN_COUNTRY_CODES.has(country) || KR_CN_SUBTYPES.has(subtype)) && manga.title_english?.trim()) {
+        return manga.title_english.trim()
+    }
+    return manga.title
 }
 
 export interface UserMangaEntryItem {
@@ -270,14 +314,22 @@ export interface MangaRecommendationItem extends ApiMangaData {
 export async function fetchCatalogMangas(params: MangaFilterParams = {}): Promise<MangaPaginatedResponse> {
     const searchParams = new URLSearchParams()
     if (params.q) searchParams.set('q', params.q)
+    if (params.author) searchParams.set('author', params.author)
     if (params.genre) searchParams.set('genre', params.genre)
     if (params.tag) searchParams.set('tag', params.tag)
+    if (params.tags) searchParams.set('tags', params.tags)
     if (params.formato) searchParams.set('formato', params.formato)
+    if (params.country) searchParams.set('country', params.country)
     if (params.include_adult) searchParams.set('include_adult', 'true')
     if (params.only_adult) searchParams.set('only_adult', 'true')
     if (params.status) searchParams.set('status', params.status)
     if (params.year !== undefined && params.year !== '') searchParams.set('year', String(params.year))
     if (params.min_score !== undefined && params.min_score !== '') searchParams.set('min_score', String(params.min_score))
+    if (params.max_score !== undefined && params.max_score !== '') searchParams.set('max_score', String(params.max_score))
+    if (params.streaming) searchParams.set('streaming', params.streaming)
+    if (params.no_sequels) searchParams.set('no_sequels', 'true')
+    if (params.not_in_my_list) searchParams.set('not_in_my_list', 'true')
+    if (params.exclude_ids) searchParams.set('exclude_ids', params.exclude_ids)
     if (params.ordering) searchParams.set('ordering', params.ordering)
     if (params.page) searchParams.set('page', String(params.page))
     if (params.page_size) searchParams.set('page_size', String(params.page_size))
@@ -302,8 +354,9 @@ export async function fetchMangaById(id: number, byMal = false): Promise<ApiMang
     return response.json()
 }
 
-export async function fetchMangaTaxonomies(): Promise<MangaTaxonomiesResponse> {
-    const response = await fetch(`${API_BASE_URL}/mangas/taxonomies/`, {
+export async function fetchMangaTaxonomies(formato = ''): Promise<MangaTaxonomiesResponse> {
+    const qs = formato ? `?formato=${encodeURIComponent(formato)}` : ''
+    const response = await fetch(`${API_BASE_URL}/mangas/taxonomies/${qs}`, {
         method: 'GET',
         headers: getAuthHeaders(),
         credentials: 'include',

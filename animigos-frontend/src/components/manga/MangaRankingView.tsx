@@ -4,6 +4,7 @@ import { fetchMangaRanking, type MangaRankingResponse } from '../../services/man
 import { getUserTier } from '../../utils/userTiers'
 import { resolveMediaUrl } from '../../utils/mediaUrl'
 import { navigate } from '../../utils/navigation'
+import { NormalDistributionChart } from '../ranking/NormalDistributionChart'
 import '../ranking/ranking.css'
 
 interface MangaRankingViewProps {
@@ -112,32 +113,69 @@ export const MangaRankingView: React.FC<MangaRankingViewProps> = ({ mode = 'mang
 
             {data && !loading && (
                 <>
-                    {/* Resumen estadístico */}
-                    <section
-                        className="ranking-table-card mb-3 p-3"
-                        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem' }}
-                    >
-                        <div>
-                            <div className="small text-secondary">Tu posición</div>
-                            <div className="h5 text-white fw-bold mb-0">#{data.my_rank?.rank ?? '—'}</div>
-                        </div>
-                        <div>
-                            <div className="small text-secondary">Tus capítulos</div>
-                            <div className="h5 fw-bold mb-0" style={{ color: isNovel ? '#f59e0b' : '#10b981' }}>
-                                {(data.my_rank?.total_chapters ?? 0).toLocaleString()} caps
-                            </div>
-                        </div>
-                        <div>
-                            <div className="small text-secondary">Percentil</div>
-                            <div className="h5 text-warning fw-bold mb-0">
-                                Top {Math.max(1, Math.round(100 - data.my_percentile + 1))}%
-                            </div>
-                        </div>
-                        <div>
-                            <div className="small text-secondary">Media comunidad</div>
-                            <div className="h5 text-white fw-bold mb-0">{data.mean_chapters} caps</div>
-                        </div>
-                    </section>
+                    {/* Panorama interactivo de lectura (mismo gráfico amigable que RankingView) */}
+                    {(() => {
+                        const sortedVals = [...data.leaderboard]
+                            .map((u) => u.total_chapters)
+                            .sort((a, b) => a - b)
+                        const midIdx = Math.floor(sortedVals.length / 2)
+                        const medianCh =
+                            sortedVals.length === 0
+                                ? 0
+                                : sortedVals.length % 2 === 1
+                                  ? sortedVals[midIdx]
+                                  : Math.round((sortedVals[midIdx - 1] + sortedVals[midIdx]) / 2)
+                        const maxCh = sortedVals.length > 0 ? sortedVals[sortedVals.length - 1] : 0
+
+                        return (
+                            <NormalDistributionChart
+                                distribution={{
+                                    total_users: data.total_users,
+                                    mean_hours: data.mean_chapters,
+                                    std_dev_hours: data.std_chapters,
+                                    median_hours: medianCh,
+                                    min_hours: sortedVals[0] ?? 0,
+                                    max_hours: maxCh,
+                                }}
+                                currentUser={
+                                    data.my_rank
+                                        ? {
+                                              rank: data.my_rank.rank,
+                                              total_hours: data.my_rank.total_chapters,
+                                              total_episodes: data.my_rank.total_chapters,
+                                              animes_completed: data.my_rank.total_mangas,
+                                              percentile: data.my_percentile,
+                                              top_percent: Math.max(1, Math.round(100 - data.my_percentile + 1)),
+                                              z_score:
+                                                  data.std_chapters > 0
+                                                      ? Number(
+                                                            (
+                                                                (data.my_rank.total_chapters - data.mean_chapters) /
+                                                                data.std_chapters
+                                                            ).toFixed(2)
+                                                        )
+                                                      : 0,
+                                          }
+                                        : null
+                                }
+                                scopeLabel={scope === 'friends' ? 'Tus Amigos' : 'Global'}
+                                unitLabel="caps"
+                                hoursPerUnit={isNovel ? 0.2 : 0.1}
+                                accentColor={isNovel ? '#f59e0b' : '#10b981'}
+                                users={data.leaderboard.map((u) => ({
+                                    user_id: u.user_id,
+                                    rank: u.rank,
+                                    username: u.username,
+                                    display_name: u.display_name,
+                                    avatar_url: u.avatar_url,
+                                    value: u.total_chapters,
+                                    tierHours: u.estimated_hours,
+                                    is_friend: scope === 'friends' && !u.is_me,
+                                    is_current_user: u.is_me,
+                                }))}
+                            />
+                        )
+                    })()}
 
                     {/* Podio Top 3 idéntico a RankingView */}
                     {topThree.length === 3 && (

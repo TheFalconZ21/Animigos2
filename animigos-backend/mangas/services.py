@@ -77,13 +77,44 @@ KNOWN_READING_SITES = {
     'Pocket Comics': {'color': '#F97316'},
 }
 
+KR_CN_ORIGINS = ('KR', 'CN', 'TW', 'HK')
+
+
+def resolve_manga_primary_title(
+    title_romaji: str | None,
+    title_english: str | None,
+    title_native: str | None = '',
+    country_of_origin: str | None = 'JP',
+    synonyms: list | None = None,
+) -> str:
+    """
+    Para Manhwas (KR) y Manhuas (CN/TW/HK), prioriza el título en inglés
+    a primera vista porque la romanización coreana o pinyin chino no resulta
+    comprensible de inmediato; para Manga/LN japoneses mantiene el estándar romaji.
+    """
+    romaji = (title_romaji or '').strip()
+    english = (title_english or '').strip()
+    native = (title_native or '').strip()
+    origin = (country_of_origin or 'JP').strip().upper()
+
+    if origin in KR_CN_ORIGINS:
+        if english:
+            return english[:350]
+        if not any('a' <= ch.lower() <= 'z' for ch in romaji):
+            for syn in (synonyms or []):
+                s = str(syn or '').strip()
+                if s and any('a' <= ch.lower() <= 'z' for ch in s):
+                    return s[:350]
+    return (romaji or english or native or 'Manga')[:350]
+
+
 MANGA_CATALOG_QUERY = """
 query (
   $page: Int,
   $perPage: Int,
   $search: String,
-  $genre: String,
-  $tag: String,
+  $genres: [String],
+  $tags: [String],
   $formats: [MediaFormat],
   $country: CountryCode,
   $status: MediaStatus,
@@ -91,6 +122,8 @@ query (
   $startGreater: FuzzyDateInt,
   $startLesser: FuzzyDateInt,
   $minScore: Int,
+  $maxScore: Int,
+  $licensedBy: [String],
   $sort: [MediaSort]
 ) {
   Page(page: $page, perPage: $perPage) {
@@ -105,14 +138,16 @@ query (
       type: MANGA,
       isAdult: $isAdult,
       search: $search,
-      genre: $genre,
-      tag: $tag,
+      genre_in: $genres,
+      tag_in: $tags,
       format_in: $formats,
       countryOfOrigin: $country,
       status: $status,
       startDate_greater: $startGreater,
       startDate_lesser: $startLesser,
       averageScore_greater: $minScore,
+      averageScore_lesser: $maxScore,
+      licensedBy_in: $licensedBy,
       sort: $sort
     ) {
       id
@@ -449,8 +484,15 @@ def _extract_relations(rels_block: dict | None) -> list[dict]:
         if m_type == 'MANGA':
             subtype = _resolve_subtype(fmt, origin)
             fmt_display = MANGA_FORMAT_LABELS.get(subtype, fmt)
+            rel_title = resolve_manga_primary_title(
+                titles.get('romaji'),
+                titles.get('english'),
+                titles.get('native'),
+                origin,
+            )
         else:
             fmt_display = FORMAT_NAMES.get(fmt, fmt)
+            rel_title = titles.get('romaji') or titles.get('english') or titles.get('native') or 'Obra relacionada'
 
         items.append({
             'relation_type': r_type,
@@ -460,8 +502,9 @@ def _extract_relations(rels_block: dict | None) -> list[dict]:
             'mal_id': int(mal_id) if mal_id else None,
             'in_animigos_catalog': bool(mal_id and int(mal_id) in existing_anime_ids) if m_type == 'ANIME' else True,
             'format': fmt,
+            'country_of_origin': origin,
             'format_display': fmt_display,
-            'title': titles.get('romaji') or titles.get('english') or titles.get('native') or 'Obra relacionada',
+            'title': rel_title,
             'title_english': titles.get('english') or '',
             'image_url': cover.get('extraLarge') or cover.get('large') or cover.get('medium') or '',
             'year': year,
@@ -553,13 +596,30 @@ def _parse_media_node(node: dict, is_detail: bool = False) -> dict:
     else:
         content_rating = 'safe'
 
+    origin_code = (node.get('countryOfOrigin') or 'JP')[:10]
+    raw_romaji = (titles.get('romaji') or '').strip()
+    raw_english = (titles.get('english') or '').strip()
+    raw_native = (titles.get('native') or '').strip()
+    raw_synonyms = [str(s).strip()[:200] for s in (node.get('synonyms') or []) if str(s or '').strip()]
+
+    primary_title = resolve_manga_primary_title(
+        raw_romaji,
+        raw_english,
+        raw_native,
+        origin_code,
+        raw_synonyms,
+    )
+    if raw_romaji and raw_romaji.lower() != primary_title.lower():
+        if not any(s.lower() == raw_romaji.lower() for s in raw_synonyms):
+            raw_synonyms.insert(0, raw_romaji[:200])
+
     parsed = {
         'anilist_id': int(node['id']),
         'mal_id': int(node['idMal']) if node.get('idMal') else None,
-        'title': (titles.get('romaji') or titles.get('english') or titles.get('native') or 'Manga')[:350],
-        'title_english': (titles.get('english') or '')[:350],
-        'title_native': (titles.get('native') or '')[:350],
-        'synonyms': [str(s)[:200] for s in (node.get('synonyms') or []) if s][:12],
+        'title': primary_title[:350],
+        'title_english': raw_english[:350],
+        'title_native': raw_native[:350],
+        'synonyms': raw_synonyms[:12],
         'synopsis': clean_syn,
         'image_url': cover.get('extraLarge') or cover.get('large') or cover.get('medium') or '',
         'banner_url': node.get('bannerImage') or '',
@@ -569,7 +629,7 @@ def _parse_media_node(node: dict, is_detail: bool = False) -> dict:
         'favourites': int(node.get('favourites') or 0),
         'trending': int(node.get('trending') or 0),
         'format': (node.get('format') or 'MANGA')[:30],
-        'country_of_origin': (node.get('countryOfOrigin') or 'JP')[:10],
+        'country_of_origin': origin_code,
         'status': (node.get('status') or 'FINISHED')[:40],
         'is_adult': is_adult,
         'content_rating': content_rating,
@@ -740,8 +800,94 @@ def _map_ordering_to_anilist(ordering: str, has_search: bool) -> list[str]:
     return ['POPULARITY_DESC', 'SCORE_DESC']
 
 
+ANILIST_OFFICIAL_GENRES_MAP = {
+    'action': 'Action',
+    'adventure': 'Adventure',
+    'comedy': 'Comedy',
+    'drama': 'Drama',
+    'ecchi': 'Ecchi',
+    'fantasy': 'Fantasy',
+    'hentai': 'Hentai',
+    'horror': 'Horror',
+    'mahou shoujo': 'Mahou Shoujo',
+    'mecha': 'Mecha',
+    'music': 'Music',
+    'mystery': 'Mystery',
+    'psychological': 'Psychological',
+    'romance': 'Romance',
+    'sci-fi': 'Sci-Fi',
+    'slice of life': 'Slice of Life',
+    'sports': 'Sports',
+    'supernatural': 'Supernatural',
+    'thriller': 'Thriller',
+}
+
+READING_PLATFORM_ALIASES = {
+    'manga plus': ['Manga Plus', 'MANGA Plus'],
+    'webtoon': ['WEBTOON', 'Line Webtoon', 'Naver Webtoon'],
+    'tapas': ['Tapas'],
+    'tappytoon': ['Tappytoon'],
+    'viz': ['VIZ', 'Viz Media'],
+    'lezhin': ['Lezhin', 'Lezhin Comics'],
+    'bookwalker': ['BookWalker', 'BOOK☆WALKER', 'Book☆Walker'],
+    'j-novel club': ['J-Novel Club'],
+    'yen press': ['Yen Press'],
+    'kodansha': ['Kodansha', 'K MANGA'],
+    'bilibili comics': ['Bilibili Comics', 'Bilibili'],
+    'manta': ['Manta'],
+}
+
+
+def _extract_combined_taxonomy_terms(params: dict) -> list[str]:
+    """Unifica genre, tag y tags (separados por coma) en una lista limpia sin duplicados."""
+    combined: list[str] = []
+    seen: set[str] = set()
+    for key in ('genre', 'tag', 'tags', 'taxonomies'):
+        raw_val = params.get(key)
+        if not raw_val:
+            continue
+        for token in str(raw_val).split(','):
+            clean = token.strip().strip('[]"\' ')
+            if not clean or clean.lower() in ('todos', 'todas', 'todos los géneros', 'todos los generos', 'all'):
+                continue
+            low = clean.lower()
+            if low not in seen:
+                seen.add(low)
+                combined.append(ANILIST_OFFICIAL_GENRES_MAP.get(low, clean))
+    return combined
+
+
+def _parse_exclude_ids(params: dict) -> set[int]:
+    ids: set[int] = set()
+    raw = params.get('exclude_ids')
+    if raw:
+        for tok in str(raw).split(','):
+            t = tok.strip()
+            if t.isdigit():
+                ids.add(int(t))
+    user_id = params.get('user_id')
+    not_in_list = str(params.get('not_in_my_list') or '').lower() in ('1', 'true', 'yes')
+    if not_in_list and user_id:
+        try:
+            from users.models import UserMangaEntry
+            for mid, aid in UserMangaEntry.objects.filter(user_id=user_id).values_list('manga_id', 'manga__anilist_id'):
+                if mid:
+                    ids.add(int(mid))
+                if aid:
+                    ids.add(int(aid))
+        except Exception:
+            pass
+    return ids
+
+
+def _is_sequel_title(title: str, title_en: str = '') -> bool:
+    markers = (' 2nd', ' 3rd', ' 4th', 'season 2', 'season 3', 'part 2', 'part 3', 'part ii', 'the final')
+    t_low = f"{title or ''} {title_en or ''}".lower()
+    return any(mk in t_low for mk in markers)
+
+
 def query_local_manga_fallback(params: dict) -> tuple[int, list[Manga]]:
-    """Fallback resiliente sobre SQLite / PostgreSQL cuando AniList no está disponible."""
+    """Consulta filtrada completa sobre SQLite / PostgreSQL (soporta intersección multi-tag, rango de nota, autor y plataformas)."""
     qs = Manga.objects.all()
     q = (params.get('q') or '').strip()
     if q:
@@ -749,17 +895,20 @@ def query_local_manga_fallback(params: dict) -> tuple[int, list[Manga]]:
             Q(title__icontains=q)
             | Q(title_english__icontains=q)
             | Q(title_native__icontains=q)
+            | Q(synonyms__icontains=q)
+            | Q(authors_data__icontains=q)
         )
 
-    genre = (params.get('genre') or '').strip()
-    if genre:
-        qs = qs.filter(genres__icontains=genre)
+    author = (params.get('author') or '').strip()
+    if author and author.lower() not in ('todos', 'todos los autores', 'all'):
+        qs = qs.filter(authors_data__icontains=author)
 
-    tag = (params.get('tag') or '').strip()
-    if tag:
-        qs = qs.filter(tags_data__icontains=tag)
+    combined_terms = _extract_combined_taxonomy_terms(params)
+    for term in combined_terms:
+        qs = qs.filter(Q(genres__icontains=term) | Q(tags_data__icontains=term))
 
     formato = (params.get('formato') or '').strip().upper()
+    country_override = (params.get('country') or '').strip().upper()
     include_adult = str(params.get('include_adult', '')).lower() in ('1', 'true', 'yes')
     only_adult = str(params.get('only_adult', '')).lower() in ('1', 'true', 'yes')
 
@@ -772,6 +921,10 @@ def query_local_manga_fallback(params: dict) -> tuple[int, list[Manga]]:
             qs = qs.filter(format='NOVEL', is_adult=False)
         else:
             qs = qs.filter(format='NOVEL')
+        if country_override == 'CN':
+            qs = qs.filter(country_of_origin__in=['CN', 'TW', 'HK'])
+        elif country_override in ('JP', 'KR'):
+            qs = qs.filter(country_of_origin=country_override)
     else:
         # En modo Manga/Manhwa/Manhua excluimos Novelas Ligeras (tienen su propia sección paralela)
         qs = qs.exclude(format='NOVEL')
@@ -788,6 +941,10 @@ def query_local_manga_fallback(params: dict) -> tuple[int, list[Manga]]:
             qs = qs.filter(format='MANGA', country_of_origin__in=['CN', 'TW', 'HK'])
         elif formato == 'ONE_SHOT':
             qs = qs.filter(format='ONE_SHOT')
+        elif country_override == 'CN':
+            qs = qs.filter(country_of_origin__in=['CN', 'TW', 'HK'])
+        elif country_override in ('JP', 'KR'):
+            qs = qs.filter(country_of_origin=country_override)
 
     status_val = (params.get('status') or '').strip().upper()
     if status_val:
@@ -797,12 +954,58 @@ def query_local_manga_fallback(params: dict) -> tuple[int, list[Manga]]:
     if year_val and str(year_val).isdigit():
         qs = qs.filter(start_year=int(year_val))
 
-    min_score = params.get('min_score')
-    if min_score not in (None, ''):
+    min_score = str(params.get('min_score') or '').strip().replace(',', '.')
+    if min_score:
         try:
-            qs = qs.filter(score__gte=Decimal(str(min_score)))
+            qs = qs.filter(score__gte=Decimal(min_score))
         except Exception:
             pass
+
+    max_score = str(params.get('max_score') or '').strip().replace(',', '.')
+    if max_score:
+        try:
+            qs = qs.filter(score__lte=Decimal(max_score))
+        except Exception:
+            pass
+
+    streaming_raw = (params.get('streaming') or params.get('platform') or '').strip()
+    if streaming_raw and streaming_raw.lower() not in ('todas', 'todos', 'all'):
+        platforms_q = Q()
+        has_plat = False
+        for token in streaming_raw.split(','):
+            p_clean = token.strip()
+            if not p_clean:
+                continue
+            aliases = READING_PLATFORM_ALIASES.get(p_clean.lower(), [p_clean])
+            for alias in aliases:
+                platforms_q |= Q(external_links__icontains=alias)
+                has_plat = True
+        if has_plat:
+            qs = qs.filter(platforms_q)
+
+    no_sequels = str(params.get('no_sequels') or '').lower() in ('1', 'true', 'yes')
+    if no_sequels:
+        qs = qs.exclude(
+            Q(relations_data__icontains='"relation_type": "PREQUEL"')
+            | Q(relations_data__icontains='"relation_type":"PREQUEL"')
+            | Q(title__icontains=' 2nd')
+            | Q(title__icontains=' 3rd')
+            | Q(title__icontains='Season 2')
+            | Q(title__icontains='Season 3')
+            | Q(title__icontains='Part 2')
+            | Q(title__icontains='Part 3')
+            | Q(title_english__icontains='Season 2')
+            | Q(title_english__icontains='Part 2')
+        )
+
+    not_in_list = str(params.get('not_in_my_list') or '').lower() in ('1', 'true', 'yes')
+    user_id = params.get('user_id')
+    if not_in_list:
+        if user_id:
+            qs = qs.exclude(user_entries__user_id=user_id)
+        exclude_ids = _parse_exclude_ids(params)
+        if exclude_ids:
+            qs = qs.exclude(Q(id__in=exclude_ids) | Q(anilist_id__in=exclude_ids))
 
     from django.db.models import F
 
@@ -822,7 +1025,7 @@ def query_local_manga_fallback(params: dict) -> tuple[int, list[Manga]]:
 
     total = qs.count()
     page = max(1, int(params.get('page') or 1))
-    page_size = max(1, min(50, int(params.get('page_size') or 24)))
+    page_size = max(1, min(50, int(params.get('page_size') or 50)))
     offset = (page - 1) * page_size
     return total, list(qs[offset:offset + page_size])
 
@@ -833,21 +1036,40 @@ def fetch_and_cache_manga_catalog(params: dict) -> dict:
     Retorna: {'count': int, 'page': int, 'page_size': int, 'has_next': bool, 'results': list[Manga], 'source': str}
     """
     page = max(1, int(params.get('page') or 1))
-    page_size = max(1, min(50, int(params.get('page_size') or 24)))
+    page_size = max(1, min(50, int(params.get('page_size') or 50)))
     q = (params.get('q') or '').strip()
-    genre = (params.get('genre') or '').strip()
-    tag = (params.get('tag') or '').strip()
+    author = (params.get('author') or '').strip()
+    combined_terms = _extract_combined_taxonomy_terms(params)
     formato = (params.get('formato') or '').strip().upper()
+    country_override = (params.get('country') or '').strip().upper()
     include_adult = str(params.get('include_adult', '')).lower() in ('1', 'true', 'yes')
     only_adult = str(params.get('only_adult', '')).lower() in ('1', 'true', 'yes')
     status_val = (params.get('status') or '').strip().upper()
     year_raw = str(params.get('year') or '').strip()
-    min_score_raw = str(params.get('min_score') or '').strip()
+    min_score_raw = str(params.get('min_score') or '').strip().replace(',', '.')
+    max_score_raw = str(params.get('max_score') or '').strip().replace(',', '.')
+    streaming_raw = (params.get('streaming') or params.get('platform') or '').strip()
+    no_sequels = str(params.get('no_sequels') or '').lower() in ('1', 'true', 'yes')
+    not_in_list = str(params.get('not_in_my_list') or '').lower() in ('1', 'true', 'yes')
+    exclude_ids = _parse_exclude_ids(params) if not_in_list else set()
     ordering = (params.get('ordering') or 'rank').strip()
 
-    # Para el Ranking Unificado ('rank') sin búsqueda externa, servimos directo desde nuestra
-    # base de datos unificada (Manga JP + Manhwa KR + Manhua CN ordenados por puntaje bayesiano).
-    if ordering == 'rank' and not q and Manga.objects.filter(rank__isnull=False).exists():
+    # Si se filtra por un autor presente en la taxonomía local, resolver directamente desde nuestra BD
+    if author:
+        total, local_objs = query_local_manga_fallback(params)
+        if total > 0:
+            return {
+                'count': total,
+                'page': page,
+                'page_size': page_size,
+                'has_next': (page * page_size) < total,
+                'results': local_objs,
+                'source': 'local_author_filter',
+            }
+
+    # Para el Ranking Unificado ('rank') sin búsqueda externa (y sin filtro de plataforma externa no sincronizada),
+    # servimos directo desde nuestra base de datos unificada (Manga JP + Manhwa KR + Manhua CN).
+    if ordering == 'rank' and not q and not streaming_raw and Manga.objects.filter(rank__isnull=False).exists():
         total, local_objs = query_local_manga_fallback({**params, 'ordering': 'rank'})
         if total > 0:
             return {
@@ -864,19 +1086,24 @@ def fetch_and_cache_manga_catalog(params: dict) -> dict:
             'p': page,
             'ps': page_size,
             'q': q.lower(),
-            'g': genre,
-            't': tag,
+            'au': author.lower(),
+            'terms': combined_terms,
             'f': formato,
+            'co': country_override,
             'ia': include_adult,
             'oa': only_adult,
             'st': status_val,
             'y': year_raw,
             'ms': min_score_raw,
+            'xs': max_score_raw,
+            'pl': streaming_raw.lower(),
+            'ns': no_sequels,
+            'ex': sorted(list(exclude_ids))[:60] if not_in_list else [],
             'o': ordering,
         },
         sort_keys=True,
     )
-    cache_key = f"manga_cat_v2_{hashlib.md5(key_payload.encode('utf-8')).hexdigest()}"
+    cache_key = f"manga_cat_v3_{hashlib.md5(key_payload.encode('utf-8')).hexdigest()}"
     cached_meta = cache.get(cache_key)
     if cached_meta:
         ids = cached_meta.get('ids') or []
@@ -896,6 +1123,27 @@ def fetch_and_cache_manga_catalog(params: dict) -> dict:
     if not formato and not formats_var:
         # Excluir Novelas Ligeras del catálogo de Manga/Manhwa/Manhua por defecto
         formats_var = ['MANGA', 'ONE_SHOT']
+    if country_override in ('JP', 'KR', 'CN', 'TW', 'HK') and not country_var:
+        country_var = country_override
+
+    genres_var: list[str] = []
+    tags_var: list[str] = []
+    for term in combined_terms:
+        canonical_genre = ANILIST_OFFICIAL_GENRES_MAP.get(term.lower())
+        if canonical_genre:
+            genres_var.append(canonical_genre)
+        else:
+            tags_var.append(term)
+
+    licensed_by_var: list[str] = []
+    if streaming_raw and streaming_raw.lower() not in ('todas', 'todos', 'all'):
+        for tok in streaming_raw.split(','):
+            clean_p = tok.strip()
+            if clean_p:
+                for alias in READING_PLATFORM_ALIASES.get(clean_p.lower(), [clean_p]):
+                    if alias not in licensed_by_var:
+                        licensed_by_var.append(alias)
+
     variables: dict = {
         'page': page,
         'perPage': page_size,
@@ -907,14 +1155,18 @@ def fetch_and_cache_manga_catalog(params: dict) -> dict:
         variables['isAdult'] = False
     if q:
         variables['search'] = q
-    if genre:
-        variables['genre'] = genre
-    if tag:
-        variables['tag'] = tag
+    elif author:
+        variables['search'] = author
+    if genres_var:
+        variables['genres'] = genres_var
+    if tags_var:
+        variables['tags'] = tags_var
     if formats_var:
         variables['formats'] = formats_var
     if country_var:
         variables['country'] = country_var
+    if licensed_by_var:
+        variables['licensedBy'] = licensed_by_var
     if status_val in ('RELEASING', 'FINISHED', 'HIATUS', 'CANCELLED', 'NOT_YET_RELEASED'):
         variables['status'] = status_val
     if year_raw.isdigit():
@@ -923,9 +1175,15 @@ def fetch_and_cache_manga_catalog(params: dict) -> dict:
         variables['startLesser'] = (yr + 1) * 10000
     if min_score_raw:
         try:
-            ms_int = max(0, min(99, int(float(min_score_raw) * 10) - 1))
+            ms_int = max(0, min(99, int(round(float(min_score_raw) * 10)) - 1))
             if ms_int > 0:
                 variables['minScore'] = ms_int
+        except ValueError:
+            pass
+    if max_score_raw:
+        try:
+            xs_int = max(1, min(101, int(round(float(max_score_raw) * 10)) + 1))
+            variables['maxScore'] = xs_int
         except ValueError:
             pass
 
@@ -937,6 +1195,11 @@ def fetch_and_cache_manga_catalog(params: dict) -> dict:
 
         parsed_list = [_parse_media_node(node, is_detail=False) for node in media_list if node.get('id')]
         objs = upsert_mangas_batch(parsed_list, is_detail=False)
+
+        if no_sequels:
+            objs = [o for o in objs if not _is_sequel_title(o.title, o.title_english)]
+        if not_in_list and exclude_ids:
+            objs = [o for o in objs if o.id not in exclude_ids and (o.anilist_id not in exclude_ids)]
 
         total_count = int(page_info.get('total') or len(objs))
         has_next = bool(page_info.get('hasNextPage'))
@@ -1634,7 +1897,14 @@ def get_similar_mangas(manga: Manga, limit: int = 12, force_refresh: bool = Fals
                 results.append({
                     'anilist_id': int(rec_id),
                     'mal_id': rec.get('idMal'),
-                    'title': titles.get('romaji') or titles.get('english') or f'Obra #{rec_id}',
+                    'title': resolve_manga_primary_title(
+                        titles.get('romaji'),
+                        titles.get('english'),
+                        '',
+                        country,
+                    ),
+                    'title_english': titles.get('english') or '',
+                    'country_of_origin': country,
                     'image_url': cover.get('extraLarge') or cover.get('large') or cover.get('medium') or '',
                     'score': round(raw_score / 10.0, 2) if raw_score else None,
                     'format': fmt,
@@ -1692,7 +1962,15 @@ def get_similar_mangas(manga: Manga, limit: int = 12, force_refresh: bool = Fals
             results.append({
                 'anilist_id': cand.anilist_id or cand.id,
                 'mal_id': cand.mal_id,
-                'title': cand.title,
+                'title': resolve_manga_primary_title(
+                    cand.title,
+                    cand.title_english,
+                    cand.title_native,
+                    cand.country_of_origin,
+                    cand.synonyms,
+                ),
+                'title_english': cand.title_english or '',
+                'country_of_origin': cand.country_of_origin,
                 'image_url': cand.image_url,
                 'score': float(cand.score) if cand.score is not None else None,
                 'format': cand.format,
