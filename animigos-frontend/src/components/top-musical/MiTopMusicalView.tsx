@@ -28,6 +28,7 @@ import {
     Library,
     Clock,
     Edit3,
+    Loader2,
     Film,
 } from 'lucide-react'
 import {
@@ -51,6 +52,11 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { navigate } from '../../utils/navigation'
 import { MusicalTopShowOverlay, type MusicalTopShowPayload } from './MusicalTopShowOverlay'
+import {
+    getCachedVideoSrc,
+    prioritizeVideoUrl,
+    useTopVideosPreload,
+} from './musicalTopVideoCache'
 import './top-musical.css'
 
 interface MiTopMusicalViewProps {
@@ -289,7 +295,11 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
 
     const currentItem = selectedIdx >= 0 && selectedIdx < items.length ? items[selectedIdx] : null
 
-    // Al seleccionar un opening/ending en el Top, cargar su video y posicionarlo en el momento exacto (start_sec)
+    // Precarga automática en memoria (Blob URL / buffer) de TODOS los videos añadidos al Top
+    const videoPreload = useTopVideosPreload(screen === 'editor' ? items : [])
+    const currentCachedSrc = currentItem ? getCachedVideoSrc(currentItem.video_url) : ''
+
+    // Al seleccionar un opening/ending en el Top, priorizar su precarga y posicionarlo en start_sec
     useEffect(() => {
         if (segmentStopRef.current) {
             window.clearInterval(segmentStopRef.current)
@@ -297,9 +307,20 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
         }
         const vid = editorVideoRef.current
         if (!vid || !currentItem) return
-        if (vid.src !== currentItem.video_url) {
-            vid.src = currentItem.video_url
-            vid.load()
+        prioritizeVideoUrl(currentItem.video_url, currentItem.start_sec)
+        const targetSrc = currentCachedSrc || currentItem.video_url
+        const wasPlaying = !vid.paused && !vid.ended
+        const savedTime = vid.currentTime || currentItem.start_sec
+        if (vid.src !== targetSrc) {
+            // Si ya estaba reproduciendo la misma URL remota y recién llegó el Blob, no interrumpir
+            const upgradingSameVideo =
+                wasPlaying &&
+                targetSrc.startsWith('blob:') &&
+                vid.src === currentItem.video_url
+            if (!upgradingSameVideo) {
+                vid.src = targetSrc
+                vid.load()
+            }
         } else {
             try {
                 vid.currentTime = currentItem.start_sec
@@ -319,7 +340,7 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                 )
             }
             try {
-                vid.currentTime = currentItem.start_sec
+                vid.currentTime = targetSrc.startsWith('blob:') && savedTime > 0 ? savedTime : currentItem.start_sec
             } catch {
                 // noop
             }
@@ -327,7 +348,7 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
         vid.addEventListener('loadedmetadata', onMeta)
         return () => vid.removeEventListener('loadedmetadata', onMeta)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedIdx, currentItem?.video_url])
+    }, [selectedIdx, currentItem?.video_url, currentCachedSrc])
 
     // Actualizar cabezal del timeline
     useEffect(() => {
@@ -1579,9 +1600,50 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                                         </div>
                                     </div>
 
-                                    <div className="tm-video-wrap mb-3">
-                                        <video ref={editorVideoRef} controls playsInline preload="metadata" />
+                                    <div className="tm-video-wrap mb-2">
+                                        <video ref={editorVideoRef} controls playsInline preload="auto" />
                                     </div>
+                                    {videoPreload.total > 0 && (
+                                        <div
+                                            className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 px-2 py-1 rounded-2"
+                                            style={{
+                                                background: videoPreload.allReady
+                                                    ? 'rgba(34, 197, 94, 0.1)'
+                                                    : 'rgba(255, 255, 255, 0.04)',
+                                                border: videoPreload.allReady
+                                                    ? '1px solid rgba(34, 197, 94, 0.3)'
+                                                    : '1px solid rgba(255, 255, 255, 0.08)',
+                                                fontSize: '0.75rem',
+                                                color: videoPreload.allReady ? '#86efac' : '#c8c8dc',
+                                            }}
+                                        >
+                                            <span className="d-inline-flex align-items-center gap-2">
+                                                {!videoPreload.allReady && (
+                                                    <Loader2
+                                                        size={12}
+                                                        style={{ animation: 'spin 1s linear infinite' }}
+                                                    />
+                                                )}
+                                                {videoPreload.allReady
+                                                    ? `Todos los videos del Top precargados (${videoPreload.readyCount}/${videoPreload.total}) · listos para editar y reproducir sin cortes`
+                                                    : `Precargando videos del Top en memoria: ${videoPreload.readyCount}/${videoPreload.total} (${videoPreload.overallPct}%)`}
+                                            </span>
+                                            {currentItem && (() => {
+                                                const st = videoPreload.getState(currentItem.video_url)
+                                                if (!st) return null
+                                                return (
+                                                    <span style={{ opacity: 0.85 }}>
+                                                        Este video:{' '}
+                                                        {st.status === 'ready'
+                                                            ? 'Listo ✓'
+                                                            : st.status === 'loading'
+                                                              ? `${st.progress}%`
+                                                              : 'En cola'}
+                                                    </span>
+                                                )
+                                            })()}
+                                        </div>
+                                    )}
 
                                     {/* Timeline interactivo del momento que se reproducirá */}
                                     <div className="mb-3">
