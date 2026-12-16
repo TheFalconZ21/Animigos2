@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Loader2, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
 import type { MusicalTopEntryItem } from '../../services/musicalTopApi'
-import { getCachedVideoSrc, preloadTopVideos } from './musicalTopVideoCache'
 import './top-musical.css'
 
 export interface MusicalTopShowPayload {
@@ -171,7 +170,7 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
             vid.preload = 'auto'
             vid.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
             vid.addEventListener('error', onError, { once: true })
-            vid.src = getCachedVideoSrc(url)
+            vid.src = url
             vid.load()
         },
         [cleanupVideoSlot]
@@ -486,10 +485,6 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         st.order = order
         st.fadeSecBase = show.fadeSeconds ?? 3
         st.pos = 0
-
-        // Precargar en segundo plano TODOS los clips del Top en orden de reproducción (#N -> #1)
-        // (aprovecha Blob URLs ya precargados desde Mi Top Musical, o precarga desde el Tablón Social)
-        preloadTopVideos(order.map((e) => ({ video_url: e.it.video_url, start_sec: e.it.start_sec })))
 
         const timer = window.setTimeout(() => {
             showContainerRef.current?.requestFullscreen?.().catch(() => {})

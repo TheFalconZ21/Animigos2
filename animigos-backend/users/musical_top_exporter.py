@@ -177,8 +177,29 @@ def _run_ffmpeg(cmd: list[str], timeout: int = 300) -> None:
         timeout=timeout,
     )
     if proc.returncode != 0:
-        err_tail = proc.stderr.decode('utf-8', errors='replace')[-600:]
+        err_tail = proc.stderr.decode('utf-8', errors='replace')[-1400:]
         raise RuntimeError(f'FFmpeg falló (código {proc.returncode}): {err_tail}')
+
+
+def _probe_clip_info(ffmpeg_bin: str, clip_path: str) -> tuple[float | None, bool]:
+    """Obtiene la duración real (segundos) y si existe pista de audio usando `ffmpeg -i`."""
+    try:
+        proc = subprocess.run(
+            [ffmpeg_bin, '-hide_banner', '-i', clip_path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=15,
+            check=False,
+        )
+        txt = proc.stderr.decode('utf-8', errors='replace')
+        has_audio = bool(re.search(r'Stream\s+#\d+:\d+.*Audio:', txt))
+        m = re.search(r'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)', txt)
+        dur = None
+        if m:
+            dur = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+        return dur, has_audio
+    except Exception:
+        return None, True
 
 
 def _update_job(job_id: str, **patch) -> None:
@@ -312,7 +333,7 @@ def _render_worker(
                 base_vf = (
                     'scale=1280:720:force_original_aspect_ratio=decrease,'
                     'pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,'
-                    'fps=30,setsar=1'
+                    'fps=30,setsar=1,settb=1/30,setpts=PTS-STARTPTS'
                 )
 
                 if include_overlay:
@@ -337,8 +358,9 @@ def _render_worker(
                         '-map', '[vout]',
                         '-map', '0:a?',
                         '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '22',
+                        '-video_track_timescale', '30000',
                         '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
-                        '-shortest',
+                        '-t', f'{length_sec:.2f}',
                         clip_out,
                     ]
                 else:
@@ -349,18 +371,65 @@ def _render_worker(
                         '-i', video_url,
                         '-vf', f'{base_vf},format=yuv420p',
                         '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '22',
+                        '-video_track_timescale', '30000',
                         '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+                        '-t', f'{length_sec:.2f}',
                         clip_out,
                     ]
 
                 _run_ffmpeg(cmd, timeout=180)
+                real_dur, has_audio = _probe_clip_info(ffmpeg_bin, clip_out)
+                if not has_audio:
+                    # Inyectar pista de audio silenciosa para que acrossfade/concat nunca falle por falta de stream :a
+                    fixed_out = os.path.join(work_dir, f'clip_{i:02d}_a.mp4')
+                    dur_sil = real_dur or length_sec
+                    _run_ffmpeg(
+                        [
+                            ffmpeg_bin, '-y',
+                            '-i', clip_out,
+                            '-f', 'lavfi', '-t', f'{dur_sil:.2f}', '-i', 'anullsrc=r=48000:cl=stereo',
+                            '-map', '0:v:0', '-map', '1:a:0',
+                            '-c:v', 'copy',
+                            '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+                            '-shortest',
+                            fixed_out,
+                        ],
+                        timeout=60,
+                    )
+                    os.replace(fixed_out, clip_out)
+
                 clip_paths.append(clip_out)
-                clip_durations.append(length_sec)
+                clip_durations.append(max(1.0, float(real_dur or length_sec)))
 
             # Ensamblaje final con crossfade (o concat si fade == 0 o 1 solo clip)
             _update_job(job_id, progress=80, stage='Uniendo clips y aplicando transiciones crossfade...')
             final_path = os.path.join(work_dir, filename)
             fade = max(0.0, min(5.0, float(fade_seconds or 0)))
+
+            def _run_concat_fallback() -> None:
+                inputs_c = []
+                prep_c = []
+                concat_in = []
+                for idx, p in enumerate(clip_paths):
+                    inputs_c.extend(['-i', p])
+                    prep_c.append(f'[{idx}:v]settb=AVTB,fps=30,setpts=PTS-STARTPTS,format=yuv420p[cv{idx}]')
+                    prep_c.append(f'[{idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS[ca{idx}]')
+                    concat_in.append(f'[cv{idx}][ca{idx}]')
+                fg_c = ';'.join(prep_c) + f';{"".join(concat_in)}concat=n={len(clip_paths)}:v=1:a=1[vfinal][afinal]'
+                _run_ffmpeg(
+                    [
+                        ffmpeg_bin, '-y',
+                        *inputs_c,
+                        '-filter_complex', fg_c,
+                        '-map', '[vfinal]',
+                        '-map', '[afinal]',
+                        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+                        '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+                        '-movflags', '+faststart',
+                        final_path,
+                    ],
+                    timeout=300,
+                )
 
             if len(clip_paths) == 1:
                 dur0 = clip_durations[0]
@@ -378,34 +447,42 @@ def _render_worker(
                 _run_ffmpeg(cmd_final, timeout=180)
             elif fade > 0:
                 inputs = []
-                for p in clip_paths:
+                prep_filters = []
+                for idx, p in enumerate(clip_paths):
                     inputs.extend(['-i', p])
+                    prep_filters.append(
+                        f'[{idx}:v]settb=AVTB,fps=30,setpts=PTS-STARTPTS,format=yuv420p[vn{idx}]'
+                    )
+                    prep_filters.append(
+                        f'[{idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS[an{idx}]'
+                    )
 
                 v_filters = []
                 a_filters = []
-                prev_v = '[0:v]'
-                prev_a = '[0:a]'
+                prev_v = '[vn0]'
+                prev_a = '[an0]'
                 cum_dur = clip_durations[0]
 
                 for idx in range(1, len(clip_paths)):
-                    d_fade = min(fade, clip_durations[idx - 1] / 2.2, clip_durations[idx] / 2.2)
-                    offset = max(0.1, cum_dur - d_fade)
+                    d_fade = min(fade, clip_durations[idx - 1] * 0.4, clip_durations[idx] * 0.4)
+                    d_fade = max(0.25, round(d_fade, 2))
+                    offset = max(0.1, round(cum_dur - d_fade, 3))
                     out_v = f'[v{idx}]'
                     out_a = f'[a{idx}]'
                     v_filters.append(
-                        f'{prev_v}[{idx}:v]xfade=transition=fade:duration={d_fade:.2f}:offset={offset:.2f}{out_v}'
+                        f'{prev_v}[vn{idx}]xfade=transition=fade:duration={d_fade:.2f}:offset={offset:.3f}{out_v}'
                     )
                     a_filters.append(
-                        f'{prev_a}[{idx}:a]acrossfade=d={d_fade:.2f}:c1=qsin:c2=qsin{out_a}'
+                        f'{prev_a}[an{idx}]acrossfade=d={d_fade:.2f}:c1=qsin:c2=qsin{out_a}'
                     )
                     prev_v = out_v
                     prev_a = out_a
                     cum_dur = offset + clip_durations[idx]
 
-                fout_start = max(0.0, cum_dur - 1.0)
+                fout_start = max(0.0, round(cum_dur - 1.0, 2))
                 v_filters.append(f'{prev_v}fade=t=out:st={fout_start:.2f}:d=1.0,format=yuv420p[vfinal]')
                 a_filters.append(f'{prev_a}afade=t=out:st={fout_start:.2f}:d=1.0[afinal]')
-                filter_graph = ';'.join(v_filters + a_filters)
+                filter_graph = ';'.join(prep_filters + v_filters + a_filters)
 
                 cmd_final = [
                     ffmpeg_bin, '-y',
@@ -414,30 +491,17 @@ def _render_worker(
                     '-map', '[vfinal]',
                     '-map', '[afinal]',
                     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
-                    '-c:a', 'aac', '-b:a', '160k',
+                    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
                     '-movflags', '+faststart',
                     final_path,
                 ]
-                _run_ffmpeg(cmd_final, timeout=300)
+                try:
+                    _run_ffmpeg(cmd_final, timeout=300)
+                except RuntimeError:
+                    # Respaldo seguro: concatenación directa normalizada si xfade fallara en un caso extremo
+                    _run_concat_fallback()
             else:
-                inputs = []
-                concat_in = []
-                for idx, p in enumerate(clip_paths):
-                    inputs.extend(['-i', p])
-                    concat_in.append(f'[{idx}:v][{idx}:a]')
-                filter_graph = f'{"".join(concat_in)}concat=n={len(clip_paths)}:v=1:a=1[vfinal][afinal]'
-                cmd_final = [
-                    ffmpeg_bin, '-y',
-                    *inputs,
-                    '-filter_complex', filter_graph,
-                    '-map', '[vfinal]',
-                    '-map', '[afinal]',
-                    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
-                    '-c:a', 'aac', '-b:a', '160k',
-                    '-movflags', '+faststart',
-                    final_path,
-                ]
-                _run_ffmpeg(cmd_final, timeout=300)
+                _run_concat_fallback()
 
             # Eliminar clips intermedios para liberar disco de inmediato
             for p in clip_paths:

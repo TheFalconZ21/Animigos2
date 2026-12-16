@@ -52,11 +52,6 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { navigate } from '../../utils/navigation'
 import { MusicalTopShowOverlay, type MusicalTopShowPayload } from './MusicalTopShowOverlay'
-import {
-    getCachedVideoSrc,
-    prioritizeVideoUrl,
-    useTopVideosPreload,
-} from './musicalTopVideoCache'
 import './top-musical.css'
 
 interface MiTopMusicalViewProps {
@@ -294,40 +289,26 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
     }, [themeQuery, themeTypeFilter, themeSource, themePage, screen])
 
     const currentItem = selectedIdx >= 0 && selectedIdx < items.length ? items[selectedIdx] : null
+    const [editorVideoState, setEditorVideoState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
+    const [editorReloadNonce, setEditorReloadNonce] = useState(0)
 
-    // Precarga automática en memoria (Blob URL / buffer) de TODOS los videos añadidos al Top
-    const videoPreload = useTopVideosPreload(screen === 'editor' ? items : [])
-    const currentCachedSrc = currentItem ? getCachedVideoSrc(currentItem.video_url) : ''
-
-    // Al seleccionar un opening/ending en el Top, priorizar su precarga y posicionarlo en start_sec
+    // Al seleccionar un opening/ending en el Top, darle 100% prioridad de red al <video> activo
     useEffect(() => {
         if (segmentStopRef.current) {
             window.clearInterval(segmentStopRef.current)
             segmentStopRef.current = null
         }
         const vid = editorVideoRef.current
-        if (!vid || !currentItem) return
-        prioritizeVideoUrl(currentItem.video_url, currentItem.start_sec)
-        const targetSrc = currentCachedSrc || currentItem.video_url
-        const wasPlaying = !vid.paused && !vid.ended
-        const savedTime = vid.currentTime || currentItem.start_sec
-        if (vid.src !== targetSrc) {
-            // Si ya estaba reproduciendo la misma URL remota y recién llegó el Blob, no interrumpir
-            const upgradingSameVideo =
-                wasPlaying &&
-                targetSrc.startsWith('blob:') &&
-                vid.src === currentItem.video_url
-            if (!upgradingSameVideo) {
-                vid.src = targetSrc
-                vid.load()
-            }
-        } else {
-            try {
-                vid.currentTime = currentItem.start_sec
-            } catch {
-                // noop
-            }
+        if (!vid || !currentItem) {
+            setEditorVideoState('idle')
+            return
         }
+
+        setEditorVideoState('loading')
+        vid.pause()
+        vid.src = currentItem.video_url
+        vid.load()
+
         const onMeta = () => {
             if (
                 vid.duration &&
@@ -340,15 +321,29 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                 )
             }
             try {
-                vid.currentTime = targetSrc.startsWith('blob:') && savedTime > 0 ? savedTime : currentItem.start_sec
+                vid.currentTime = currentItem.start_sec
             } catch {
                 // noop
             }
         }
+        const onCanPlay = () => setEditorVideoState('ready')
+        const onWaiting = () => setEditorVideoState('loading')
+        const onError = () => setEditorVideoState('error')
+
         vid.addEventListener('loadedmetadata', onMeta)
-        return () => vid.removeEventListener('loadedmetadata', onMeta)
+        vid.addEventListener('canplay', onCanPlay)
+        vid.addEventListener('playing', onCanPlay)
+        vid.addEventListener('waiting', onWaiting)
+        vid.addEventListener('error', onError)
+        return () => {
+            vid.removeEventListener('loadedmetadata', onMeta)
+            vid.removeEventListener('canplay', onCanPlay)
+            vid.removeEventListener('playing', onCanPlay)
+            vid.removeEventListener('waiting', onWaiting)
+            vid.removeEventListener('error', onError)
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedIdx, currentItem?.video_url, currentCachedSrc])
+    }, [selectedIdx, currentItem?.video_url, editorReloadNonce])
 
     // Actualizar cabezal del timeline
     useEffect(() => {
@@ -1603,45 +1598,54 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                                     <div className="tm-video-wrap mb-2">
                                         <video ref={editorVideoRef} controls playsInline preload="auto" />
                                     </div>
-                                    {videoPreload.total > 0 && (
+                                    {editorVideoState !== 'idle' && (
                                         <div
                                             className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 px-2 py-1 rounded-2"
                                             style={{
-                                                background: videoPreload.allReady
-                                                    ? 'rgba(34, 197, 94, 0.1)'
-                                                    : 'rgba(255, 255, 255, 0.04)',
-                                                border: videoPreload.allReady
-                                                    ? '1px solid rgba(34, 197, 94, 0.3)'
-                                                    : '1px solid rgba(255, 255, 255, 0.08)',
+                                                background:
+                                                    editorVideoState === 'error'
+                                                        ? 'rgba(239, 68, 68, 0.12)'
+                                                        : editorVideoState === 'ready'
+                                                          ? 'rgba(34, 197, 94, 0.08)'
+                                                          : 'rgba(255, 255, 255, 0.04)',
+                                                border:
+                                                    editorVideoState === 'error'
+                                                        ? '1px solid rgba(239, 68, 68, 0.35)'
+                                                        : editorVideoState === 'ready'
+                                                          ? '1px solid rgba(34, 197, 94, 0.25)'
+                                                          : '1px solid rgba(255, 255, 255, 0.08)',
                                                 fontSize: '0.75rem',
-                                                color: videoPreload.allReady ? '#86efac' : '#c8c8dc',
+                                                color:
+                                                    editorVideoState === 'error'
+                                                        ? '#fca5a5'
+                                                        : editorVideoState === 'ready'
+                                                          ? '#86efac'
+                                                          : '#c8c8dc',
                                             }}
                                         >
                                             <span className="d-inline-flex align-items-center gap-2">
-                                                {!videoPreload.allReady && (
+                                                {editorVideoState === 'loading' && (
                                                     <Loader2
                                                         size={12}
                                                         style={{ animation: 'spin 1s linear infinite' }}
                                                     />
                                                 )}
-                                                {videoPreload.allReady
-                                                    ? `Todos los videos del Top precargados (${videoPreload.readyCount}/${videoPreload.total}) · listos para editar y reproducir sin cortes`
-                                                    : `Precargando videos del Top en memoria: ${videoPreload.readyCount}/${videoPreload.total} (${videoPreload.overallPct}%)`}
+                                                {editorVideoState === 'loading'
+                                                    ? 'Cargando video desde AnimeThemes...'
+                                                    : editorVideoState === 'ready'
+                                                      ? 'Video listo · puedes elegir el fragmento exacto'
+                                                      : 'AnimeThemes tardó o rechazó la carga de este video.'}
                                             </span>
-                                            {currentItem && (() => {
-                                                const st = videoPreload.getState(currentItem.video_url)
-                                                if (!st) return null
-                                                return (
-                                                    <span style={{ opacity: 0.85 }}>
-                                                        Este video:{' '}
-                                                        {st.status === 'ready'
-                                                            ? 'Listo ✓'
-                                                            : st.status === 'loading'
-                                                              ? `${st.progress}%`
-                                                              : 'En cola'}
-                                                    </span>
-                                                )
-                                            })()}
+                                            {editorVideoState === 'error' && (
+                                                <button
+                                                    type="button"
+                                                    className="tm-btn"
+                                                    style={{ padding: '0.18rem 0.55rem', fontSize: '0.72rem' }}
+                                                    onClick={() => setEditorReloadNonce((n) => n + 1)}
+                                                >
+                                                    Reintentar
+                                                </button>
+                                            )}
                                         </div>
                                     )}
 
