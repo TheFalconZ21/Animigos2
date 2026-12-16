@@ -33,10 +33,10 @@ export function useMangaDetailQuery(mangaId: number | null, byMal = false) {
     })
 }
 
-export function useMangaTaxonomiesQuery() {
+export function useMangaTaxonomiesQuery(formato = '') {
     return useQuery<MangaTaxonomiesResponse, Error>({
-        queryKey: ['mangas', 'taxonomies'],
-        queryFn: fetchMangaTaxonomies,
+        queryKey: ['mangas', 'taxonomies', formato],
+        queryFn: () => fetchMangaTaxonomies(formato),
         staleTime: 1000 * 60 * 60,
     })
 }

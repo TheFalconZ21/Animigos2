@@ -1,3 +1,4 @@
+from collections import Counter
 from urllib.parse import urlencode
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
@@ -32,6 +33,73 @@ DEFAULT_MANGA_GENRES = [
     'Thriller',
 ]
 
+CURATED_MANGA_TAGS: list[tuple[str, str]] = [
+    # Theme
+    ('Isekai', 'Theme'),
+    ('Reincarnation', 'Theme'),
+    ('Regression', 'Theme'),
+    ('Revenge', 'Theme'),
+    ('Martial Arts', 'Theme'),
+    ('Cultivation', 'Theme'),
+    ('Magic', 'Theme'),
+    ('Dungeon', 'Theme'),
+    ('Time Manipulation', 'Theme'),
+    ('Survival', 'Theme'),
+    ('Political', 'Theme'),
+    ('Psychological', 'Theme'),
+    ('Conspiracy', 'Theme'),
+    ('Coming of Age', 'Theme'),
+    ('Crime', 'Theme'),
+    ('War', 'Theme'),
+    ('Swordplay', 'Theme'),
+    ('Video Games', 'Theme'),
+    ('Love Triangle', 'Theme'),
+    ('Harem', 'Theme'),
+    ('Parody', 'Theme'),
+    ('Tragedy', 'Theme'),
+    # Cast
+    ('Male Protagonist', 'Cast'),
+    ('Female Protagonist', 'Cast'),
+    ('Anti-Hero', 'Cast'),
+    ('Villainess', 'Cast'),
+    ('Ensemble Cast', 'Cast'),
+    ('Adults', 'Cast'),
+    ('Demons', 'Cast'),
+    ('Dragons', 'Cast'),
+    ('Gods', 'Cast'),
+    ('Monsters', 'Cast'),
+    ('Vampires', 'Cast'),
+    ('Nobility', 'Cast'),
+    # Setting
+    ('Medieval', 'Setting'),
+    ('School', 'Setting'),
+    ('Historical', 'Setting'),
+    ('Post-Apocalyptic', 'Setting'),
+    ('Urban Fantasy', 'Setting'),
+    ('Alternate Universe', 'Setting'),
+    ('Dystopian', 'Setting'),
+    ('Foreign', 'Setting'),
+    ('Cyberpunk', 'Setting'),
+    ('Space', 'Setting'),
+    # Demographic
+    ('Seinen', 'Demographic'),
+    ('Shounen', 'Demographic'),
+    ('Shoujo', 'Demographic'),
+    ('Josei', 'Demographic'),
+    ('Full Color', 'Demographic'),
+]
+
+
+def _normalize_tag_category(raw_cat: str) -> str:
+    low = (raw_cat or 'Theme').strip().lower()
+    if low.startswith('cast'):
+        return 'Cast'
+    if low.startswith('setting'):
+        return 'Setting'
+    if low.startswith('demographic') or low.startswith('technical'):
+        return 'Demographic'
+    return 'Theme'
+
 
 class MangaViewSet(viewsets.GenericViewSet):
     """
@@ -50,18 +118,27 @@ class MangaViewSet(viewsets.GenericViewSet):
 
     def list(self, request):
         params = {
-            'q': request.query_params.get('q', ''),
+            'q': request.query_params.get('q', '') or request.query_params.get('search', ''),
+            'author': request.query_params.get('author', ''),
             'genre': request.query_params.get('genre', ''),
             'tag': request.query_params.get('tag', ''),
-            'formato': request.query_params.get('formato', ''),
+            'tags': request.query_params.get('tags', '') or request.query_params.get('taxonomies', ''),
+            'formato': request.query_params.get('formato', '') or request.query_params.get('format', ''),
+            'country': request.query_params.get('country', ''),
             'include_adult': request.query_params.get('include_adult', ''),
             'only_adult': request.query_params.get('only_adult', ''),
             'status': request.query_params.get('status', ''),
             'year': request.query_params.get('year', ''),
             'min_score': request.query_params.get('min_score', ''),
+            'max_score': request.query_params.get('max_score', ''),
+            'streaming': request.query_params.get('streaming', '') or request.query_params.get('platform', ''),
+            'no_sequels': request.query_params.get('no_sequels', ''),
+            'not_in_my_list': request.query_params.get('not_in_my_list', ''),
+            'exclude_ids': request.query_params.get('exclude_ids', ''),
+            'user_id': request.user.id if (request.user and request.user.is_authenticated) else None,
             'ordering': request.query_params.get('ordering', 'rank'),
             'page': request.query_params.get('page', 1),
-            'page_size': request.query_params.get('page_size', 24),
+            'page_size': request.query_params.get('page_size', 50),
         }
         data = fetch_and_cache_manga_catalog(params)
         page = data['page']
@@ -112,10 +189,65 @@ class MangaViewSet(viewsets.GenericViewSet):
 
     @action(detail=False, methods=['get'], url_path='taxonomies')
     def taxonomies(self, request):
+        formato = (request.query_params.get('formato') or '').strip().upper()
+        base_qs = Manga.objects.filter(is_adult=False)
+        if formato == 'NOVEL':
+            base_qs = base_qs.filter(format='NOVEL')
+        elif formato:
+            base_qs = base_qs.exclude(format='NOVEL')
+
+        genre_counter: Counter[str] = Counter()
+        tag_counter: Counter[str] = Counter()
+        tag_categories: dict[str, str] = {}
+        author_counter: Counter[str] = Counter()
+
+        for m in base_qs.only('genres', 'tags_data', 'authors_data').iterator(chunk_size=1500):
+            if isinstance(m.genres, list):
+                for g in m.genres:
+                    cg = str(g).strip('[]"\' \t\r\n')
+                    if cg:
+                        genre_counter[cg] += 1
+            if isinstance(m.tags_data, list):
+                for t in m.tags_data:
+                    if isinstance(t, dict) and not t.get('spoiler'):
+                        t_name = str(t.get('name', '')).strip('[]"\' \t\r\n')
+                        if t_name:
+                            tag_counter[t_name] += 1
+                            if t_name not in tag_categories:
+                                tag_categories[t_name] = _normalize_tag_category(str(t.get('category', 'Theme')))
+            if isinstance(m.authors_data, list):
+                for a in m.authors_data[:2]:
+                    if isinstance(a, dict):
+                        a_name = str(a.get('name') or '').strip()
+                        if a_name and a_name.lower() != 'autor':
+                            author_counter[a_name] += 1
+
+        for g in DEFAULT_MANGA_GENRES:
+            genre_counter.setdefault(g, 0)
+        for curated_name, curated_cat in CURATED_MANGA_TAGS:
+            tag_counter.setdefault(curated_name, 0)
+            tag_categories.setdefault(curated_name, curated_cat)
+
+        genres_structured = [
+            {'name': name, 'category': 'Genre', 'count': count}
+            for name, count in sorted(genre_counter.items(), key=lambda x: (-x[1], x[0]))
+        ]
+        tags_structured = [
+            {'name': name, 'category': tag_categories.get(name, 'Theme'), 'count': count}
+            for name, count in sorted(tag_counter.items(), key=lambda x: (-x[1], x[0]))[:220]
+        ]
+        authors_list = [
+            {'name': name, 'count': count}
+            for name, count in author_counter.most_common(120)
+        ]
+
         current_year = 2026
         years = list(range(current_year + 1, 1969, -1))
         return Response({
             'genres': DEFAULT_MANGA_GENRES,
+            'genres_structured': genres_structured,
+            'tags': tags_structured,
+            'authors': authors_list,
             'years': years,
             'formats': [
                 {'id': 'MANGA', 'label': 'Manga (Japonés)'},

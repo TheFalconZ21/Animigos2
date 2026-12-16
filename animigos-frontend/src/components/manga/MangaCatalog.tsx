@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
     Award,
     BookOpen,
     Check,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
     Loader2,
@@ -11,12 +12,15 @@ import {
     Search,
     SlidersHorizontal,
     Star,
+    Tag,
+    X,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useMangaCatalogQuery, useMangaTaxonomiesQuery } from '../../hooks/useManga'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import {
     fetchMyMangaList,
+    getMangaDisplayTitle,
     upsertMyMangaEntry,
     type ApiMangaData,
 } from '../../services/mangaApi'
@@ -33,13 +37,30 @@ interface MangaCatalogProps {
     onSelectAnime?: (malId: number) => void
 }
 
-const FORMAT_OPTIONS = [
-    { id: '', label: 'Todos (Manga · Manhwa · Manhua)' },
+type TaxonomyTabId = 'all' | 'Genre' | 'Theme' | 'Cast' | 'Setting' | 'Demographic'
+
+interface OfficialReadingPlatform {
+    id: string
+    label: string
+    short: string
+    color: string
+    forNovel?: boolean
+}
+
+const MANGA_TYPE_OPTIONS = [
+    { id: '', label: 'Todos los Tipos' },
     { id: 'MANGA', label: 'Manga (JP)' },
     { id: 'MANHWA', label: 'Manhwa (KR)' },
     { id: 'MANHUA', label: 'Manhua (CN)' },
     { id: 'ONE_SHOT', label: 'One-Shot' },
     { id: 'PORNHWA', label: '🔞 Pornhwa (+18)' },
+]
+
+const NOVEL_ORIGIN_OPTIONS = [
+    { id: '', label: 'Todos los Orígenes' },
+    { id: 'JP', label: 'Novela Ligera (JP)' },
+    { id: 'KR', label: 'Novela Coreana (KR)' },
+    { id: 'CN', label: 'Novela China (CN)' },
 ]
 
 const STATUS_OPTIONS = [
@@ -52,20 +73,28 @@ const STATUS_OPTIONS = [
 
 const ORDERING_OPTIONS = [
     { id: 'rank', label: 'Ranking Unificado' },
-    { id: '-score', label: 'Mejor Puntuación' },
-    { id: '-popularity', label: 'Más Populares' },
+    { id: '-score', label: 'Puntuación (Mayor)' },
+    { id: 'score', label: 'Puntuación (Menor)' },
+    { id: '-popularity', label: 'Popularidad' },
     { id: '-trending', label: 'En Tendencia' },
     { id: '-favourites', label: 'Más Favoritos' },
-    { id: '-start_year', label: 'Más Recientes' },
+    { id: '-start_year', label: 'Año (Recientes)' },
+    { id: 'start_year', label: 'Año (Ascendente)' },
     { id: 'title', label: 'Título (A–Z)' },
 ]
 
-const MIN_SCORE_OPTIONS = [
-    { id: '', label: 'Cualquier Nota' },
-    { id: '8.5', label: '★ 8.5+ Obra Maestra' },
-    { id: '8', label: '★ 8.0+ Sobresaliente' },
-    { id: '7.5', label: '★ 7.5+ Muy Bueno' },
-    { id: '7', label: '★ 7.0+ Recomendado' },
+const OFFICIAL_READING_PLATFORMS: OfficialReadingPlatform[] = [
+    { id: 'Manga Plus', label: 'MANGA Plus', short: 'M+', color: '#DC2626' },
+    { id: 'WEBTOON', label: 'WEBTOON', short: 'WT', color: '#00D564' },
+    { id: 'Tapas', label: 'Tapas', short: 'TP', color: '#FFCC00', forNovel: true },
+    { id: 'Tappytoon', label: 'Tappytoon', short: 'TT', color: '#EC4899' },
+    { id: 'VIZ', label: 'VIZ Media', short: 'VZ', color: '#EF4444' },
+    { id: 'BookWalker', label: 'BookWalker', short: 'BW', color: '#3B82F6', forNovel: true },
+    { id: 'J-Novel Club', label: 'J-Novel Club', short: 'JN', color: '#0EA5E9', forNovel: true },
+    { id: 'Yen Press', label: 'Yen Press', short: 'YP', color: '#8B5CF6', forNovel: true },
+    { id: 'Kodansha', label: 'Kodansha / K MANGA', short: 'KD', color: '#38BDF8', forNovel: true },
+    { id: 'Bilibili Comics', label: 'Bilibili Comics', short: 'BB', color: '#00A1D6' },
+    { id: 'Manta', label: 'Manta', short: 'MN', color: '#A855F7' },
 ]
 
 const FALLBACK_GENRES = [
@@ -73,8 +102,12 @@ const FALLBACK_GENRES = [
     'Adventure',
     'Comedy',
     'Drama',
+    'Ecchi',
     'Fantasy',
     'Horror',
+    'Mahou Shoujo',
+    'Mecha',
+    'Music',
     'Mystery',
     'Psychological',
     'Romance',
@@ -84,6 +117,8 @@ const FALLBACK_GENRES = [
     'Supernatural',
     'Thriller',
 ]
+
+const PAGE_SIZE = 50
 
 export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     mode = 'manga',
@@ -99,17 +134,35 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     const [selectedMangaId, setSelectedMangaId] = useState<number | null>(initialMangaId)
     const [selectedMangaPreview, setSelectedMangaPreview] = useState<ApiMangaData | null>(null)
 
+    // --- Filtros (Mismo sistema que AnimeCatalog) ---
     const [searchInput, setSearchInput] = useState(initialSearch)
     const [submittedSearch, setSubmittedSearch] = useState(initialSearch)
+    const [author, setAuthor] = useState('')
+    const [selectedTerms, setSelectedTerms] = useState<string[]>([])
     const [formato, setFormato] = useState('')
-    const [genre, setGenre] = useState('')
-    const [tag, setTag] = useState('')
+    const [novelOrigin, setNovelOrigin] = useState('')
     const [status, setStatus] = useState('')
     const [year, setYear] = useState('')
     const [minScore, setMinScore] = useState('')
+    const [maxScore, setMaxScore] = useState('')
     const [ordering, setOrdering] = useState('rank')
-    const [page, setPage] = useState(initialPage)
-    const [pageInputStr, setPageInputStr] = useState(String(initialPage))
+
+    // Toggles rápidos + plataformas oficiales de lectura
+    const [noSequels, setNoSequels] = useState(false)
+    const [notInMyList, setNotInMyList] = useState(false)
+    const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([])
+
+    // Popover multi-taxonomía (Géneros + Media Tags de AniList)
+    const [taxDropdownOpen, setTaxDropdownOpen] = useState(false)
+    const [taxSearch, setTaxSearch] = useState('')
+    const [taxCategoryTab, setTaxCategoryTab] = useState<TaxonomyTabId>('all')
+    const taxDropdownRef = useRef<HTMLDivElement | null>(null)
+
+    // Paginación sincronizada con input editable y tira dinámica
+    const [page, setPage] = useState(() => Math.max(1, initialPage || 1))
+    const [pageInputStr, setPageInputStr] = useState(() => String(Math.max(1, initialPage || 1)))
+    const bottomPaginationRef = useRef<HTMLDivElement | null>(null)
+    const [maxPageSlots, setMaxPageSlots] = useState<number>(11)
 
     const [myMangaIds, setMyMangaIds] = useState<Set<number>>(new Set())
     const [addedMangaId, setAddedMangaId] = useState<number | null>(null)
@@ -122,12 +175,34 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
         setPageInputStr(String(page))
     }, [page])
 
+    // Al cambiar entre modo Manga y Novelas Ligeras, limpiar selectores específicos de formato/origen
     useEffect(() => {
-        if (initialSearch !== undefined && initialSearch !== searchInput) {
+        setFormato('')
+        setNovelOrigin('')
+        setAuthor('')
+        setSelectedPlatforms([])
+        setPage(1)
+    }, [mode])
+
+    useEffect(() => {
+        if (initialSearch !== undefined && initialSearch !== submittedSearch) {
             setSearchInput(initialSearch)
             setSubmittedSearch(initialSearch)
+            setPage(1)
         }
     }, [initialSearch])
+
+    useEffect(() => {
+        const handleClickOutside = (ev: MouseEvent) => {
+            if (taxDropdownRef.current && !taxDropdownRef.current.contains(ev.target as Node)) {
+                setTaxDropdownOpen(false)
+            }
+        }
+        if (taxDropdownOpen) {
+            document.addEventListener('mousedown', handleClickOutside)
+        }
+        return () => document.removeEventListener('mousedown', handleClickOutside)
+    }, [taxDropdownOpen])
 
     useEffect(() => {
         if (!isAuthenticated) {
@@ -151,11 +226,77 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
         }
     }, [isAuthenticated])
 
-    const { data: taxonomies } = useMangaTaxonomiesQuery()
-    const genresList = useMemo(
-        () => (taxonomies?.genres && taxonomies.genres.length > 0 ? taxonomies.genres : FALLBACK_GENRES),
-        [taxonomies?.genres]
-    )
+    const { data: taxonomies } = useMangaTaxonomiesQuery(isNovel ? 'NOVEL' : 'MANGA')
+
+    const cleanTaxonomyToken = (raw: string): string =>
+        raw.replace(/^[\["'\s]+|[\]"'\s]+$/g, '').trim()
+
+    const allTaxonomyOptions = useMemo(() => {
+        const map = new Map<string, { name: string; category: string; count: number }>()
+
+        const addOption = (rawName: string, category: string, count: number) => {
+            const cleanName = cleanTaxonomyToken(rawName)
+            if (!cleanName) return
+            const key = cleanName.toLowerCase()
+            const existing = map.get(key)
+            if (existing) {
+                existing.count = Math.max(existing.count, count > 0 ? count : 0)
+                if (category === 'Genre') existing.category = 'Genre'
+            } else {
+                map.set(key, {
+                    name: cleanName,
+                    category: category || 'Theme',
+                    count: count > 0 ? count : 0,
+                })
+            }
+        }
+
+        const baseGenres = taxonomies?.genres?.length ? taxonomies.genres : FALLBACK_GENRES
+        for (const g of baseGenres) {
+            addOption(g, 'Genre', 0)
+        }
+        for (const gs of taxonomies?.genres_structured || []) {
+            addOption(gs.name, 'Genre', gs.count)
+        }
+        for (const t of taxonomies?.tags || []) {
+            addOption(t.name, t.category || 'Theme', t.count)
+        }
+
+        return Array.from(map.values()).sort((a, b) => {
+            if (a.category === 'Genre' && b.category !== 'Genre') return -1
+            if (a.category !== 'Genre' && b.category === 'Genre') return 1
+            return b.count - a.count || a.name.localeCompare(b.name)
+        })
+    }, [taxonomies])
+
+    const filteredTaxonomyOptions = useMemo(() => {
+        const q = taxSearch.trim().toLowerCase()
+        return allTaxonomyOptions.filter((item) => {
+            if (taxCategoryTab !== 'all' && item.category !== taxCategoryTab) return false
+            if (q && !item.name.toLowerCase().includes(q)) return false
+            return true
+        })
+    }, [allTaxonomyOptions, taxSearch, taxCategoryTab])
+
+    const toggleTerm = (termName: string) => {
+        const clean = cleanTaxonomyToken(termName)
+        setSelectedTerms((prev) => {
+            const exists = prev.some((t) => t.toLowerCase() === clean.toLowerCase())
+            if (exists) {
+                return prev.filter((t) => t.toLowerCase() !== clean.toLowerCase())
+            }
+            return [...prev, clean]
+        })
+        setPage(1)
+    }
+
+    const togglePlatform = (platformId: string) => {
+        setSelectedPlatforms((prev) =>
+            prev.includes(platformId) ? prev.filter((id) => id !== platformId) : [...prev, platformId]
+        )
+        setPage(1)
+    }
+
     const yearsList = useMemo(() => {
         if (taxonomies?.years && taxonomies.years.length > 0) return taxonomies.years
         const arr: number[] = []
@@ -163,30 +304,129 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
         return arr
     }, [taxonomies?.years])
 
+    const authorsList = useMemo(() => taxonomies?.authors || [], [taxonomies?.authors])
+
+    const visiblePlatforms = useMemo(
+        () =>
+            isNovel
+                ? OFFICIAL_READING_PLATFORMS.filter((p) => p.forNovel)
+                : OFFICIAL_READING_PLATFORMS,
+        [isNovel]
+    )
+
     const effectiveFormato = isNovel ? 'NOVEL' : formato
     const queryParams = useMemo(
         () => ({
             q: submittedSearch.trim() || undefined,
+            author: author || undefined,
+            tags: selectedTerms.length > 0 ? selectedTerms.join(',') : undefined,
             formato: effectiveFormato || undefined,
-            genre: genre || undefined,
-            tag: tag || undefined,
+            country: isNovel && novelOrigin ? novelOrigin : undefined,
             status: status || undefined,
             year: year || undefined,
-            min_score: minScore || undefined,
+            min_score: minScore.trim() !== '' ? minScore.trim().replace(',', '.') : undefined,
+            max_score: maxScore.trim() !== '' ? maxScore.trim().replace(',', '.') : undefined,
+            streaming: selectedPlatforms.length > 0 ? selectedPlatforms.join(',') : undefined,
+            no_sequels: noSequels ? true : undefined,
+            not_in_my_list: isAuthenticated && notInMyList ? true : undefined,
+            exclude_ids:
+                isAuthenticated && notInMyList && myMangaIds.size > 0
+                    ? Array.from(myMangaIds).slice(0, 120).join(',')
+                    : undefined,
             ordering,
             page,
-            page_size: 25,
+            page_size: PAGE_SIZE,
         }),
-        [submittedSearch, effectiveFormato, genre, tag, status, year, minScore, ordering, page]
+        [
+            submittedSearch,
+            author,
+            selectedTerms,
+            effectiveFormato,
+            isNovel,
+            novelOrigin,
+            status,
+            year,
+            minScore,
+            maxScore,
+            selectedPlatforms,
+            noSequels,
+            isAuthenticated,
+            notInMyList,
+            myMangaIds,
+            ordering,
+            page,
+        ]
     )
 
     const { data, isLoading, isFetching, isError } = useMangaCatalogQuery(queryParams)
     const mangas = data?.results || []
     const totalCount = data?.count || 0
-    const totalPages = Math.max(1, Math.ceil(totalCount / 25))
+    const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+
+    useEffect(() => {
+        const updateSlots = () => {
+            const width = bottomPaginationRef.current?.clientWidth || window.innerWidth
+            const availableForPages = Math.max(200, width - 370)
+            const calculated = Math.floor(availableForPages / 46)
+            setMaxPageSlots(Math.max(5, Math.min(15, calculated)))
+        }
+        updateSlots()
+        const el = bottomPaginationRef.current
+        let observer: ResizeObserver | null = null
+        if (typeof ResizeObserver !== 'undefined' && el) {
+            observer = new ResizeObserver(updateSlots)
+            observer.observe(el)
+        }
+        window.addEventListener('resize', updateSlots)
+        return () => {
+            observer?.disconnect()
+            window.removeEventListener('resize', updateSlots)
+        }
+    }, [totalPages])
+
+    const paginationItems = useMemo((): Array<number | 'ellipsis-start' | 'ellipsis-end'> => {
+        if (totalPages <= maxPageSlots) {
+            return Array.from({ length: totalPages }, (_, i) => i + 1)
+        }
+        const slots = Math.max(5, maxPageSlots)
+        const nearStartThreshold = slots - 2
+        if (page <= nearStartThreshold - 1) {
+            const items: Array<number | 'ellipsis-start' | 'ellipsis-end'> = []
+            for (let p = 1; p <= nearStartThreshold; p++) items.push(p)
+            items.push('ellipsis-end', totalPages)
+            return items
+        }
+        const nearEndCount = slots - 2
+        if (page >= totalPages - nearEndCount + 2) {
+            const items: Array<number | 'ellipsis-start' | 'ellipsis-end'> = [1, 'ellipsis-start']
+            for (let p = totalPages - nearEndCount + 1; p <= totalPages; p++) items.push(p)
+            return items
+        }
+        const windowSize = Math.max(3, slots - 4)
+        const halfLeft = Math.floor((windowSize - 1) / 2)
+        const halfRight = windowSize - 1 - halfLeft
+        const startPage = Math.max(2, page - halfLeft)
+        const endPage = Math.min(totalPages - 1, page + halfRight)
+        const items: Array<number | 'ellipsis-start' | 'ellipsis-end'> = [1, 'ellipsis-start']
+        for (let p = startPage; p <= endPage; p++) items.push(p)
+        items.push('ellipsis-end', totalPages)
+        return items
+    }, [page, totalPages, maxPageSlots])
 
     const hasActiveFilters = Boolean(
-        submittedSearch || formato || genre || tag || status || year || minScore || ordering !== 'rank'
+        submittedSearch ||
+            author ||
+            selectedTerms.length > 0 ||
+            formato ||
+            novelOrigin ||
+            status ||
+            year ||
+            minScore ||
+            maxScore ||
+            selectedPlatforms.length > 0 ||
+            noSequels ||
+            (isAuthenticated && notInMyList) ||
+            ordering !== 'rank'
     )
 
     const handleSearchSubmit = (e: React.FormEvent) => {
@@ -198,18 +438,23 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     const handleClearFilters = () => {
         setSearchInput('')
         setSubmittedSearch('')
+        setAuthor('')
+        setSelectedTerms([])
         setFormato('')
-        setGenre('')
-        setTag('')
+        setNovelOrigin('')
         setStatus('')
         setYear('')
         setMinScore('')
+        setMaxScore('')
+        setSelectedPlatforms([])
+        setNoSequels(false)
+        setNotInMyList(false)
         setOrdering('rank')
         setPage(1)
     }
 
     const commitPageInput = (raw: string) => {
-        const parsed = parseInt(raw, 10)
+        const parsed = parseInt(raw.trim(), 10)
         if (!Number.isNaN(parsed)) {
             const clamped = Math.max(1, Math.min(totalPages, parsed))
             setPage(clamped)
@@ -224,7 +469,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
         const targetId = manga.anilist_id || manga.id || 0
         setSelectedMangaPreview(manga)
         setSelectedMangaId(targetId)
-        navigate(`/manga/${targetId}`)
+        navigate(isNovel ? `/novela/${targetId}` : `/manga/${targetId}`)
         window.scrollTo({ top: 0, behavior: 'smooth' })
     }
 
@@ -257,7 +502,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     }
 
     if (selectedMangaId) {
-        const listPath = isNovel ? '/novelas' : '/mangas'
+        const listPath = '/catalogo/1'
         const detailPrefix = isNovel ? '/novela' : '/manga'
         return (
             <MangaProfileView
@@ -266,7 +511,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                 onBack={() => {
                     setSelectedMangaId(null)
                     setSelectedMangaPreview(null)
-                    navigate(listPath)
+                    navigate(`/catalogo/${page}`)
                 }}
                 onSelectManga={(nextId, nextPreview) => {
                     setSelectedMangaId(nextId)
@@ -275,16 +520,10 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                     window.scrollTo({ top: 0, behavior: 'smooth' })
                 }}
                 onSelectAnime={onSelectAnime}
-                onFilterByGenreOrTag={(term, isTag) => {
+                onFilterByGenreOrTag={(term) => {
                     setSelectedMangaId(null)
                     setSelectedMangaPreview(null)
-                    if (isTag) {
-                        setTag(term)
-                        setGenre('')
-                    } else {
-                        setGenre(term)
-                        setTag('')
-                    }
+                    setSelectedTerms([cleanTaxonomyToken(term)])
                     setPage(1)
                     navigate(listPath)
                 }}
@@ -298,7 +537,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
             style={{ '--cat-acento': acento, '--ml-acento': acento } as React.CSSProperties}
         >
             <div className="container" style={{ maxWidth: '1240px' }}>
-                {/* ---------- Caja de Filtros de Catálogo (Idéntica a AnimeCatalog) ---------- */}
+                {/* ---------- Caja de Filtros de Catálogo (Mismo sistema que AnimeCatalog) ---------- */}
                 <div className="cat-filter-card mb-4">
                     <div className="cat-filter-header-row">
                         <div className="cat-filter-title mb-0">
@@ -312,7 +551,11 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                 <Search size={14} className="cat-search-icon" />
                                 <input
                                     type="text"
-                                    placeholder="Buscar manga, manhwa, manhua, autor..."
+                                    placeholder={
+                                        isNovel
+                                            ? 'Buscar novela ligera, título en inglés, autor...'
+                                            : 'Buscar manga, manhwa, manhua, título en inglés, autor...'
+                                    }
                                     value={searchInput}
                                     onChange={(e) => setSearchInput(e.target.value)}
                                     className="cat-search-control"
@@ -324,47 +567,139 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                         </form>
                     </div>
 
-                    {/* Grilla Horizontal de Filtros Desplegables */}
+                    {/* Grilla Horizontal de 7 Columnas (Idéntica a AnimeCatalog) */}
                     <div className="cat-filter-grid">
-                        {!isNovel && (
-                            <div className="cat-filter-col">
-                                <label className="cat-filter-label">TIPO / ORIGEN</label>
-                                <select
-                                    className="cat-select"
-                                    value={formato}
-                                    onChange={(e) => {
-                                        setFormato(e.target.value)
-                                        setPage(1)
-                                    }}
-                                >
-                                    {FORMAT_OPTIONS.map((f) => (
-                                        <option key={f.id || 'all'} value={f.id}>
-                                            {f.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
-
+                        {/* 1. AUTOR / CREADOR (espejo de ESTUDIO en Anime) */}
                         <div className="cat-filter-col">
-                            <label className="cat-filter-label">GÉNERO</label>
+                            <label className="cat-filter-label">AUTOR</label>
                             <select
                                 className="cat-select"
-                                value={genre}
+                                value={author}
                                 onChange={(e) => {
-                                    setGenre(e.target.value)
+                                    setAuthor(e.target.value)
                                     setPage(1)
                                 }}
                             >
-                                <option value="">Todos los Géneros</option>
-                                {genresList.map((g) => (
-                                    <option key={g} value={g}>
-                                        {g}
+                                <option value="">Todos los Autores</option>
+                                {authorsList.map((a) => (
+                                    <option key={a.name} value={a.name}>
+                                        {a.name}
                                     </option>
                                 ))}
                             </select>
                         </div>
 
+                        {/* 2. GÉNEROS Y TAGS (Selector Multi-Taxonomía con Intersección AND) */}
+                        <div className="cat-filter-col position-relative" ref={taxDropdownRef}>
+                            <label className="cat-filter-label" title="Géneros y Taxonomía de AniList">
+                                GÉNEROS Y TAGS
+                            </label>
+                            <button
+                                type="button"
+                                className={`cat-tax-trigger-btn ${taxDropdownOpen ? 'open' : ''}`}
+                                onClick={() => setTaxDropdownOpen((prev) => !prev)}
+                            >
+                                <span className="text-truncate">
+                                    {selectedTerms.length === 0
+                                        ? 'Géneros y Tags...'
+                                        : selectedTerms.length === 1
+                                          ? selectedTerms[0]
+                                          : `${selectedTerms.length} seleccionados`}
+                                </span>
+                                <ChevronDown size={13} className="text-secondary flex-shrink-0" />
+                            </button>
+
+                            {taxDropdownOpen && (
+                                <div className="cat-tax-popover">
+                                    <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                        <span className="small fw-bold text-white" style={{ fontSize: '0.78rem' }}>
+                                            Selecciona uno o varios Géneros y Media Tags (Intersección AND)
+                                        </span>
+                                        {selectedTerms.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedTerms([])
+                                                    setPage(1)
+                                                }}
+                                                className="btn btn-link p-0 text-secondary text-decoration-none"
+                                                style={{ fontSize: '0.72rem' }}
+                                            >
+                                                Limpiar ({selectedTerms.length})
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <div className="position-relative mb-2">
+                                        <Search
+                                            size={13}
+                                            className="position-absolute text-secondary"
+                                            style={{ left: 10, top: '50%', transform: 'translateY(-50%)' }}
+                                        />
+                                        <input
+                                            type="text"
+                                            placeholder="Buscar género o tag (ej: Isekai, Regression, Dungeon, Villainess, Seinen)..."
+                                            value={taxSearch}
+                                            onChange={(e) => setTaxSearch(e.target.value)}
+                                            className="cat-search-control py-1.5"
+                                            style={{ paddingLeft: '2rem', fontSize: '0.78rem' }}
+                                        />
+                                    </div>
+
+                                    <div className="cat-tax-tabs">
+                                        {(
+                                            [
+                                                { id: 'all', label: 'Todos' },
+                                                { id: 'Genre', label: 'Géneros' },
+                                                { id: 'Theme', label: 'Temáticas / Tropos' },
+                                                { id: 'Cast', label: 'Elenco / Cast' },
+                                                { id: 'Setting', label: 'Ambientación' },
+                                                { id: 'Demographic', label: 'Demografía' },
+                                            ] as Array<{ id: TaxonomyTabId; label: string }>
+                                        ).map((tab) => (
+                                            <button
+                                                key={tab.id}
+                                                type="button"
+                                                className={`cat-tax-tab ${taxCategoryTab === tab.id ? 'active' : ''}`}
+                                                onClick={() => setTaxCategoryTab(tab.id)}
+                                            >
+                                                {tab.label}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className="cat-tax-list">
+                                        {filteredTaxonomyOptions.length === 0 ? (
+                                            <div className="small text-secondary py-2">
+                                                No se encontraron etiquetas que coincidan con "{taxSearch}".
+                                            </div>
+                                        ) : (
+                                            filteredTaxonomyOptions.slice(0, 140).map((opt) => {
+                                                const isSel = selectedTerms.some(
+                                                    (t) => t.toLowerCase() === opt.name.toLowerCase()
+                                                )
+                                                return (
+                                                    <button
+                                                        key={opt.name}
+                                                        type="button"
+                                                        className={`cat-tax-option ${isSel ? 'selected' : ''}`}
+                                                        onClick={() => toggleTerm(opt.name)}
+                                                    >
+                                                        {isSel && <Check size={11} />}
+                                                        <span>{opt.name}</span>
+                                                        {opt.count > 0 && (
+                                                            <span className="cat-tax-option-count">{opt.count}</span>
+                                                        )}
+                                                    </button>
+                                                )
+                                            })
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* 3. ESTADO DE PUBLICACIÓN */}
                         <div className="cat-filter-col">
                             <label className="cat-filter-label">ESTADO</label>
                             <select
@@ -383,6 +718,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                             </select>
                         </div>
 
+                        {/* 4. AÑO */}
                         <div className="cat-filter-col">
                             <label className="cat-filter-label">AÑO</label>
                             <select
@@ -402,24 +738,111 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                             </select>
                         </div>
 
+                        {/* 5. RANGO DE NOTA NUMÉRICO (Mín – Máx, idéntico a AnimeCatalog) */}
                         <div className="cat-filter-col">
                             <label className="cat-filter-label">NOTA</label>
-                            <select
-                                className="cat-select"
-                                value={minScore}
-                                onChange={(e) => {
-                                    setMinScore(e.target.value)
-                                    setPage(1)
-                                }}
-                            >
-                                {MIN_SCORE_OPTIONS.map((o) => (
-                                    <option key={o.id || 'any'} value={o.id}>
-                                        {o.label}
-                                    </option>
-                                ))}
-                            </select>
+                            <div className="cat-score-range-box">
+                                <input
+                                    type="number"
+                                    min={0}
+                                    max={10}
+                                    step={0.1}
+                                    inputMode="decimal"
+                                    placeholder="Mín"
+                                    className="cat-score-range-input"
+                                    aria-label="Nota mínima"
+                                    value={minScore}
+                                    onChange={(e) => {
+                                        const val = e.target.value
+                                        if (val === '' || /^\d{0,2}([.,]\d{0,2})?$/.test(val)) {
+                                            setMinScore(val)
+                                            setPage(1)
+                                        }
+                                    }}
+                                    onBlur={(e) => {
+                                        const raw = e.target.value.trim().replace(',', '.')
+                                        if (!raw) return
+                                        const num = parseFloat(raw)
+                                        if (Number.isNaN(num)) {
+                                            setMinScore('')
+                                        } else {
+                                            const clamped = Math.max(0, Math.min(10, num))
+                                            setMinScore(String(Number(clamped.toFixed(2))))
+                                        }
+                                    }}
+                                />
+                                <span className="cat-score-range-sep" aria-hidden="true">
+                                    –
+                                </span>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    max={10}
+                                    step={0.1}
+                                    inputMode="decimal"
+                                    placeholder="Máx"
+                                    className="cat-score-range-input"
+                                    aria-label="Nota máxima"
+                                    value={maxScore}
+                                    onChange={(e) => {
+                                        const val = e.target.value
+                                        if (val === '' || /^\d{0,2}([.,]\d{0,2})?$/.test(val)) {
+                                            setMaxScore(val)
+                                            setPage(1)
+                                        }
+                                    }}
+                                    onBlur={(e) => {
+                                        const raw = e.target.value.trim().replace(',', '.')
+                                        if (!raw) return
+                                        const num = parseFloat(raw)
+                                        if (Number.isNaN(num)) {
+                                            setMaxScore('')
+                                        } else {
+                                            const clamped = Math.max(0, Math.min(10, num))
+                                            setMaxScore(String(Number(clamped.toFixed(2))))
+                                        }
+                                    }}
+                                />
+                            </div>
                         </div>
 
+                        {/* 6. FORMATO / ORIGEN (presente tanto en Manga como en Novelas Ligeras) */}
+                        <div className="cat-filter-col">
+                            <label className="cat-filter-label">{isNovel ? 'ORIGEN' : 'FORMATO'}</label>
+                            {isNovel ? (
+                                <select
+                                    className="cat-select"
+                                    value={novelOrigin}
+                                    onChange={(e) => {
+                                        setNovelOrigin(e.target.value)
+                                        setPage(1)
+                                    }}
+                                >
+                                    {NOVEL_ORIGIN_OPTIONS.map((o) => (
+                                        <option key={o.id || 'all'} value={o.id}>
+                                            {o.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <select
+                                    className="cat-select"
+                                    value={formato}
+                                    onChange={(e) => {
+                                        setFormato(e.target.value)
+                                        setPage(1)
+                                    }}
+                                >
+                                    {MANGA_TYPE_OPTIONS.map((f) => (
+                                        <option key={f.id || 'all'} value={f.id}>
+                                            {f.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
+                        </div>
+
+                        {/* 7. ORDENAR POR */}
                         <div className="cat-filter-col">
                             <label className="cat-filter-label">ORDENAR POR</label>
                             <select
@@ -439,31 +862,80 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                         </div>
                     </div>
 
-                    {/* Fila inferior de Filtros Rápidos */}
+                    {/* Chips activos de Géneros y Taxonomías seleccionadas (Intersección AND) */}
+                    {selectedTerms.length > 0 && (
+                        <div className="d-flex flex-wrap align-items-center gap-1.5 mt-2">
+                            <span
+                                className="small text-secondary fw-semibold d-inline-flex align-items-center gap-1 me-1"
+                                style={{ fontSize: '0.72rem' }}
+                            >
+                                <Tag size={12} style={{ color: 'var(--cat-acento)' }} />
+                                Cumpliendo simultáneamente:
+                            </span>
+                            {selectedTerms.map((term, idx) => (
+                                <React.Fragment key={term}>
+                                    <span className="cat-active-term-chip">
+                                        <span>{term}</span>
+                                        <button
+                                            type="button"
+                                            className="cat-active-term-remove"
+                                            onClick={() => toggleTerm(term)}
+                                            aria-label={`Quitar ${term}`}
+                                        >
+                                            <X size={12} />
+                                        </button>
+                                    </span>
+                                    {idx < selectedTerms.length - 1 && (
+                                        <span className="small text-secondary fw-bold">+</span>
+                                    )}
+                                </React.Fragment>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* Fila inferior combinada: Filtros Rápidos (izquierda) + Plataformas Oficiales (derecha) */}
                     <div className="cat-quick-and-streaming-row">
                         <div className="d-flex align-items-center flex-wrap gap-2">
                             <span className="small text-secondary fw-semibold me-1" style={{ fontSize: '0.72rem' }}>
                                 Filtros rápidos:
                             </span>
-                            {!isNovel &&
-                                [
-                                    { id: 'MANGA', label: 'Manga (JP)' },
-                                    { id: 'MANHWA', label: 'Manhwa (KR)' },
-                                    { id: 'MANHUA', label: 'Manhua (CN)' },
-                                    { id: 'PORNHWA', label: '🔞 Pornhwa (+18)' },
-                                ].map((chip) => (
-                                    <button
-                                        key={chip.id}
-                                        type="button"
-                                        onClick={() => {
-                                            setFormato((prev) => (prev === chip.id ? '' : chip.id))
-                                            setPage(1)
-                                        }}
-                                        className={`cat-toggle-chip ${formato === chip.id ? 'active' : ''}`}
-                                    >
-                                        <span>{chip.label}</span>
-                                    </button>
-                                ))}
+
+                            {isNovel
+                                ? [
+                                      { id: 'JP', label: 'Japón (JP)' },
+                                      { id: 'KR', label: 'Corea (KR)' },
+                                      { id: 'CN', label: 'China (CN)' },
+                                  ].map((chip) => (
+                                      <button
+                                          key={chip.id}
+                                          type="button"
+                                          onClick={() => {
+                                              setNovelOrigin((prev) => (prev === chip.id ? '' : chip.id))
+                                              setPage(1)
+                                          }}
+                                          className={`cat-toggle-chip ${novelOrigin === chip.id ? 'active' : ''}`}
+                                      >
+                                          <span>{chip.label}</span>
+                                      </button>
+                                  ))
+                                : [
+                                      { id: 'MANGA', label: 'Manga (JP)' },
+                                      { id: 'MANHWA', label: 'Manhwa (KR)' },
+                                      { id: 'MANHUA', label: 'Manhua (CN)' },
+                                      { id: 'PORNHWA', label: '🔞 Pornhwa (+18)' },
+                                  ].map((chip) => (
+                                      <button
+                                          key={chip.id}
+                                          type="button"
+                                          onClick={() => {
+                                              setFormato((prev) => (prev === chip.id ? '' : chip.id))
+                                              setPage(1)
+                                          }}
+                                          className={`cat-toggle-chip ${formato === chip.id ? 'active' : ''}`}
+                                      >
+                                          <span>{chip.label}</span>
+                                      </button>
+                                  ))}
 
                             <button
                                 type="button"
@@ -476,16 +948,27 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                 <span>En publicación</span>
                             </button>
 
-                            {tag && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setNoSequels((prev) => !prev)
+                                    setPage(1)
+                                }}
+                                className={`cat-toggle-chip ${noSequels ? 'active' : ''}`}
+                            >
+                                <span>No secuelas</span>
+                            </button>
+
+                            {isAuthenticated && (
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setTag('')
+                                        setNotInMyList((prev) => !prev)
                                         setPage(1)
                                     }}
-                                    className="cat-toggle-chip active"
+                                    className={`cat-toggle-chip ${notInMyList ? 'active' : ''}`}
                                 >
-                                    <span>Tag: {tag} ✕</span>
+                                    <span>No en mi lista</span>
                                 </button>
                             )}
 
@@ -500,6 +983,49 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                 </button>
                             )}
                         </div>
+
+                        <div className="cat-streaming-inline-group">
+                            <span className="small text-secondary fw-semibold me-1" style={{ fontSize: '0.72rem' }}>
+                                Disponible en:
+                            </span>
+                            <div className="cat-streaming-icons-row">
+                                {visiblePlatforms.map((platform) => {
+                                    const isActive = selectedPlatforms.includes(platform.id)
+                                    return (
+                                        <button
+                                            key={platform.id}
+                                            type="button"
+                                            onClick={() => togglePlatform(platform.id)}
+                                            className={`cat-streaming-icon-only-btn ${isActive ? 'active' : ''}`}
+                                            style={{ '--sp-color': platform.color } as React.CSSProperties}
+                                            title={platform.label}
+                                            data-tooltip={platform.label}
+                                            aria-label={platform.label}
+                                            aria-pressed={isActive}
+                                        >
+                                            <span
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    width: '100%',
+                                                    height: '100%',
+                                                    borderRadius: '6px',
+                                                    background: `color-mix(in srgb, ${platform.color} 22%, #14141c)`,
+                                                    color: platform.color,
+                                                    fontSize: '0.64rem',
+                                                    fontWeight: 900,
+                                                    letterSpacing: '-0.02em',
+                                                    lineHeight: 1,
+                                                }}
+                                            >
+                                                {platform.short}
+                                            </span>
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -507,7 +1033,8 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                 <div className="d-flex justify-content-between align-items-center my-3">
                     <span className="small text-secondary" style={{ fontSize: '0.8rem' }}>
                         Mostrando <strong className="text-white">{mangas.length}</strong> de{' '}
-                        <strong className="text-white">{totalCount}</strong> obras clasificadas
+                        <strong className="text-white">{totalCount}</strong>{' '}
+                        {isNovel ? 'novelas ligeras clasificadas' : 'obras clasificadas'}
                     </span>
 
                     {totalPages > 1 && (
@@ -526,6 +1053,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                     type="text"
                                     inputMode="numeric"
                                     aria-label="Página actual"
+                                    title="Escribe el número de página y presiona Enter"
                                     value={pageInputStr}
                                     onChange={(e) => setPageInputStr(e.target.value.replace(/[^\d]/g, ''))}
                                     onFocus={(e) => e.currentTarget.select()}
@@ -534,6 +1062,9 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                         if (e.key === 'Enter') {
                                             e.preventDefault()
                                             commitPageInput(pageInputStr)
+                                            e.currentTarget.blur()
+                                        } else if (e.key === 'Escape') {
+                                            setPageInputStr(String(page))
                                             e.currentTarget.blur()
                                         }
                                     }}
@@ -568,7 +1099,11 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                             className="text-secondary mb-3"
                             style={{ animation: 'spin 1s linear infinite' }}
                         />
-                        <p className="small text-secondary">Cargando catálogo de manga clasificado...</p>
+                        <p className="small text-secondary">
+                            {isNovel
+                                ? 'Cargando novelas ligeras clasificadas...'
+                                : 'Cargando catálogo de manga clasificado...'}
+                        </p>
                     </div>
                 ) : isError ? (
                     <div
@@ -576,7 +1111,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                         style={{ background: 'var(--cat-surface)', border: '1px dashed var(--cat-border)' }}
                     >
                         <p className="text-danger mb-2 small">
-                            Hubo un problema al cargar el catálogo de manga.
+                            Hubo un problema al cargar el catálogo.
                         </p>
                         <button type="button" onClick={handleClearFilters} className="cat-btn-search py-1.5 px-3">
                             Restablecer Filtros
@@ -592,10 +1127,10 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                             No se encontraron obras con la combinación de filtros seleccionada
                         </h3>
                         <p className="small mb-3 text-secondary">
-                            Prueba ajustando el tipo, género o la nota mínima.
+                            Prueba quitando alguna etiqueta de la intersección o relajando el rango de nota.
                         </p>
                         <button type="button" onClick={handleClearFilters} className="cat-btn-search py-1.5 px-3">
-                            Ver todo el catálogo
+                            Limpiar todos los filtros
                         </button>
                     </div>
                 ) : (
@@ -605,6 +1140,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                             const inMyList = myMangaIds.has(keyId) || (manga.id ? myMangaIds.has(manga.id) : false)
                             const justAdded = addedMangaId === keyId
                             const firstAuthor = manga.authors_data?.[0]?.name
+                            const displayTitle = getMangaDisplayTitle(manga)
                             const topRightBadge = manga.start_year
                                 ? `${manga.subtype_display} · ${manga.start_year}`
                                 : manga.subtype_display
@@ -614,11 +1150,11 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                     <div
                                         className="cat-poster-wrapper"
                                         onClick={() => openMangaDetail(manga)}
-                                        title={`Ver perfil completo de ${manga.title}`}
+                                        title={`Ver perfil completo de ${displayTitle}`}
                                     >
                                         <img
                                             src={manga.image_url}
-                                            alt={manga.title}
+                                            alt={displayTitle}
                                             loading="lazy"
                                             className="cat-poster-img"
                                         />
@@ -647,9 +1183,9 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                                 type="button"
                                                 onClick={() => openMangaDetail(manga)}
                                                 className="cat-card-title"
-                                                title={manga.title}
+                                                title={displayTitle}
                                             >
-                                                {manga.title}
+                                                {displayTitle}
                                             </button>
 
                                             <div className="cat-card-studio">
@@ -690,9 +1226,12 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                     </div>
                 )}
 
-                {/* ---------- Paginación Inferior ---------- */}
+                {/* ---------- Paginación Inferior Dinámica Numerada (Idéntica a AnimeCatalog) ---------- */}
                 {totalPages > 1 && (
-                    <div className="cat-bottom-pagination-bar mt-4 pt-3">
+                    <div
+                        ref={bottomPaginationRef}
+                        className="cat-bottom-pagination-bar py-4 mt-3 border-top border-dark"
+                    >
                         <button
                             type="button"
                             disabled={page <= 1 || isFetching}
@@ -702,14 +1241,74 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                             }}
                             className="cat-page-Step-btn"
                         >
-                            <ChevronLeft size={14} />
-                            <span>Anterior</span>
+                            <ChevronLeft size={15} />
+                            <span className="d-none d-sm-inline">Página Anterior</span>
                         </button>
 
-                        <span className="small text-secondary font-mono">
-                            Página <strong className="text-white">{page}</strong> de{' '}
-                            <strong className="text-white">{totalPages}</strong>
-                        </span>
+                        <div className="cat-bottom-pages-strip">
+                            {paginationItems.map((item) => {
+                                if (item === 'ellipsis-start' || item === 'ellipsis-end') {
+                                    return (
+                                        <span key={item} className="cat-page-ellipsis" aria-hidden="true">
+                                            …
+                                        </span>
+                                    )
+                                }
+
+                                const isCurrent = item === page
+                                if (isCurrent) {
+                                    return (
+                                        <div
+                                            key={`current-${item}`}
+                                            className="cat-page-current-input-wrap"
+                                            title={`Página actual (${page} de ${totalPages}). Escribe un número y presiona Enter para ir`}
+                                        >
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                aria-label={`Página actual, ${page} de ${totalPages}`}
+                                                value={pageInputStr}
+                                                onChange={(e) => {
+                                                    setPageInputStr(e.target.value.replace(/[^\d]/g, ''))
+                                                }}
+                                                onFocus={(e) => e.currentTarget.select()}
+                                                onBlur={() => commitPageInput(pageInputStr)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault()
+                                                        commitPageInput(pageInputStr)
+                                                        e.currentTarget.blur()
+                                                    } else if (e.key === 'Escape') {
+                                                        setPageInputStr(String(page))
+                                                        e.currentTarget.blur()
+                                                    }
+                                                }}
+                                                className="cat-page-current-input font-mono"
+                                                style={{
+                                                    width: `${Math.max(40, String(pageInputStr || page).length * 10 + 22)}px`,
+                                                }}
+                                            />
+                                        </div>
+                                    )
+                                }
+
+                                return (
+                                    <button
+                                        key={item}
+                                        type="button"
+                                        disabled={isFetching}
+                                        onClick={() => {
+                                            setPage(item)
+                                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                                        }}
+                                        className="cat-page-num-btn font-mono"
+                                        title={`Ir a la página ${item}`}
+                                    >
+                                        {item}
+                                    </button>
+                                )
+                            })}
+                        </div>
 
                         <button
                             type="button"
@@ -720,8 +1319,8 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                             }}
                             className="cat-page-Step-btn"
                         >
-                            <span>Siguiente</span>
-                            <ChevronRight size={14} />
+                            <span className="d-none d-sm-inline">Siguiente Página</span>
+                            <ChevronRight size={15} />
                         </button>
                     </div>
                 )}

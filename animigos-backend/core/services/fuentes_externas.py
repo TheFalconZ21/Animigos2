@@ -1833,10 +1833,15 @@ def obtener_detalle_personaje_unificado(char_id: int, force_refresh: bool = Fals
                         fmt_label = 'Manhua'
                     else:
                         fmt_label = 'One-Shot' if fmt == 'ONE_SHOT' else 'Manga'
+                    manga_display_title = (
+                        (ntitles.get('english') or title)
+                        if country in ('KR', 'CN', 'TW', 'HK')
+                        else title
+                    )
                     mangaography.append({
                         'anilist_id': al_id,
                         'mal_id': node.get('idMal'),
-                        'title': title,
+                        'title': manga_display_title,
                         'image_url': ncover,
                         'role': role_display,
                         'format': fmt,

@@ -22,6 +22,7 @@ import { useThemeAccent } from '../../hooks/useThemeAccent'
 import {
     deleteMyMangaEntry,
     fetchMyMangaList,
+    getMangaDisplayTitle,
     updateMyMangaEntry,
     upsertMyMangaEntry,
     type ApiMangaData,
@@ -468,11 +469,14 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                 </button>
                             )}
                         </div>
-                        <h1 className="anime-profile-main-title">{manga.title}</h1>
-                        {(manga.title_english || manga.title_native) && (
+                        <h1 className="anime-profile-main-title">{getMangaDisplayTitle(manga)}</h1>
+                        {(manga.title_english || manga.title_romaji || manga.title_native) && (
                             <div className="anime-profile-subtitles">
-                                {manga.title_english && manga.title_english !== manga.title && (
+                                {manga.title_english && manga.title_english !== getMangaDisplayTitle(manga) && (
                                     <span>{manga.title_english}</span>
+                                )}
+                                {manga.title_romaji && manga.title_romaji !== getMangaDisplayTitle(manga) && (
+                                    <span>{manga.title_romaji}</span>
                                 )}
                                 {manga.title_native && <span className="opacity-75">{manga.title_native}</span>}
                             </div>
@@ -739,8 +743,14 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                             <div className="anime-profile-info-list">
                                 <div className="anime-profile-info-row">
                                     <span className="anime-profile-info-key">Inglés:</span>
-                                    <span className="anime-profile-info-val">{manga.title_english || manga.title}</span>
+                                    <span className="anime-profile-info-val">{manga.title_english || getMangaDisplayTitle(manga)}</span>
                                 </div>
+                                {manga.title_romaji && manga.title_romaji !== getMangaDisplayTitle(manga) && (
+                                    <div className="anime-profile-info-row">
+                                        <span className="anime-profile-info-key">Romanizado:</span>
+                                        <span className="anime-profile-info-val">{manga.title_romaji}</span>
+                                    </div>
+                                )}
                                 {manga.title_native && (
                                     <div className="anime-profile-info-row">
                                         <span className="anime-profile-info-key">Original:</span>

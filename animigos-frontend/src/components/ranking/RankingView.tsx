@@ -181,11 +181,22 @@ export const RankingView: React.FC = () => {
 
             {data && !isLoading && (
                 <>
-                    {/* Gráfico de Distribución Normal */}
+                    {/* Panorama Interactivo de Comunidad y Amigos */}
                     <NormalDistributionChart
                         distribution={data.distribution}
                         currentUser={data.current_user}
                         scopeLabel={scope === 'friends' ? 'Tus Amigos' : 'Global'}
+                        users={data.ranking.map((u) => ({
+                            user_id: u.user_id,
+                            rank: u.rank,
+                            username: u.username,
+                            display_name: u.display_name,
+                            avatar_url: u.avatar_url,
+                            value: u.total_hours,
+                            tierHours: u.total_hours,
+                            is_friend: u.is_friend,
+                            is_current_user: u.is_current_user,
+                        }))}
                     />
 
                     {/* Podio Top 3 */}

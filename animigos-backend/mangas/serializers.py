@@ -1,9 +1,15 @@
 from rest_framework import serializers
 from .models import Manga
-from .services import MANGA_FORMAT_LABELS, MANGA_STATUS_LABELS
+from .services import (
+    MANGA_FORMAT_LABELS,
+    MANGA_STATUS_LABELS,
+    resolve_manga_primary_title,
+)
 
 
 class MangaListSerializer(serializers.ModelSerializer):
+    title = serializers.SerializerMethodField()
+    title_romaji = serializers.SerializerMethodField()
     subtype = serializers.SerializerMethodField()
     subtype_display = serializers.SerializerMethodField()
     status_display = serializers.SerializerMethodField()
@@ -19,6 +25,7 @@ class MangaListSerializer(serializers.ModelSerializer):
             'mangadex_id',
             'mangaupdates_id',
             'title',
+            'title_romaji',
             'title_english',
             'title_native',
             'synopsis',
@@ -55,6 +62,18 @@ class MangaListSerializer(serializers.ModelSerializer):
             'authors_data',
             'related_anime_mal_ids',
         ]
+
+    def get_title(self, obj: Manga) -> str:
+        return resolve_manga_primary_title(
+            obj.title,
+            obj.title_english,
+            obj.title_native,
+            obj.country_of_origin,
+            getattr(obj, 'synonyms', None),
+        )
+
+    def get_title_romaji(self, obj: Manga) -> str:
+        return (obj.title or '').strip()
 
     def get_subtype(self, obj: Manga) -> str:
         return obj.media_subtype
