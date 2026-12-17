@@ -3,6 +3,7 @@ from .models import Manga
 from .services import (
     MANGA_FORMAT_LABELS,
     MANGA_STATUS_LABELS,
+    is_primary_manga_author,
     resolve_manga_primary_title,
 )
 
@@ -15,6 +16,7 @@ class MangaListSerializer(serializers.ModelSerializer):
     status_display = serializers.SerializerMethodField()
     synopsis_display = serializers.SerializerMethodField()
     is_pornhwa = serializers.SerializerMethodField()
+    authors_data = serializers.SerializerMethodField()
 
     class Meta:
         model = Manga
@@ -88,6 +90,11 @@ class MangaListSerializer(serializers.ModelSerializer):
 
     def get_synopsis_display(self, obj: Manga) -> str:
         return obj.synopsis_es or obj.synopsis or ''
+
+    def get_authors_data(self, obj: Manga) -> list[dict]:
+        raw = obj.authors_data if isinstance(obj.authors_data, list) else []
+        creators = [a for a in raw if is_primary_manga_author(a)]
+        return creators
 
     def get_is_pornhwa(self, obj: Manga) -> bool:
         return obj.is_pornhwa

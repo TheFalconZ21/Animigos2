@@ -11,6 +11,7 @@ from .serializers import MangaListSerializer, MangaDetailSerializer
 from .services import (
     fetch_and_cache_manga_catalog,
     get_or_sync_manga_detail,
+    is_primary_manga_author,
 )
 
 DEFAULT_MANGA_GENRES = [
@@ -110,7 +111,7 @@ def _get_cached_author_index(formato: str = '') -> list[tuple[str, str, int]]:
     """
     norm_fmt = (formato or '').strip().upper()
     scope = 'NOVEL' if norm_fmt == 'NOVEL' else ('MANGA' if norm_fmt else 'ALL')
-    cache_key = f"manga_authors_index_v1_{scope}"
+    cache_key = f"manga_authors_index_v2_{scope}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
@@ -129,11 +130,11 @@ def _get_cached_author_index(formato: str = '') -> list[tuple[str, str, int]]:
             continue
         seen_in_work: set[str] = set()
         for a in m.authors_data:
-            if not isinstance(a, dict):
+            if not is_primary_manga_author(a):
                 continue
             a_name = str(a.get('name') or '').strip()
             a_low = a_name.lower()
-            if not a_name or a_low == 'autor' or a_low in seen_in_work:
+            if not a_name or a_low in seen_in_work:
                 continue
             seen_in_work.add(a_low)
             canonical_names.setdefault(a_low, a_name)
@@ -236,7 +237,7 @@ class MangaViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=['get'], url_path='taxonomies')
     def taxonomies(self, request):
         formato = (request.query_params.get('formato') or '').strip().upper()
-        cache_key = f"manga_taxonomies_v2_{formato or 'all'}"
+        cache_key = f"manga_taxonomies_v3_{formato or 'all'}"
         cached_payload = cache.get(cache_key)
         if cached_payload is not None:
             return Response(cached_payload)
@@ -267,10 +268,10 @@ class MangaViewSet(viewsets.GenericViewSet):
                             if t_name not in tag_categories:
                                 tag_categories[t_name] = _normalize_tag_category(str(t.get('category', 'Theme')))
             if isinstance(m.authors_data, list):
-                for a in m.authors_data[:2]:
-                    if isinstance(a, dict):
+                for a in m.authors_data:
+                    if is_primary_manga_author(a):
                         a_name = str(a.get('name') or '').strip()
-                        if a_name and a_name.lower() != 'autor':
+                        if a_name:
                             author_counter[a_name] += 1
 
         for g in DEFAULT_MANGA_GENRES:

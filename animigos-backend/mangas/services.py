@@ -314,18 +314,115 @@ def _parse_fuzzy_date(date_obj: dict | None) -> tuple[int | None, datetime.date 
         return int(year), None
 
 
+_NON_AUTHOR_ROLE_TOKENS = (
+    'translator',
+    'translation',
+    'lettering',
+    'touch-up',
+    'touch up',
+    'retouch',
+    'editing',
+    'editor',
+    'proofread',
+    'typeset',
+    'adaptat',
+    'localiz',
+    'assistant',
+    'production',
+    'supervisor',
+    'coloring',
+    'publisher',
+    'book design',
+    'cover design',
+    'graphic design',
+    'producer',
+    '(english)',
+    '(spanish)',
+    '(french)',
+    '(german)',
+    '(portuguese)',
+    '(italian)',
+    '(polish)',
+    '(chinese)',
+    '(korean)',
+    '(russian)',
+    '(thai)',
+    '(vietnamese)',
+    '(swedish)',
+    '(turkish)',
+    '(indonesian)',
+    '(arabic)',
+    '(dutch)',
+    '(czech)',
+    '(hungarian)',
+)
+
+_CREATOR_ROLE_TOKENS = (
+    'story',
+    'art',
+    'original creator',
+    'original plan',
+    'author',
+    'script',
+    'illustrat',
+    'character design',
+    'storyboard',
+    'mangaka',
+)
+
+
+def is_primary_manga_author(entry: dict | None) -> bool:
+    """
+    Devuelve True solo si la entrada de staff corresponde a un creador real de la obra
+    (mangaka, escritor, ilustrador, diseñador de personajes), excluyendo traductores,
+    rotuladores (lettering), touch-up, editores, asistentes y personal de localización.
+    """
+    if not isinstance(entry, dict):
+        return False
+    name = str(entry.get('name') or '').strip()
+    if not name or name.lower() == 'autor':
+        return False
+    raw_role = str(entry.get('role') or '').strip().lower()
+    role_disp = str(entry.get('role_display') or '').strip().lower()
+    combined = f"{raw_role} {role_disp}".strip()
+    if not combined:
+        return True
+    if any(tok in combined for tok in _NON_AUTHOR_ROLE_TOKENS):
+        return False
+    if any(tok in combined for tok in _CREATOR_ROLE_TOKENS):
+        return True
+    return str(entry.get('category') or '').strip().lower() == 'author'
+
+
+def _author_role_priority(entry: dict) -> int:
+    raw = str(entry.get('role') or '').strip().lower()
+    if not is_primary_manga_author(entry):
+        return 99
+    if 'story' in raw and 'art' in raw:
+        return 0
+    if raw in ('story', 'original story', 'original creator', 'author') or 'story' in raw:
+        return 1
+    if raw in ('art', 'illustration') or 'illustrat' in raw or 'art' in raw:
+        return 2
+    if 'character design' in raw:
+        return 3
+    return 4
+
+
 def _translate_manga_author_role(raw_role: str) -> tuple[str, str]:
     if not raw_role:
         return 'Autor / Mangaka', 'author'
     lower = raw_role.lower()
+    if any(tok in lower for tok in _NON_AUTHOR_ROLE_TOKENS):
+        if 'assist' in lower:
+            return 'Asistente', 'other'
+        return _translate_staff_role(raw_role)
     if 'story' in lower and 'art' in lower:
         return 'Historia y Arte', 'author'
     if 'story' in lower or 'original creator' in lower or 'script' in lower or 'author' in lower:
         return 'Historia / Guion', 'author'
     if 'art' in lower or 'illustrat' in lower or 'character design' in lower:
         return 'Arte / Ilustración', 'author'
-    if 'assist' in lower:
-        return 'Asistente', 'other'
     return _translate_staff_role(raw_role)
 
 
@@ -345,6 +442,9 @@ def _extract_authors(staff_block: dict | None) -> list[dict]:
             if role_es not in by_id[sid]['_roles']:
                 by_id[sid]['_roles'].append(role_es)
                 by_id[sid]['role_display'] = ' · '.join(by_id[sid]['_roles'][:3])
+            if cat == 'author' and by_id[sid].get('category') != 'author':
+                by_id[sid]['category'] = 'author'
+                by_id[sid]['role'] = raw_role
         else:
             by_id[sid] = {
                 'id': sid,
@@ -359,6 +459,7 @@ def _extract_authors(staff_block: dict | None) -> list[dict]:
     result = list(by_id.values())
     for item in result:
         item.pop('_roles', None)
+    result.sort(key=_author_role_priority)
     return result
 
 
