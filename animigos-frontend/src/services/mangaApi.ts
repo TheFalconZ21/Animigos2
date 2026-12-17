@@ -365,6 +365,28 @@ export async function fetchMangaTaxonomies(formato = ''): Promise<MangaTaxonomie
     return response.json()
 }
 
+export async function fetchMangaAuthors(params: {
+    q?: string
+    formato?: string
+    limit?: number
+    signal?: AbortSignal
+} = {}): Promise<MangaAuthorTaxonomyItem[]> {
+    const sp = new URLSearchParams()
+    if (params.q && params.q.trim()) sp.set('q', params.q.trim())
+    if (params.formato) sp.set('formato', params.formato)
+    if (params.limit) sp.set('limit', String(params.limit))
+    const qs = sp.toString() ? `?${sp.toString()}` : ''
+    const response = await fetch(`${API_BASE_URL}/mangas/authors/${qs}`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+        signal: params.signal,
+    })
+    if (!response.ok) return []
+    const data = await response.json()
+    return Array.isArray(data.results) ? data.results : []
+}
+
 export async function fetchMangasByAnime(animeMalId: number): Promise<ApiMangaData[]> {
     const response = await fetch(`${API_BASE_URL}/mangas/by-anime/${animeMalId}/`, {
         method: 'GET',

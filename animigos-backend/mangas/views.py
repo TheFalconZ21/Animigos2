@@ -102,6 +102,51 @@ def _normalize_tag_category(raw_cat: str) -> str:
     return 'Theme'
 
 
+def _get_cached_author_index(formato: str = '') -> list[tuple[str, str, int]]:
+    """
+    Construye y cachea por 1 hora el índice completo de autores (nombre, lower, count)
+    para el formato solicitado ('NOVEL' para novelas ligeras, otro/MANGA para manga/manhwa/manhua,
+    o '' para todos), ordenado por cantidad de obras descendente.
+    """
+    norm_fmt = (formato or '').strip().upper()
+    scope = 'NOVEL' if norm_fmt == 'NOVEL' else ('MANGA' if norm_fmt else 'ALL')
+    cache_key = f"manga_authors_index_v1_{scope}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    base_qs = Manga.objects.filter(is_adult=False)
+    if scope == 'NOVEL':
+        base_qs = base_qs.filter(format='NOVEL')
+    elif scope == 'MANGA':
+        base_qs = base_qs.exclude(format='NOVEL')
+
+    author_counter: Counter[str] = Counter()
+    canonical_names: dict[str, str] = {}
+
+    for m in base_qs.only('authors_data').iterator(chunk_size=1500):
+        if not isinstance(m.authors_data, list):
+            continue
+        seen_in_work: set[str] = set()
+        for a in m.authors_data:
+            if not isinstance(a, dict):
+                continue
+            a_name = str(a.get('name') or '').strip()
+            a_low = a_name.lower()
+            if not a_name or a_low == 'autor' or a_low in seen_in_work:
+                continue
+            seen_in_work.add(a_low)
+            canonical_names.setdefault(a_low, a_name)
+            author_counter[a_low] += 1
+
+    index = [
+        (canonical_names[low], low, count)
+        for low, count in sorted(author_counter.items(), key=lambda x: (-x[1], x[0]))
+    ]
+    cache.set(cache_key, index, timeout=3600)
+    return index
+
+
 class MangaViewSet(viewsets.GenericViewSet):
     """
     API REST para el área de Manga (explorador paginado, filtros editoriales,
@@ -274,6 +319,41 @@ class MangaViewSet(viewsets.GenericViewSet):
         }
         cache.set(cache_key, payload, timeout=3600)
         return Response(payload)
+
+    @action(detail=False, methods=['get'], url_path='authors')
+    def authors(self, request):
+        """
+        Autocompletado rápido de autores para Manga/Manhwa/Manhua y Novelas Ligeras.
+        Prioriza coincidencias por prefijo, luego inicio de palabra y luego subcadena.
+        """
+        q = (request.query_params.get('q') or '').strip()
+        formato = (request.query_params.get('formato') or '').strip().upper()
+        try:
+            limit = max(1, min(50, int(request.query_params.get('limit') or 15)))
+        except (TypeError, ValueError):
+            limit = 15
+
+        index = _get_cached_author_index(formato)
+        if not q:
+            results = [{'name': name, 'count': count} for name, _, count in index[:limit]]
+            return Response({'count': len(results), 'results': results})
+
+        q_low = q.lower()
+        prefix_matches: list[tuple[str, int]] = []
+        word_matches: list[tuple[str, int]] = []
+        substr_matches: list[tuple[str, int]] = []
+
+        for name, low, count in index:
+            if low.startswith(q_low):
+                prefix_matches.append((name, count))
+            elif f' {q_low}' in low:
+                word_matches.append((name, count))
+            elif q_low in low:
+                substr_matches.append((name, count))
+
+        combined = (prefix_matches + word_matches + substr_matches)[:limit]
+        results = [{'name': name, 'count': count} for name, count in combined]
+        return Response({'count': len(results), 'results': results})
 
     @action(detail=False, methods=['get'], url_path=r'by-anime/(?P<anime_mal_id>\d+)')
     def by_anime(self, request, anime_mal_id=None):

@@ -19,10 +19,12 @@ import { useAuth } from '../../context/AuthContext'
 import { useMangaCatalogQuery, useMangaTaxonomiesQuery } from '../../hooks/useManga'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import {
+    fetchMangaAuthors,
     fetchMyMangaList,
     getMangaDisplayTitle,
     upsertMyMangaEntry,
     type ApiMangaData,
+    type MangaAuthorTaxonomyItem,
 } from '../../services/mangaApi'
 import { navigate } from '../../utils/navigation'
 import { MangaProfileView } from './MangaProfileView'
@@ -210,6 +212,12 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     const [searchInput, setSearchInput] = useState(initialSearch)
     const [submittedSearch, setSubmittedSearch] = useState(initialSearch)
     const [author, setAuthor] = useState('')
+    const [authorInput, setAuthorInput] = useState('')
+    const [authorDropdownOpen, setAuthorDropdownOpen] = useState(false)
+    const [authorSuggestions, setAuthorSuggestions] = useState<MangaAuthorTaxonomyItem[]>([])
+    const [authorLoading, setAuthorLoading] = useState(false)
+    const [authorHighlightIdx, setAuthorHighlightIdx] = useState(-1)
+    const authorDropdownRef = useRef<HTMLDivElement | null>(null)
     const [selectedTerms, setSelectedTerms] = useState<string[]>([])
     const [formato, setFormato] = useState('')
     const [novelOrigin, setNovelOrigin] = useState('')
@@ -252,6 +260,9 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
         setFormato('')
         setNovelOrigin('')
         setAuthor('')
+        setAuthorInput('')
+        setAuthorDropdownOpen(false)
+        setAuthorSuggestions([])
         setSelectedPlatforms([])
         setPage(1)
     }, [mode])
@@ -269,12 +280,15 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
             if (taxDropdownRef.current && !taxDropdownRef.current.contains(ev.target as Node)) {
                 setTaxDropdownOpen(false)
             }
+            if (authorDropdownRef.current && !authorDropdownRef.current.contains(ev.target as Node)) {
+                setAuthorDropdownOpen(false)
+            }
         }
-        if (taxDropdownOpen) {
+        if (taxDropdownOpen || authorDropdownOpen) {
             document.addEventListener('mousedown', handleClickOutside)
         }
         return () => document.removeEventListener('mousedown', handleClickOutside)
-    }, [taxDropdownOpen])
+    }, [taxDropdownOpen, authorDropdownOpen])
 
     useEffect(() => {
         if (!isAuthenticated) {
@@ -377,6 +391,53 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     }, [taxonomies?.years])
 
     const authorsList = useMemo(() => taxonomies?.authors || [], [taxonomies?.authors])
+
+    // Autocompletado en tiempo real de autores (Manga/Manhwa/Manhua o Novelas Ligeras)
+    useEffect(() => {
+        if (!authorDropdownOpen) return
+
+        const trimmed = authorInput.trim()
+        const formatoScope = isNovel ? 'NOVEL' : 'MANGA'
+
+        // Filtrado local instantáneo mientras llega la respuesta completa del backend
+        if (!trimmed) {
+            setAuthorSuggestions(authorsList.slice(0, 15))
+        } else {
+            const qLow = trimmed.toLowerCase()
+            const localFiltered = authorsList
+                .filter((a) => a.name.toLowerCase().includes(qLow))
+                .slice(0, 15)
+            if (localFiltered.length > 0) {
+                setAuthorSuggestions(localFiltered)
+            }
+        }
+
+        const controller = new AbortController()
+        const timer = window.setTimeout(() => {
+            setAuthorLoading(true)
+            fetchMangaAuthors({
+                q: trimmed,
+                formato: formatoScope,
+                limit: 15,
+                signal: controller.signal,
+            })
+                .then((res) => {
+                    if (!controller.signal.aborted) {
+                        setAuthorSuggestions(res)
+                        setAuthorHighlightIdx(-1)
+                    }
+                })
+                .catch(() => {})
+                .finally(() => {
+                    if (!controller.signal.aborted) setAuthorLoading(false)
+                })
+        }, trimmed ? 160 : 0)
+
+        return () => {
+            window.clearTimeout(timer)
+            controller.abort()
+        }
+    }, [authorInput, authorDropdownOpen, isNovel, authorsList])
 
     const visiblePlatforms = useMemo(
         () =>
@@ -511,6 +572,8 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
         setSearchInput('')
         setSubmittedSearch('')
         setAuthor('')
+        setAuthorInput('')
+        setAuthorDropdownOpen(false)
         setSelectedTerms([])
         setFormato('')
         setNovelOrigin('')
@@ -641,24 +704,148 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
 
                     {/* Grilla Horizontal de 7 Columnas (Idéntica a AnimeCatalog) */}
                     <div className="cat-filter-grid">
-                        {/* 1. AUTOR / CREADOR (espejo de ESTUDIO en Anime) */}
-                        <div className="cat-filter-col">
+                        {/* 1. AUTOR / CREADOR (input con autocompletado en tiempo real) */}
+                        <div className="cat-filter-col position-relative" ref={authorDropdownRef}>
                             <label className="cat-filter-label">AUTOR</label>
-                            <select
-                                className="cat-select"
-                                value={author}
-                                onChange={(e) => {
-                                    setAuthor(e.target.value)
-                                    setPage(1)
-                                }}
-                            >
-                                <option value="">Todos los Autores</option>
-                                {authorsList.map((a) => (
-                                    <option key={a.name} value={a.name}>
-                                        {a.name}
-                                    </option>
-                                ))}
-                            </select>
+                            <div className={`cat-author-box ${authorDropdownOpen ? 'open' : ''}`}>
+                                <input
+                                    type="text"
+                                    className="cat-author-input"
+                                    placeholder={isNovel ? 'Buscar autor de novela...' : 'Buscar autor...'}
+                                    value={authorInput}
+                                    onFocus={() => setAuthorDropdownOpen(true)}
+                                    onChange={(e) => {
+                                        const val = e.target.value
+                                        setAuthorInput(val)
+                                        setAuthorDropdownOpen(true)
+                                        setAuthorHighlightIdx(-1)
+                                        if (!val.trim() && author) {
+                                            setAuthor('')
+                                            setPage(1)
+                                        }
+                                    }}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'ArrowDown') {
+                                            e.preventDefault()
+                                            setAuthorDropdownOpen(true)
+                                            setAuthorHighlightIdx((prev) =>
+                                                authorSuggestions.length > 0
+                                                    ? (prev + 1) % authorSuggestions.length
+                                                    : -1
+                                            )
+                                        } else if (e.key === 'ArrowUp') {
+                                            e.preventDefault()
+                                            setAuthorHighlightIdx((prev) =>
+                                                authorSuggestions.length > 0
+                                                    ? (prev <= 0 ? authorSuggestions.length - 1 : prev - 1)
+                                                    : -1
+                                            )
+                                        } else if (e.key === 'Enter') {
+                                            e.preventDefault()
+                                            if (
+                                                authorHighlightIdx >= 0 &&
+                                                authorSuggestions[authorHighlightIdx]
+                                            ) {
+                                                const picked = authorSuggestions[authorHighlightIdx].name
+                                                setAuthorInput(picked)
+                                                setAuthor(picked)
+                                                setPage(1)
+                                                setAuthorDropdownOpen(false)
+                                            } else {
+                                                const trimmed = authorInput.trim()
+                                                setAuthor(trimmed)
+                                                setPage(1)
+                                                setAuthorDropdownOpen(false)
+                                            }
+                                        } else if (e.key === 'Escape') {
+                                            setAuthorDropdownOpen(false)
+                                        }
+                                    }}
+                                    autoComplete="off"
+                                    aria-label="Filtrar por autor"
+                                    aria-expanded={authorDropdownOpen}
+                                    aria-autocomplete="list"
+                                />
+                                {(authorInput || author) && (
+                                    <button
+                                        type="button"
+                                        className="cat-author-clear-btn"
+                                        title="Limpiar autor"
+                                        aria-label="Limpiar autor"
+                                        onClick={() => {
+                                            setAuthorInput('')
+                                            setAuthor('')
+                                            setPage(1)
+                                            setAuthorDropdownOpen(false)
+                                        }}
+                                    >
+                                        <X size={13} />
+                                    </button>
+                                )}
+                            </div>
+
+                            {authorDropdownOpen && (
+                                <div className="cat-author-popover" role="listbox">
+                                    {authorLoading && authorSuggestions.length === 0 ? (
+                                        <div className="cat-author-empty">
+                                            <Loader2 size={13} className="spin me-1" />
+                                            Buscando autores...
+                                        </div>
+                                    ) : authorSuggestions.length === 0 ? (
+                                        <div className="cat-author-empty">
+                                            {authorInput.trim() ? (
+                                                <button
+                                                    type="button"
+                                                    className="cat-author-option w-100"
+                                                    onClick={() => {
+                                                        setAuthor(authorInput.trim())
+                                                        setPage(1)
+                                                        setAuthorDropdownOpen(false)
+                                                    }}
+                                                >
+                                                    <span className="text-truncate">
+                                                        Filtrar por &ldquo;{authorInput.trim()}&rdquo;
+                                                    </span>
+                                                </button>
+                                            ) : (
+                                                <span>Sin autores disponibles</span>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <>
+                                            {authorSuggestions.map((a, idx) => {
+                                                const isSel =
+                                                    author.toLowerCase() === a.name.toLowerCase()
+                                                const isHi = idx === authorHighlightIdx
+                                                return (
+                                                    <button
+                                                        key={a.name}
+                                                        type="button"
+                                                        role="option"
+                                                        aria-selected={isSel}
+                                                        className={`cat-author-option ${isSel ? 'selected' : ''} ${isHi ? 'highlighted' : ''}`}
+                                                        onMouseEnter={() => setAuthorHighlightIdx(idx)}
+                                                        onClick={() => {
+                                                            setAuthorInput(a.name)
+                                                            setAuthor(a.name)
+                                                            setPage(1)
+                                                            setAuthorDropdownOpen(false)
+                                                        }}
+                                                    >
+                                                        <span className="cat-author-option-name">
+                                                            {isSel && <Check size={12} className="flex-shrink-0" />}
+                                                            <span className="text-truncate">{a.name}</span>
+                                                        </span>
+                                                        {a.count > 0 && (
+                                                            <span className="cat-author-count">{a.count}</span>
+                                                        )}
+                                                    </button>
+                                                )
+                                            })}
+                                        </>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         {/* 2. GÉNEROS Y TAGS (Selector Multi-Taxonomía con Intersección AND) */}
