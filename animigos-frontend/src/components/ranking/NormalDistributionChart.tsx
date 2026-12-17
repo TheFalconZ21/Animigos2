@@ -713,7 +713,7 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
                                             cx={pin.x}
                                             cy={pin.pinY}
                                             r={radius + 1.6}
-                                            fill="#13151c"
+                                            fill="#111116"
                                             stroke={ringColor}
                                             strokeWidth={isMe ? '2.4' : '1.8'}
                                         />

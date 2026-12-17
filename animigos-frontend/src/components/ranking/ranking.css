@@ -108,8 +108,8 @@
 
 /* Normal Distribution Card */
 .ranking-dist-card {
-    background: #13151c;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #111116;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 16px;
     padding: 1.2rem 1.35rem;
     display: flex;
@@ -196,8 +196,8 @@
 }
 
 .ranking-podium-card {
-    background: #13151c;
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: #111116;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 16px;
     padding: 1.15rem;
     display: flex;
@@ -211,22 +211,22 @@
 
 .ranking-podium-card:hover {
     transform: translateY(-2px);
-    border-color: rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.2);
 }
 
 .ranking-podium-card.is-rank-1 {
     border-color: rgba(251, 191, 36, 0.45);
-    background: linear-gradient(180deg, rgba(251, 191, 36, 0.08), #13151c 65%);
+    background: linear-gradient(180deg, rgba(251, 191, 36, 0.08), #111116 65%);
 }
 
 .ranking-podium-card.is-rank-2 {
     border-color: rgba(203, 213, 225, 0.35);
-    background: linear-gradient(180deg, rgba(203, 213, 225, 0.06), #13151c 65%);
+    background: linear-gradient(180deg, rgba(203, 213, 225, 0.06), #111116 65%);
 }
 
 .ranking-podium-card.is-rank-3 {
     border-color: rgba(217, 119, 6, 0.35);
-    background: linear-gradient(180deg, rgba(217, 119, 6, 0.06), #13151c 65%);
+    background: linear-gradient(180deg, rgba(217, 119, 6, 0.06), #111116 65%);
 }
 
 .ranking-podium-medal {
@@ -245,8 +245,8 @@
 
 /* Tabla de Ranking */
 .ranking-table-card {
-    background: #13151c;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #111116;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 16px;
     overflow: hidden;
 }
@@ -397,8 +397,8 @@
     margin: 1.5rem auto;
     padding: 2.25rem 2rem;
     border-radius: 20px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), #13151c 45%);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), #111116 45%);
+    border: 1px solid rgba(255, 255, 255, 0.07);
     box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
     display: flex;
     flex-direction: column;
@@ -497,11 +497,8 @@
    PANORAMA INTERACTIVO Y SOCIAL DE LA COMUNIDAD (FRIENDLY CHART)
    ============================================================ */
 .ranking-dist-card--friendly {
-    background:
-        radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--rk-accent, #a78bfa) 14%, transparent), transparent 52%),
-        radial-gradient(circle at 88% 100%, rgba(56, 189, 248, 0.08), transparent 48%),
-        #13151c;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #111116;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
     transition: border-color 0.2s ease;
 }
@@ -626,8 +623,8 @@
     gap: 0.45rem;
     padding: 0.34rem 0.82rem;
     border-radius: 999px;
-    background: rgba(15, 18, 26, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(17, 17, 22, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     font-size: 0.77rem;
     animation: rankingHudFade 0.16s ease-out;
 }
