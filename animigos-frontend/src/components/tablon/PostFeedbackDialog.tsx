@@ -30,7 +30,7 @@ export function PostFeedbackDialog({
     const pedidoPrefix = (actividad.busqueda?.pedido || '').trim().slice(0, 32).toLowerCase()
 
     const recosRelacionadas: RespuestaActividad[] =
-        actividad.tipo === 'busco_anime' && pedidoPrefix.length >= 4
+        (actividad.tipo === 'busco_anime' || actividad.tipo === 'busco_manga') && pedidoPrefix.length >= 4
             ? todasActividades
                   .filter(
                       (other) =>

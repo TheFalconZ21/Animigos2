@@ -30,6 +30,7 @@ import {
     Edit3,
     Loader2,
     Film,
+    X,
 } from 'lucide-react'
 import {
     searchMusicalThemes,
@@ -800,11 +801,16 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
 
                 <MusicalTopShowOverlay show={activeShow} onClose={() => setActiveShow(null)} />
                 {exportTarget && (
-                    <div className="tm-modal-backdrop" onClick={closeExportModal}>
+                    <div className="tm-modal-backdrop">
                         <div className="tm-modal" onClick={(e) => e.stopPropagation()}>
-                            <h3 style={{ margin: '0 0 0.45rem', fontWeight: 800, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <Film size={20} style={{ color: 'var(--theme-acento, #ff4d7d)' }} /> Exportar video MP4
-                            </h3>
+                            <div className="d-flex justify-content-between align-items-start gap-2" style={{ marginBottom: '0.45rem' }}>
+                                <h3 style={{ margin: 0, fontWeight: 800, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    <Film size={20} style={{ color: 'var(--theme-acento, #ff4d7d)' }} /> Exportar video MP4
+                                </h3>
+                                <button type="button" className="tm-btn" style={{ padding: '0.25rem 0.45rem' }} onClick={closeExportModal} aria-label="Cerrar">
+                                    <X size={16} />
+                                </button>
+                            </div>
                             <p style={{ fontSize: '0.83rem', color: '#a5a5bc', marginBottom: '0.9rem' }}>
                                 Genera un video <strong>720p (.mp4)</strong> con cuenta regresiva{' '}
                                 <strong>#{exportTarget.items.length} → #1</strong> y crossfade de {exportTarget.fadeSeconds}s.
@@ -1769,11 +1775,16 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
 
             {/* MODAL: CREAR NUEVO TOP */}
             {showNewTopModal && (
-                <div className="tm-modal-backdrop" onClick={() => setShowNewTopModal(false)}>
+                <div className="tm-modal-backdrop">
                     <div className="tm-modal" onClick={(e) => e.stopPropagation()}>
-                        <h3 style={{ margin: '0 0 0.75rem', fontWeight: 800, fontSize: '1.15rem' }}>
-                            Crear nuevo Top Musical
-                        </h3>
+                        <div className="d-flex justify-content-between align-items-start gap-2" style={{ marginBottom: '0.75rem' }}>
+                            <h3 style={{ margin: 0, fontWeight: 800, fontSize: '1.15rem' }}>
+                                Crear nuevo Top Musical
+                            </h3>
+                            <button type="button" className="tm-btn" style={{ padding: '0.25rem 0.45rem' }} onClick={() => setShowNewTopModal(false)} aria-label="Cerrar">
+                                <X size={16} />
+                            </button>
+                        </div>
                         <form onSubmit={handleCreateNewTop} className="d-flex flex-column gap-3">
                             <div>
                                 <label style={{ fontSize: '0.8rem', color: '#a5a5bc', display: 'block', marginBottom: 4 }}>
@@ -1816,11 +1827,16 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
 
             {/* MODAL: COMPARTIR TOP */}
             {shareTargetTop && (
-                <div className="tm-modal-backdrop" onClick={() => setShareTargetTop(null)}>
+                <div className="tm-modal-backdrop">
                     <div className="tm-modal" onClick={(e) => e.stopPropagation()}>
-                        <h3 style={{ margin: '0 0 0.5rem', fontWeight: 800, fontSize: '1.15rem' }}>
-                            Compartir “{shareTargetTop.title}”
-                        </h3>
+                        <div className="d-flex justify-content-between align-items-start gap-2" style={{ marginBottom: '0.5rem' }}>
+                            <h3 style={{ margin: 0, fontWeight: 800, fontSize: '1.15rem' }}>
+                                Compartir “{shareTargetTop.title}”
+                            </h3>
+                            <button type="button" className="tm-btn" style={{ padding: '0.25rem 0.45rem' }} onClick={() => setShareTargetTop(null)} aria-label="Cerrar">
+                                <X size={16} />
+                            </button>
+                        </div>
                         <p style={{ fontSize: '0.82rem', color: '#a5a5bc', marginBottom: '0.85rem' }}>
                             Si tu Top es público aparecerá automáticamente en{' '}
                             <strong>Tablón Social → Rankings Musicales</strong>. También puedes copiar el enlace o
@@ -1895,11 +1911,16 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
 
             {/* MODAL: EXPORTAR VIDEO MP4 */}
             {exportTarget && (
-                <div className="tm-modal-backdrop" onClick={closeExportModal}>
+                <div className="tm-modal-backdrop">
                     <div className="tm-modal" onClick={(e) => e.stopPropagation()}>
-                        <h3 style={{ margin: '0 0 0.45rem', fontWeight: 800, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <Film size={20} style={{ color: 'var(--theme-acento, #ff4d7d)' }} /> Exportar video MP4
-                        </h3>
+                        <div className="d-flex justify-content-between align-items-start gap-2" style={{ marginBottom: '0.45rem' }}>
+                            <h3 style={{ margin: 0, fontWeight: 800, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <Film size={20} style={{ color: 'var(--theme-acento, #ff4d7d)' }} /> Exportar video MP4
+                            </h3>
+                            <button type="button" className="tm-btn" style={{ padding: '0.25rem 0.45rem' }} onClick={closeExportModal} aria-label="Cerrar">
+                                <X size={16} />
+                            </button>
+                        </div>
                         <p style={{ fontSize: '0.83rem', color: '#a5a5bc', marginBottom: '0.9rem' }}>
                             Genera un video <strong>720p (.mp4)</strong> con cuenta regresiva{' '}
                             <strong>#{exportTarget.items.length} → #1</strong>, recortando el momento exacto de cada

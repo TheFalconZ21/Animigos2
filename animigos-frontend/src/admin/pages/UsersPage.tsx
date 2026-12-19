@@ -624,7 +624,6 @@ export function UsersPage({ onOpenUserHistory }: UsersPageProps = {}) {
                             <div
                                 className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
                                 style={{ backgroundColor: 'rgba(5, 7, 12, 0.78)', backdropFilter: 'blur(6px)', zIndex: 1050 }}
-                                onClick={() => !isExecutingConfirm && setConfirmAction(null)}
                             >
                                 <div
                                     className="admin-card w-100"

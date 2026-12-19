@@ -266,10 +266,16 @@ export function LoginModal() {
                 setSuccessMsg(null)
                 setIsRegister(false)
             }}
-            onClick={(e) => {
-                if (e.target === e.currentTarget && !isSubmitting) {
-                    handleClose()
+            onCancel={(e) => {
+                e.preventDefault()
+                if (isSubmitting) return
+                const hayDatosEscritos = Boolean(
+                    (isRegister ? registerUsername || displayName || email : usernameOrEmail) || password
+                )
+                if (hayDatosEscritos && !successMsg) {
+                    if (!window.confirm('Tienes datos escritos en el formulario. ¿Cerrar de todas formas?')) return
                 }
+                handleClose()
             }}
         >
             {/* Barra de progreso indeterminada durante autenticación */}

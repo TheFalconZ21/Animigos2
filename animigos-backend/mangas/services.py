@@ -368,6 +368,11 @@ _CREATOR_ROLE_TOKENS = (
     'character design',
     'storyboard',
     'mangaka',
+    'historia',
+    'guion',
+    'ilustrac',
+    'creador original',
+    'diseño de personajes',
 )
 
 
@@ -1012,6 +1017,7 @@ def query_local_manga_fallback(params: dict) -> tuple[int, list[Manga]]:
     country_override = (params.get('country') or '').strip().upper()
     include_adult = str(params.get('include_adult', '')).lower() in ('1', 'true', 'yes')
     only_adult = str(params.get('only_adult', '')).lower() in ('1', 'true', 'yes')
+    include_novels = str(params.get('include_novels', '')).lower() in ('1', 'true', 'yes')
 
     if formato == 'PORNHWA':
         qs = qs.filter(format='MANGA', country_of_origin='KR', is_adult=True)
@@ -1027,8 +1033,9 @@ def query_local_manga_fallback(params: dict) -> tuple[int, list[Manga]]:
         elif country_override in ('JP', 'KR'):
             qs = qs.filter(country_of_origin=country_override)
     else:
-        # En modo Manga/Manhwa/Manhua excluimos Novelas Ligeras (tienen su propia sección paralela)
-        qs = qs.exclude(format='NOVEL')
+        # En modo Manga/Manhwa/Manhua excluimos Novelas Ligeras salvo que el buscador global pida include_novels
+        if not include_novels:
+            qs = qs.exclude(format='NOVEL')
         if only_adult:
             qs = qs.filter(is_adult=True)
         elif not include_adult:
@@ -1145,6 +1152,7 @@ def fetch_and_cache_manga_catalog(params: dict) -> dict:
     country_override = (params.get('country') or '').strip().upper()
     include_adult = str(params.get('include_adult', '')).lower() in ('1', 'true', 'yes')
     only_adult = str(params.get('only_adult', '')).lower() in ('1', 'true', 'yes')
+    include_novels = str(params.get('include_novels', '')).lower() in ('1', 'true', 'yes')
     status_val = (params.get('status') or '').strip().upper()
     year_raw = str(params.get('year') or '').strip()
     min_score_raw = str(params.get('min_score') or '').strip().replace(',', '.')
@@ -1193,6 +1201,7 @@ def fetch_and_cache_manga_catalog(params: dict) -> dict:
             'co': country_override,
             'ia': include_adult,
             'oa': only_adult,
+            'in': include_novels,
             'st': status_val,
             'y': year_raw,
             'ms': min_score_raw,
@@ -1222,8 +1231,8 @@ def fetch_and_cache_manga_catalog(params: dict) -> dict:
 
     formats_var, country_var = _map_formato_filter('MANHWA' if formato == 'PORNHWA' else formato)
     if not formato and not formats_var:
-        # Excluir Novelas Ligeras del catálogo de Manga/Manhwa/Manhua por defecto
-        formats_var = ['MANGA', 'ONE_SHOT']
+        # Excluir Novelas Ligeras por defecto, salvo que el buscador global solicite include_novels
+        formats_var = ['MANGA', 'ONE_SHOT', 'NOVEL'] if include_novels else ['MANGA', 'ONE_SHOT']
     if country_override in ('JP', 'KR', 'CN', 'TW', 'HK') and not country_var:
         country_var = country_override
 

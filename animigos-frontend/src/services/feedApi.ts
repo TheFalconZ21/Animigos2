@@ -1,8 +1,8 @@
 /**
- * Capa de Datos del Tablón Social (Pilar 1.2 y 2.1 de AGENTS.md).
- * Maneja publicaciones, recomendaciones, pedidos de sugerencia y encuestas comunitarias
- * persistidas en PostgreSQL (/api/users/feed/) para que aparezcan en tiempo real a todos
- * los amigos y usuarios de la plataforma.
+ * Capa de Datos del Tablón Social.
+ * Maneja publicaciones, recomendaciones, pedidos de sugerencia (Anime y Manga/Novelas),
+ * encuestas, colecciones curadas, metas entre amigos y actividad "viendo/leyendo ahora"
+ * persistidas en el backend (/api/users/feed/).
  */
 
 import { getAuthHeaders } from './authApi'
@@ -12,14 +12,20 @@ import { haceCuanto } from '../shared/tiempo'
 const rawApi = (import.meta.env.VITE_API_URL || '/api').trim().replace(/\/+$/, '')
 const API_BASE_URL = rawApi.endsWith('/api') ? rawApi : `${rawApi}/api`
 
+export type MediaKind = 'anime' | 'manga' | 'novel'
+export type FeedScope = 'friends' | 'all'
+
 export type TipoActividad =
     | 'recomendacion_directa'
     | 'recomendacion_general'
     | 'invitacion_sala'
     | 'busco_anime'
+    | 'busco_manga'
     | 'encuesta'
     | 'hito'
     | 'estreno_anime'
+    | 'coleccion'
+    | 'meta_amigos'
 
 export type FiltroTablon = 'todo' | 'mios' | 'recomendaciones' | 'invitaciones' | 'publicaciones'
 
@@ -36,6 +42,18 @@ export interface AnimeResumen {
     imagenUrl: string
     nota: number | null
     generos: string[]
+    mediaKind?: MediaKind
+    anilistId?: number
+}
+
+export interface MangaResumen {
+    anilistId: number
+    internalId?: number
+    titulo: string
+    imagenUrl: string
+    nota: number | null
+    generos: string[]
+    mediaKind: 'manga' | 'novel'
 }
 
 export interface OpcionEncuesta {
@@ -43,6 +61,7 @@ export interface OpcionEncuesta {
     texto: string
     votos: number
     anime?: AnimeResumen
+    manga?: MangaResumen
 }
 
 export interface RespuestaActividad {
@@ -50,7 +69,64 @@ export interface RespuestaActividad {
     autor: AutorActividad
     nota: string
     anime?: AnimeResumen
+    manga?: MangaResumen
     creadoHace: string
+}
+
+export interface ColeccionItem {
+    malId?: number
+    anilistId?: number
+    mediaId?: number
+    titulo: string
+    imagenUrl?: string
+    mediaKind?: MediaKind
+}
+
+export interface ColeccionCurada {
+    titulo: string
+    descripcion?: string
+    mediaKind: MediaKind
+    items: ColeccionItem[]
+    importaciones?: number
+    importadoPorMi?: boolean
+}
+
+export interface ParticipanteMeta {
+    usuario: AutorActividad
+    progreso: number
+    meta: number
+    completado: boolean
+    actualizadoAt?: string
+}
+
+export interface MetaAmigos {
+    titulo: string
+    descripcion?: string
+    mediaKind: MediaKind
+    mediaId?: number | null
+    imagenUrl?: string
+    obraTitulo?: string
+    meta: number
+    unidad: string
+    participantes: ParticipanteMeta[]
+    miProgreso?: number
+    unidoPorMi?: boolean
+}
+
+export interface AmigoActivoAhora {
+    id: string
+    mediaKind: MediaKind
+    mediaId: number
+    internalId?: number
+    title: string
+    imageUrl: string
+    progress: number
+    total: number | null
+    unitLabel: 'ep' | 'cap'
+    score: number | null
+    updatedAt: string | null
+    creadoHace: string
+    user: AutorActividad
 }
 
 export interface Actividad {
@@ -61,7 +137,7 @@ export interface Actividad {
     agradecimientos: number
     agradecidoPorMi: boolean
     respuestas?: RespuestaActividad[]
-    recomendacion?: { anime: AnimeResumen; nota: string; paraMi: boolean }
+    recomendacion?: { anime: AnimeResumen; manga?: MangaResumen; nota: string; paraMi: boolean }
     invitacion?: { codigoSala: string; nombreSala: string; integrantes: number; candidatoTop?: string }
     busqueda?: {
         pedido: string
@@ -69,16 +145,20 @@ export interface Actividad {
         referenciasAnimes?: AnimeResumen[]
         generos?: string[]
         tags?: string[]
+        mediaKind?: MediaKind
     }
     encuesta?: { pregunta: string; opciones: OpcionEncuesta[]; miVoto?: string }
     hito?: { titulo: string; descripcion: string; icono: 'trofeo' | 'amistad' | 'estrella' }
+    coleccion?: ColeccionCurada
+    meta?: MetaAmigos
 }
 
 export interface NuevaRecomendacion {
     anime: AnimeResumen
+    manga?: MangaResumen
     nota: string
-    destinatarioId: string | null // null = recomendación general para todos; o username de un amigo
-    respuestaAId?: string | null // si responde a un post "busco_anime" del tablón
+    destinatarioId: string | null // null = recomendación general; o username de un amigo
+    respuestaAId?: string | null // si responde a un post "busco_anime" / "busco_manga"
 }
 
 const STORAGE_KEY = 'animigos_tablon_feed_v1'
@@ -107,9 +187,9 @@ function saveLocalFeed(acts: Actividad[]) {
 const TIPOS_POR_FILTRO: Record<FiltroTablon, TipoActividad[] | null> = {
     todo: null,
     mios: null,
-    recomendaciones: ['recomendacion_directa', 'recomendacion_general'],
+    recomendaciones: ['recomendacion_directa', 'recomendacion_general', 'coleccion'],
     invitaciones: ['invitacion_sala'],
-    publicaciones: ['busco_anime', 'encuesta', 'hito', 'estreno_anime'],
+    publicaciones: ['busco_anime', 'busco_manga', 'encuesta', 'hito', 'meta_amigos', 'estreno_anime'],
 }
 
 export function filtrarActividades(
@@ -132,18 +212,22 @@ const nuevoId = () => `act-${Date.now()}-${Math.random().toString(36).slice(2, 7
 
 async function postActivityToServer(
     act: Actividad,
-    extra?: { destinatarioId?: string | null; respuestaAId?: string | null }
+    extra?: { destinatarioId?: string | null; respuestaAId?: string | null; metaExtra?: Record<string, unknown> }
 ): Promise<Actividad | null> {
     try {
+        const payload: Record<string, unknown> = {
+            ...act,
+            destinatarioId: extra?.destinatarioId || null,
+            respuestaAId: extra?.respuestaAId || null,
+        }
+        if (extra?.metaExtra && act.meta) {
+            payload.meta = { ...act.meta, ...extra.metaExtra }
+        }
         const res = await fetch(`${API_BASE_URL}/users/feed/`, {
             method: 'POST',
             headers: getAuthHeaders(),
             credentials: 'include',
-            body: JSON.stringify({
-                ...act,
-                destinatarioId: extra?.destinatarioId || null,
-                respuestaAId: extra?.respuestaAId || null,
-            }),
+            body: JSON.stringify(payload),
         })
         if (res.ok) {
             return (await res.json()) as Actividad
@@ -156,17 +240,19 @@ async function postActivityToServer(
 
 // ---------- API ----------
 
-export async function fetchFeed(): Promise<Actividad[]> {
+export async function fetchFeed(scope: FeedScope = 'friends'): Promise<Actividad[]> {
     const local = getLocalFeed()
     let serverFeed: Actividad[] = []
+    let serverResponded = false
 
     try {
-        const res = await fetch(`${API_BASE_URL}/users/feed/`, {
+        const res = await fetch(`${API_BASE_URL}/users/feed/?scope=${encodeURIComponent(scope)}`, {
             method: 'GET',
             headers: getAuthHeaders(),
             credentials: 'include',
         })
         if (res.ok) {
+            serverResponded = true
             const data = await res.json()
             if (Array.isArray(data.results)) {
                 serverFeed = data.results
@@ -180,23 +266,7 @@ export async function fetchFeed(): Promise<Actividad[]> {
         typeof localStorage !== 'undefined' &&
         Boolean(localStorage.getItem('animigos_session_id') || localStorage.getItem('session_id'))
 
-    // Migrar automáticamente al servidor cualquier post local (act-...) creado previamente en este navegador
-    const serverIds = new Set(serverFeed.map((s) => s.id))
-    const unsyncedLocal = local.filter(
-        (l) => l.id.startsWith('act-') && !serverIds.has(l.id) && l.tipo !== 'estreno_anime'
-    )
-
-    if (hasSession && unsyncedLocal.length > 0) {
-        for (const item of [...unsyncedLocal].reverse()) {
-            const synced = await postActivityToServer(item)
-            if (synced && !serverIds.has(synced.id)) {
-                serverFeed.unshift(synced)
-                serverIds.add(synced.id)
-            }
-        }
-    }
-
-    // Mezclar notificaciones de estrenos / recomendaciones directas
+    // Mezclar notificaciones de estrenos
     let notifActs: Actividad[] = []
     if (hasSession) {
         try {
@@ -225,6 +295,7 @@ export async function fetchFeed(): Promise<Actividad[]> {
                             imagenUrl: n.anime_poster || '',
                             nota: null,
                             generos: [],
+                            mediaKind: 'anime',
                         },
                         nota: n.message,
                         paraMi: true,
@@ -236,16 +307,46 @@ export async function fetchFeed(): Promise<Actividad[]> {
         }
     }
 
+    // En modo 'friends', si el servidor respondió correctamente, NO mezclamos posts
+    // antiguos de otros usuarios que pudieran quedar cacheados en localStorage.
+    if (serverResponded && scope === 'friends') {
+        const combinedMap = new Map<string, Actividad>()
+        for (const item of [...notifActs, ...serverFeed]) {
+            if (!combinedMap.has(item.id)) {
+                combinedMap.set(item.id, item)
+            }
+        }
+        return Array.from(combinedMap.values())
+    }
+
     const combinedMap = new Map<string, Actividad>()
-    for (const item of [...notifActs, ...serverFeed, ...local]) {
+    for (const item of [...notifActs, ...serverFeed, ...(serverResponded ? [] : local)]) {
         if (!combinedMap.has(item.id)) {
             combinedMap.set(item.id, item)
         }
     }
 
     const merged = Array.from(combinedMap.values())
-    saveLocalFeed(merged)
+    if (scope === 'all' || !serverResponded) {
+        saveLocalFeed(merged)
+    }
     return merged
+}
+
+export async function fetchFriendsWatching(): Promise<{ friends_count: number; items: AmigoActivoAhora[] }> {
+    const res = await fetch(`${API_BASE_URL}/users/feed/friends-watching/`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+    })
+    if (!res.ok) {
+        return { friends_count: 0, items: [] }
+    }
+    const data = await res.json().catch(() => ({}))
+    return {
+        friends_count: Number(data.friends_count || 0),
+        items: Array.isArray(data.items) ? data.items : [],
+    }
 }
 
 export async function publicarRecomendacion(
@@ -261,6 +362,7 @@ export async function publicarRecomendacion(
         agradecidoPorMi: false,
         recomendacion: {
             anime: datos.anime,
+            manga: datos.manga,
             nota: datos.nota,
             paraMi: false,
         },
@@ -281,6 +383,7 @@ export async function publicarRecomendacion(
                   autor,
                   nota: datos.nota,
                   anime: datos.anime,
+                  manga: datos.manga,
                   creadoHace: 'Ahora mismo',
               }
               return {
@@ -290,8 +393,7 @@ export async function publicarRecomendacion(
           })
         : feedActual
 
-    const actualizado = [finalAct, ...feedConRespuesta.filter((x) => x.id !== finalAct.id)]
-    saveLocalFeed(actualizado)
+    saveLocalFeed([finalAct, ...feedConRespuesta.filter((x) => x.id !== finalAct.id)])
     return finalAct
 }
 
@@ -301,7 +403,8 @@ export async function publicarBusqueda(
     referencia?: string,
     generos?: string[],
     tags?: string[],
-    referenciasAnimes?: AnimeResumen[]
+    referenciasAnimes?: AnimeResumen[],
+    mediaKind: MediaKind = 'anime'
 ): Promise<Actividad> {
     const cleanGeneros = (generos ?? []).map((g) => g.trim()).filter(Boolean)
     const cleanTags = (tags ?? []).map((t) => t.trim()).filter(Boolean)
@@ -311,7 +414,7 @@ export async function publicarBusqueda(
         (cleanRefs.length > 0 ? cleanRefs.map((a) => a.titulo).join(', ') : undefined)
     const act: Actividad = {
         id: nuevoId(),
-        tipo: 'busco_anime',
+        tipo: mediaKind === 'anime' ? 'busco_anime' : 'busco_manga',
         autor,
         creadoHace: 'Ahora mismo',
         agradecimientos: 0,
@@ -322,15 +425,13 @@ export async function publicarBusqueda(
             referenciasAnimes: cleanRefs.length > 0 ? cleanRefs : undefined,
             generos: cleanGeneros.length > 0 ? cleanGeneros : undefined,
             tags: cleanTags.length > 0 ? cleanTags : undefined,
+            mediaKind,
         },
     }
 
     const saved = await postActivityToServer(act)
     const finalAct = saved || act
-
-    const feedActual = getLocalFeed()
-    const actualizado = [finalAct, ...feedActual.filter((x) => x.id !== finalAct.id)]
-    saveLocalFeed(actualizado)
+    saveLocalFeed([finalAct, ...getLocalFeed().filter((x) => x.id !== finalAct.id)])
     return finalAct
 }
 
@@ -359,10 +460,143 @@ export async function publicarEncuesta(
 
     const saved = await postActivityToServer(act)
     const finalAct = saved || act
+    saveLocalFeed([finalAct, ...getLocalFeed().filter((x) => x.id !== finalAct.id)])
+    return finalAct
+}
 
-    const feedActual = getLocalFeed()
-    const actualizado = [finalAct, ...feedActual.filter((x) => x.id !== finalAct.id)]
-    saveLocalFeed(actualizado)
+export async function publicarColeccion(
+    autor: AutorActividad,
+    coleccion: { titulo: string; descripcion?: string; mediaKind: MediaKind; items: ColeccionItem[] }
+): Promise<Actividad> {
+    const act: Actividad = {
+        id: nuevoId(),
+        tipo: 'coleccion',
+        autor,
+        creadoHace: 'Ahora mismo',
+        agradecimientos: 0,
+        agradecidoPorMi: false,
+        coleccion: {
+            ...coleccion,
+            importaciones: 0,
+            importadoPorMi: false,
+        },
+    }
+
+    const saved = await postActivityToServer(act)
+    const finalAct = saved || act
+    saveLocalFeed([finalAct, ...getLocalFeed().filter((x) => x.id !== finalAct.id)])
+    return finalAct
+}
+
+export async function importarColeccion(actividadId: string): Promise<{
+    post: Actividad
+    importedCount: number
+    alreadyCount: number
+    folderName: string
+}> {
+    const res = await fetch(
+        `${API_BASE_URL}/users/feed/${encodeURIComponent(actividadId)}/import-collection/`,
+        {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            credentials: 'include',
+        }
+    )
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || 'No se pudo importar la colección.')
+    return data
+}
+
+export async function publicarMetaAmigos(
+    autor: AutorActividad,
+    datos: {
+        titulo: string
+        descripcion?: string
+        mediaKind: MediaKind
+        mediaId?: number | null
+        imagenUrl?: string
+        obraTitulo?: string
+        meta: number
+        unidad: string
+        progresoInicial?: number
+    }
+): Promise<Actividad> {
+    const metaVal = Math.max(1, Math.round(datos.meta || 1))
+    const inicial = Math.max(0, Math.min(metaVal, Math.round(datos.progresoInicial || 0)))
+    const act: Actividad = {
+        id: nuevoId(),
+        tipo: 'meta_amigos',
+        autor,
+        creadoHace: 'Ahora mismo',
+        agradecimientos: 0,
+        agradecidoPorMi: false,
+        meta: {
+            titulo: datos.titulo,
+            descripcion: datos.descripcion,
+            mediaKind: datos.mediaKind,
+            mediaId: datos.mediaId ?? null,
+            imagenUrl: datos.imagenUrl,
+            obraTitulo: datos.obraTitulo,
+            meta: metaVal,
+            unidad: datos.unidad || (datos.mediaKind === 'anime' ? 'ep' : 'cap'),
+            participantes: [
+                {
+                    usuario: autor,
+                    progreso: inicial,
+                    meta: metaVal,
+                    completado: inicial >= metaVal,
+                },
+            ],
+            miProgreso: inicial,
+            unidoPorMi: true,
+        },
+    }
+
+    const saved = await postActivityToServer(act, { metaExtra: { progresoInicial: inicial } })
+    const finalAct = saved || act
+    saveLocalFeed([finalAct, ...getLocalFeed().filter((x) => x.id !== finalAct.id)])
+    return finalAct
+}
+
+export async function actualizarMetaAmigos(
+    actividadId: string,
+    payload: { delta?: number; progreso?: number }
+): Promise<Actividad> {
+    const res = await fetch(
+        `${API_BASE_URL}/users/feed/${encodeURIComponent(actividadId)}/goal-progress/`,
+        {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            credentials: 'include',
+            body: JSON.stringify(payload),
+        }
+    )
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || 'No se pudo actualizar tu progreso.')
+    return data as Actividad
+}
+
+export async function publicarHito(
+    autor: AutorActividad,
+    datos: { titulo: string; descripcion: string; icono?: 'trofeo' | 'amistad' | 'estrella' }
+): Promise<Actividad> {
+    const act: Actividad = {
+        id: nuevoId(),
+        tipo: 'hito',
+        autor,
+        creadoHace: 'Ahora mismo',
+        agradecimientos: 0,
+        agradecidoPorMi: false,
+        hito: {
+            titulo: datos.titulo,
+            descripcion: datos.descripcion,
+            icono: datos.icono || 'trofeo',
+        },
+    }
+
+    const saved = await postActivityToServer(act)
+    const finalAct = saved || act
+    saveLocalFeed([finalAct, ...getLocalFeed().filter((x) => x.id !== finalAct.id)])
     return finalAct
 }
 

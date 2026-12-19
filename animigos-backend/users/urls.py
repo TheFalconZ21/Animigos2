@@ -54,14 +54,18 @@ urlpatterns = [
     path('admin/reports/<int:report_id>/resolve/', report_views.admin_resolve_report_view, name='admin-content-report-resolve'),
     # Tablón Social compartido en PostgreSQL (publicaciones, encuestas, votos y agradecimientos)
     path('feed/', feed_views.social_feed_view, name='user-social-feed'),
+    path('feed/friends-watching/', feed_views.friends_currently_active_view, name='user-social-feed-friends-watching'),
     path('feed/<str:post_id>/vote/', feed_views.social_post_vote_view, name='user-social-post-vote'),
     path('feed/<str:post_id>/thank/', feed_views.social_post_thank_view, name='user-social-post-thank'),
+    path('feed/<str:post_id>/import-collection/', feed_views.social_post_import_collection_view, name='user-social-post-import-collection'),
+    path('feed/<str:post_id>/goal-progress/', feed_views.social_post_goal_progress_view, name='user-social-post-goal-progress'),
     # Sistema de Personajes Favoritos reactivo en PostgreSQL
     path('favorite-characters/', character_fav_views.list_favorite_characters_view, name='user-favorite-characters'),
     path('favorite-characters/toggle/', character_fav_views.toggle_favorite_character_view, name='user-favorite-characters-toggle'),
     # Sistema paralelo de Manga/Manhwa/Manhua (Mi Lista, Carpetas, Ranking y Agenda)
     path('my-manga-list/', manga_views.user_my_manga_list_view, name='user-my-manga-list'),
     path('my-manga-list/sync-anilist/', manga_views.user_sync_manga_anilist_view, name='user-my-manga-sync-anilist'),
+    path('my-manga-list/import-yomi/', manga_views.user_import_yomi_manga_view, name='user-my-manga-import-yomi'),
     path('my-manga-list/<uuid:entry_id>/', manga_views.user_my_manga_entry_detail_view, name='user-my-manga-entry-detail'),
     path('my-manga-list/folders/', manga_views.user_my_manga_folders_view, name='user-my-manga-folders'),
     path('my-manga-list/folders/<uuid:folder_id>/', manga_views.user_my_manga_folder_detail_view, name='user-my-manga-folder-detail'),

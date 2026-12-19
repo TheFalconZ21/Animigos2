@@ -10,6 +10,7 @@ import {
     RefreshCw,
     Search,
     Trash2,
+    Upload,
 } from 'lucide-react'
 import {
     createMangaFolder,
@@ -32,7 +33,9 @@ import {
     type MiListaLateralConfig,
 } from '../mi-lista/LateralesAnime'
 import { PestanaCarpetas } from '../mi-lista/PestanaCarpetas'
+import { RecomendarDialog, type Paquete } from '../mi-lista/RecomendarDialog'
 import { SelloNota } from '../mi-lista/piezas'
+import { ImportarYomiDialog } from './ImportarYomiDialog'
 import { MangaReaderModal } from './reader/MangaReaderModal'
 import '../mi-lista/mi-lista.css'
 
@@ -126,6 +129,8 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
     const [query, setQuery] = useState('')
     const [orden, setOrden] = useState<OrdenManga>('reciente')
     const [readerEntry, setReaderEntry] = useState<UserMangaEntryItem | null>(null)
+    const [importYomiOpen, setImportYomiOpen] = useState(false)
+    const [paqueteRecomendar, setPaqueteRecomendar] = useState<Paquete | null>(null)
     const [syncingAniList, setSyncingAniList] = useState(false)
     const [syncMessage, setSyncMessage] = useState<string | null>(null)
 
@@ -432,6 +437,14 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
                             >
                                 <RefreshCw size={15} className={syncingAniList ? 'rec-spin' : ''} />{' '}
                                 {syncingAniList ? 'Sincronizando...' : 'Sync Mihon / AniList'}
+                            </button>
+                            <button
+                                type="button"
+                                className="ml-btn"
+                                onClick={() => setImportYomiOpen(true)}
+                                title="Importar respaldo .tachibk / .json (Mihon, Komikku) o biblioteca de Suwayomi"
+                            >
+                                <Upload size={15} /> Importar (.tachibk / Suwayomi)
                             </button>
                             <button
                                 type="button"
@@ -844,7 +857,15 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
                             onRenombrar={handleRenombrarCarpeta}
                             onEliminar={handleEliminarCarpeta}
                             onMover={handleMoverACarpeta}
-                            onRecomendar={() => {}}
+                            onRecomendar={(carpeta) => {
+                                const filasCarpeta = filasAdaptadas.filter((f) => f.carpetaId === carpeta.id)
+                                setPaqueteRecomendar({
+                                    titulo: carpeta.nombre,
+                                    criterio: `Carpeta “${carpeta.nombre}” de tu lista de ${mediaNounPlural}`,
+                                    filas: filasCarpeta,
+                                    mediaKind: isNovel ? 'novel' : 'manga',
+                                })
+                            }}
                             onVerDetalle={(mangaKey) => {
                                 const entry = entries.find(
                                     (e) => (e.manga_id || e.anilist_id || 0) === mangaKey
@@ -864,6 +885,21 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
                 onCerrar={() => setLateralesAbierto(false)}
                 config={lateralConfig}
                 onGuardar={handleGuardarLaterales}
+            />
+
+            <ImportarYomiDialog
+                abierto={importYomiOpen}
+                onCerrar={() => setImportYomiOpen(false)}
+                onImported={(res) => {
+                    setSyncMessage(res.message)
+                    loadList()
+                }}
+            />
+
+            <RecomendarDialog
+                paquete={paqueteRecomendar}
+                carpetas={carpetas}
+                onCerrar={() => setPaqueteRecomendar(null)}
             />
 
             {/* Lector web integrado */}

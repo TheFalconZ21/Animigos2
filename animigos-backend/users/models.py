@@ -279,9 +279,12 @@ class SocialPost(models.Model):
         ('recomendacion_directa', 'Recomendación Directa'),
         ('recomendacion_general', 'Recomendación General'),
         ('busco_anime', 'Pide Sugerencias'),
+        ('busco_manga', 'Pide Manga/Novela'),
         ('encuesta', 'Encuesta'),
         ('invitacion_sala', 'Invitación a Sala'),
         ('hito', 'Logro'),
+        ('coleccion', 'Colección Curada'),
+        ('meta_amigos', 'Meta entre Amigos'),
     ]
 
     id = models.CharField(max_length=64, primary_key=True)

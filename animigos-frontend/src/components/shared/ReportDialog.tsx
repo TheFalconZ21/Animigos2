@@ -98,6 +98,7 @@ export const ReportDialog: React.FC<ReportDialogProps> = ({ target, onClose }) =
             onCerrar={onClose}
             etiqueta="Reportar contenido o conducta"
             ancho={500}
+            tieneCambiosSinGuardar={Boolean(reason.trim() && !successMsg)}
         >
             {target && (
                 <form onSubmit={handleSubmit}>

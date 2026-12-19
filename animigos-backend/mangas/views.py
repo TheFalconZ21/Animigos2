@@ -174,6 +174,7 @@ class MangaViewSet(viewsets.GenericViewSet):
             'country': request.query_params.get('country', ''),
             'include_adult': request.query_params.get('include_adult', ''),
             'only_adult': request.query_params.get('only_adult', ''),
+            'include_novels': request.query_params.get('include_novels', ''),
             'status': request.query_params.get('status', ''),
             'year': request.query_params.get('year', ''),
             'min_score': request.query_params.get('min_score', ''),

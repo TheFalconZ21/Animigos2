@@ -284,3 +284,26 @@
   font-size: 0.78rem;
 }
 
+
+.navbar-search-group-label {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.48rem 0.85rem 0.25rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.48);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.navbar-search-group-label:first-child {
+  border-top: none;
+}
+
+.navbar-search-badge-type.is-manga {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.28);
+}

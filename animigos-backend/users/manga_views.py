@@ -375,3 +375,49 @@ def user_sync_manga_anilist_view(request):
             {'error': f'Error sincronizando lecturas con AniList: {exc}'},
             status=status.HTTP_502_BAD_GATEWAY,
         )
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def user_import_yomi_manga_view(request):
+    """
+    Importa biblioteca desde un backup .tachibk / .proto.gz / .json (Mihon, Komikku, Tachiyomi)
+    o un lote JSON proveniente de Suwayomi-Server hacia UserMangaEntry / UserMangaFolder.
+    """
+    from .tachibk_importer import (
+        decode_tachibk_bytes,
+        import_yomi_items_for_user,
+        normalize_yomi_json,
+    )
+
+    uploaded = request.FILES.get('file')
+    allow_remote_raw = (request.data or {}).get('allow_remote_lookup', True)
+    allow_remote = str(allow_remote_raw).lower() not in ('0', 'false', 'no')
+
+    try:
+        if uploaded:
+            if uploaded.size > 15 * 1024 * 1024:
+                return Response(
+                    {'error': 'El archivo supera el límite máximo permitido de 15 MB.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            raw_bytes = uploaded.read()
+            items = decode_tachibk_bytes(raw_bytes)
+        else:
+            body = request.data or {}
+            items = normalize_yomi_json(body.get('items', body))
+    except ValueError as exc:
+        return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not items:
+        return Response(
+            {'error': 'No se encontraron mangas o entradas válidas para importar.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    result = import_yomi_items_for_user(
+        request.user,
+        items,
+        allow_remote_lookup=allow_remote,
+    )
+    return Response(result, status=status.HTTP_200_OK)

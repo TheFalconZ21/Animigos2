@@ -131,6 +131,7 @@ export interface MangaFilterParams {
     country?: string
     include_adult?: boolean
     only_adult?: boolean
+    include_novels?: boolean
     status?: string
     year?: number | string
     min_score?: number | string
@@ -322,6 +323,7 @@ export async function fetchCatalogMangas(params: MangaFilterParams = {}): Promis
     if (params.country) searchParams.set('country', params.country)
     if (params.include_adult) searchParams.set('include_adult', 'true')
     if (params.only_adult) searchParams.set('only_adult', 'true')
+    if (params.include_novels) searchParams.set('include_novels', 'true')
     if (params.status) searchParams.set('status', params.status)
     if (params.year !== undefined && params.year !== '') searchParams.set('year', String(params.year))
     if (params.min_score !== undefined && params.min_score !== '') searchParams.set('min_score', String(params.min_score))
@@ -588,4 +590,65 @@ export async function syncMangaFromAniList(username?: string): Promise<{
     const data = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(data.error || 'Error sincronizando lecturas desde AniList.')
     return data
+}
+
+export interface YomiImportItem {
+    title: string
+    anilist_id?: number | null
+    mal_id?: number | null
+    chapters_read?: number
+    total_chapters?: number
+    score?: number | null
+    status?: EstadoListaManga
+    folder_name?: string
+    category?: string
+}
+
+export interface YomiImportResult {
+    total_items: number
+    created: number
+    updated: number
+    folders_created: number
+    not_found_count: number
+    not_found_sample: string[]
+    remote_lookups_used: number
+    message: string
+}
+
+export async function importYomiBackupFile(file: File, allowRemoteLookup = true): Promise<YomiImportResult> {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('allow_remote_lookup', allowRemoteLookup ? 'true' : 'false')
+    const headers = getAuthHeaders()
+    // Dejar que el navegador establezca el Content-Type multipart con boundary
+    const safeHeaders: Record<string, string> = {}
+    Object.entries(headers).forEach(([k, v]) => {
+        if (k.toLowerCase() !== 'content-type' && typeof v === 'string') {
+            safeHeaders[k] = v
+        }
+    })
+    const response = await fetch(`${API_BASE_URL}/users/my-manga-list/import-yomi/`, {
+        method: 'POST',
+        headers: safeHeaders,
+        credentials: 'include',
+        body: formData,
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(data.error || 'Error al importar el archivo de respaldo.')
+    return data as YomiImportResult
+}
+
+export async function importYomiItemsBatch(
+    items: YomiImportItem[],
+    allowRemoteLookup = true
+): Promise<YomiImportResult> {
+    const response = await fetch(`${API_BASE_URL}/users/my-manga-list/import-yomi/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        credentials: 'include',
+        body: JSON.stringify({ items, allow_remote_lookup: allowRemoteLookup }),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error(data.error || 'Error al importar la biblioteca de Suwayomi.')
+    return data as YomiImportResult
 }

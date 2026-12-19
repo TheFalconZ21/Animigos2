@@ -434,7 +434,6 @@ export function ModerationPage({ onOpenUserHistory }: ModerationPageProps) {
                 <div
                     className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
                     style={{ backgroundColor: 'rgba(5, 7, 12, 0.82)', backdropFilter: 'blur(7px)', zIndex: 1080 }}
-                    onClick={() => !isExecutingSuspend && setSuspendModal(null)}
                 >
                     <div
                         className="admin-card w-100"

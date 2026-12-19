@@ -47,6 +47,7 @@ interface NavbarProps {
     onToggleSidebar?: () => void
     showSidebarToggle?: boolean
     onSelectAnime?: (malId: number) => void
+    onSelectManga?: (mangaId: number, isNovel?: boolean) => void
     onGlobalSearch?: (query: string) => void
     profileSubView?: ProfileSubView | null
     onBackFromProfileSubView?: () => void
@@ -60,6 +61,7 @@ export function Navbar({
     onToggleSidebar: _onToggleSidebar,
     showSidebarToggle = false,
     onSelectAnime,
+    onSelectManga,
     onGlobalSearch,
     profileSubView = null,
     onBackFromProfileSubView,
@@ -400,6 +402,7 @@ export function Navbar({
                 <div className="mx-2 mx-md-3 flex-grow-1 d-flex justify-content-center" style={{ maxWidth: '420px' }}>
                     <NavbarSearch
                         onSelectAnime={onSelectAnime}
+                        onSelectManga={onSelectManga}
                         onSearchSubmit={onGlobalSearch}
                     />
                 </div>

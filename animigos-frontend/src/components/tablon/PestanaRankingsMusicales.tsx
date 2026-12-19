@@ -88,7 +88,12 @@ export const PestanaRankingsMusicales: React.FC = () => {
         <div className="ml-panel">
             {/* Cabecera y filtros de Rankings Musicales */}
             <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <div className="ml-chips" role="group" aria-label="Filtrar rankings musicales">
+                <div
+                    className="ml-chips"
+                    role="group"
+                    aria-label="Filtrar rankings musicales"
+                    style={{ flexWrap: 'wrap', overflowX: 'visible' }}
+                >
                     <button
                         type="button"
                         className="ml-chip"

@@ -241,6 +241,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     // Paginación sincronizada con input editable y tira dinámica
     const [page, setPage] = useState(() => Math.max(1, initialPage || 1))
     const [pageInputStr, setPageInputStr] = useState(() => String(Math.max(1, initialPage || 1)))
+    const prevModeRef = useRef(mode)
     const bottomPaginationRef = useRef<HTMLDivElement | null>(null)
     const [maxPageSlots, setMaxPageSlots] = useState<number>(11)
 
@@ -252,11 +253,28 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     }, [initialMangaId])
 
     useEffect(() => {
-        setPageInputStr(String(page))
-    }, [page])
+        const nextInitial = Math.max(1, initialPage || 1)
+        setPage((prev) => (prev === nextInitial ? prev : nextInitial))
+    }, [initialPage])
 
-    // Al cambiar entre modo Manga y Novelas Ligeras, limpiar selectores específicos de formato/origen
     useEffect(() => {
+        setPageInputStr(String(page))
+        if (!selectedMangaId && typeof window !== 'undefined') {
+            const prefix = isNovel ? '/novelas' : '/mangas'
+            const cur = window.location.pathname
+            if (cur === prefix || cur.startsWith(`${prefix}/`)) {
+                const target = `${prefix}/${page}`
+                if (cur !== target) {
+                    navigate(target, { replace: true })
+                }
+            }
+        }
+    }, [page, isNovel, selectedMangaId])
+
+    // Al cambiar entre modo Manga y Novelas Ligeras (no en montaje inicial), limpiar filtros y volver a página 1
+    useEffect(() => {
+        if (prevModeRef.current === mode) return
+        prevModeRef.current = mode
         setFormato('')
         setNovelOrigin('')
         setAuthor('')

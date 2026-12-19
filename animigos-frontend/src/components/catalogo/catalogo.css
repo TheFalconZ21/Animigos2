@@ -113,7 +113,7 @@
     }
 }
 
-@media (min-width: 1220px) {
+@media (min-width: 1360px) {
     .cat-filter-grid {
         grid-template-columns: repeat(7, minmax(0, 1fr));
     }
@@ -147,6 +147,9 @@
     color: #ffffff;
     border-radius: 10px;
     height: 38px;
+    line-height: 36px;
+    display: block;
+    min-width: 0;
     padding: 0 0.75rem;
     font-size: 0.8rem;
     width: 100%;
@@ -771,6 +774,9 @@
     color: #ffffff;
     border-radius: 10px;
     height: 38px;
+    line-height: 36px;
+    display: block;
+    min-width: 0;
     padding: 0 0.75rem;
     font-size: 0.8rem;
     width: 100%;
@@ -1993,7 +1999,9 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 0.75rem;
-    margin-top: 0.85rem;
+    margin-top: 0.95rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .cat-streaming-inline-group {

@@ -176,13 +176,6 @@ export const AssociatedLinkSelectorModal: React.FC = () => {
                 background: 'rgba(0, 0, 0, 0.78)',
                 backdropFilter: 'blur(10px)',
             }}
-            onClick={() => {
-                if (editingSlotId !== null) {
-                    setEditingSlotId(null)
-                } else {
-                    setIsOpen(false)
-                }
-            }}
         >
             <div
                 className="rounded-4 p-4 position-relative border transition-all"

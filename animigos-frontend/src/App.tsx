@@ -325,7 +325,9 @@ function App() {
         }
       } else if (path === '/catalogo' || path === '/animes' || path === '/top') {
         setSelectedAnimeId(null)
+        setSelectedMangaId(null)
         setVisitedUsername(undefined)
+        setMediaMode('anime')
         setCatalogPage(1)
         setCurrentView('catalogo')
         navigate('/catalogo/1', { replace: true })
@@ -333,7 +335,43 @@ function App() {
         const pageStr = path.split('/').pop() || '1'
         const parsedPage = Math.max(1, parseInt(pageStr, 10) || 1)
         setSelectedAnimeId(null)
+        setSelectedMangaId(null)
         setVisitedUsername(undefined)
+        setMediaMode('anime')
+        setCatalogPage(parsedPage)
+        setCurrentView('catalogo')
+      } else if (path === '/mangas') {
+        setSelectedAnimeId(null)
+        setSelectedMangaId(null)
+        setVisitedUsername(undefined)
+        setMediaMode('manga')
+        setCatalogPage(1)
+        setCurrentView('catalogo')
+        navigate('/mangas/1', { replace: true })
+      } else if (/^\/mangas\/\d+$/.test(path)) {
+        const pageStr = path.split('/').pop() || '1'
+        const parsedPage = Math.max(1, parseInt(pageStr, 10) || 1)
+        setSelectedAnimeId(null)
+        setSelectedMangaId(null)
+        setVisitedUsername(undefined)
+        setMediaMode('manga')
+        setCatalogPage(parsedPage)
+        setCurrentView('catalogo')
+      } else if (path === '/novelas') {
+        setSelectedAnimeId(null)
+        setSelectedMangaId(null)
+        setVisitedUsername(undefined)
+        setMediaMode('novel')
+        setCatalogPage(1)
+        setCurrentView('catalogo')
+        navigate('/novelas/1', { replace: true })
+      } else if (/^\/novelas\/\d+$/.test(path)) {
+        const pageStr = path.split('/').pop() || '1'
+        const parsedPage = Math.max(1, parseInt(pageStr, 10) || 1)
+        setSelectedAnimeId(null)
+        setSelectedMangaId(null)
+        setVisitedUsername(undefined)
+        setMediaMode('novel')
         setCatalogPage(parsedPage)
         setCurrentView('catalogo')
       } else if (path === '/landing' || path === '/' || path === '') {
@@ -491,6 +529,7 @@ function App() {
                 key={mediaMode}
                 mode={mediaMode}
                 initialMangaId={selectedMangaId}
+                initialPage={catalogPage}
                 initialSearch={catalogSearchQuery}
                 onSelectAnime={handleSelectAnime}
               />
@@ -690,6 +729,7 @@ function App() {
           onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
           showSidebarToggle={true}
           onSelectAnime={handleSelectAnime}
+          onSelectManga={handleSelectManga}
           onGlobalSearch={handleGlobalSearch}
           profileSubView={currentView === 'perfil' ? profileSubView : null}
           onBackFromProfileSubView={() => setProfileSubView(null)}

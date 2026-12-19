@@ -92,14 +92,25 @@ export function Dialogo({
     etiqueta,
     children,
     ancho,
+    cerrarAlClicFuera = false,
+    tieneCambiosSinGuardar = false,
 }: {
     abierto: boolean
     onCerrar: () => void
     etiqueta: string
     children: ReactNode
     ancho?: number
+    cerrarAlClicFuera?: boolean
+    tieneCambiosSinGuardar?: boolean
 }) {
     const ref = useRef<HTMLDialogElement>(null)
+
+    const intentarCerrarPorEscape = () => {
+        if (tieneCambiosSinGuardar) {
+            if (!window.confirm('Tienes cambios sin guardar. ¿Seguro que quieres cerrar?')) return
+        }
+        onCerrar()
+    }
 
     useEffect(() => {
         const dialog = ref.current
@@ -123,11 +134,11 @@ export function Dialogo({
             style={ancho ? { width: `min(${ancho}px, calc(100vw - 32px))` } : undefined}
             onCancel={(e) => {
                 e.preventDefault()
-                onCerrar()
+                intentarCerrarPorEscape()
             }}
             onClick={(e) => {
-                // Clic en el fondo oscuro = cerrar
-                if (e.target === e.currentTarget) onCerrar()
+                // Evita cierres accidentales al hacer clic fuera del contenido del diálogo
+                if (cerrarAlClicFuera && e.target === e.currentTarget) onCerrar()
             }}
         >
             <button type="button" className="ml-icon-btn ml-dialog-cerrar" onClick={onCerrar} aria-label="Cerrar">
