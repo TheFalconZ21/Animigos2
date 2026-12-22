@@ -979,47 +979,51 @@ export const MangaCalendarioView: React.FC<MangaCalendarioViewProps> = ({
                                         </div>
 
                                         <div className="cal-controles mt-3">
-                                            <div
-                                                className="ml-segmentado"
-                                                role="group"
-                                                aria-label="Modo de visualización"
-                                            >
+                                            <div className="d-flex flex-wrap align-items-center gap-2">
+                                                <div
+                                                    className="ml-segmentado"
+                                                    role="group"
+                                                    aria-label="Modo de visualización"
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        aria-pressed={vista === 'lista'}
+                                                        onClick={() => setVista('lista')}
+                                                    >
+                                                        <LayoutList size={14} /> Lista
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        aria-pressed={vista === 'individual'}
+                                                        onClick={() => setVista('individual')}
+                                                    >
+                                                        <Square size={14} /> Individual
+                                                    </button>
+                                                </div>
+
                                                 <button
                                                     type="button"
-                                                    aria-pressed={vista === 'lista'}
-                                                    onClick={() => setVista('lista')}
+                                                    className="ml-chip"
+                                                    aria-pressed={soloMiLista}
+                                                    onClick={() => setSoloMiLista(!soloMiLista)}
                                                 >
-                                                    <LayoutList size={14} /> Lista
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    aria-pressed={vista === 'individual'}
-                                                    onClick={() => setVista('individual')}
-                                                >
-                                                    <Square size={14} /> Individual
+                                                    <BookmarkCheck size={14} /> Solo de mi lista
                                                 </button>
                                             </div>
 
-                                            <button
-                                                type="button"
-                                                className="ml-chip"
-                                                aria-pressed={soloMiLista}
-                                                onClick={() => setSoloMiLista(!soloMiLista)}
-                                            >
-                                                <BookmarkCheck size={14} /> Solo de mi lista
-                                            </button>
-
-                                            {FORMAT_FILTERS.map((f) => (
-                                                <button
-                                                    key={f.id || 'all'}
-                                                    type="button"
-                                                    className="ml-chip"
-                                                    aria-pressed={formato === f.id}
-                                                    onClick={() => setFormato(f.id)}
-                                                >
-                                                    {f.label}
-                                                </button>
-                                            ))}
+                                            <div className="ml-chips" role="group" aria-label="Filtrar por formato">
+                                                {FORMAT_FILTERS.map((f) => (
+                                                    <button
+                                                        key={f.id || 'all'}
+                                                        type="button"
+                                                        className="ml-chip"
+                                                        aria-pressed={formato === f.id}
+                                                        onClick={() => setFormato(f.id)}
+                                                    >
+                                                        {f.label}
+                                                    </button>
+                                                ))}
+                                            </div>
                                         </div>
 
                                         <h2 className="cal-dia-titulo">
