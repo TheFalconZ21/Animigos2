@@ -212,6 +212,16 @@ class MangaViewSet(viewsets.GenericViewSet):
         if not manga:
             return Response({'error': 'Manga no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
 
+        if not manga.synopsis_es and manga.synopsis:
+            from core.services.fuentes_externas import traducir_sinopsis_es
+            translated = traducir_sinopsis_es(manga.synopsis)
+            if translated:
+                manga.synopsis_es = translated
+                try:
+                    Manga.objects.filter(pk=manga.pk).update(synopsis_es=translated)
+                except Exception:
+                    pass
+
         serializer = MangaDetailSerializer(manga)
         return Response(serializer.data)
 

@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
-import { Search, X, Star, ArrowRight, Loader2, Tv, BookOpen } from 'lucide-react'
-import { fetchCatalogAnimes } from '../services/catalogApi'
+import { Search, X, Star, ArrowRight, Loader2, Tv, BookOpen, User, Briefcase, Heart } from 'lucide-react'
+import {
+    fetchCatalogAnimes,
+    fetchGlobalPeopleSearch,
+    type GlobalCharacterSearchResult,
+    type GlobalStaffSearchResult,
+} from '../services/catalogApi'
 import { fetchCatalogMangas, getMangaDisplayTitle, type ApiMangaData } from '../services/mangaApi'
 import type { ApiAnimeData } from '../services/userListApi'
 import { resolveMediaUrl } from '../utils/mediaUrl'
@@ -9,21 +14,29 @@ import './navbar-search.css'
 interface NavbarSearchProps {
     onSelectAnime?: (malId: number) => void
     onSelectManga?: (mangaId: number, isNovel?: boolean) => void
+    onSelectCharacter?: (character: GlobalCharacterSearchResult) => void
+    onSelectStaff?: (staff: GlobalStaffSearchResult) => void
     onSearchSubmit?: (query: string) => void
 }
 
 type SearchOption =
     | { kind: 'anime'; key: string; data: ApiAnimeData }
     | { kind: 'manga'; key: string; data: ApiMangaData; isNovel: boolean }
+    | { kind: 'character'; key: string; data: GlobalCharacterSearchResult }
+    | { kind: 'staff'; key: string; data: GlobalStaffSearchResult }
 
 export const NavbarSearch: React.FC<NavbarSearchProps> = ({
     onSelectAnime,
     onSelectManga,
+    onSelectCharacter,
+    onSelectStaff,
     onSearchSubmit,
 }) => {
     const [query, setQuery] = useState('')
     const [animeResults, setAnimeResults] = useState<ApiAnimeData[]>([])
     const [mangaResults, setMangaResults] = useState<ApiMangaData[]>([])
+    const [characterResults, setCharacterResults] = useState<GlobalCharacterSearchResult[]>([])
+    const [staffResults, setStaffResults] = useState<GlobalStaffSearchResult[]>([])
     const [isLoading, setIsLoading] = useState(false)
     const [isOpen, setIsOpen] = useState(false)
     const [selectedIndex, setSelectedIndex] = useState<number>(-1)
@@ -45,8 +58,14 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                 isNovel,
             })
         }
+        for (const c of characterResults) {
+            out.push({ kind: 'character', key: `char-${c.id}`, data: c })
+        }
+        for (const s of staffResults) {
+            out.push({ kind: 'staff', key: `staff-${s.id}`, data: s })
+        }
         return out
-    }, [animeResults, mangaResults])
+    }, [animeResults, mangaResults, characterResults, staffResults])
 
     // Atajo global Ctrl+K / Cmd+K para enfocar el buscador desde cualquier vista
     useEffect(() => {
@@ -72,12 +91,14 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
         return () => document.removeEventListener('mousedown', handleClickOutside)
     }, [])
 
-    // Búsqueda dual en paralelo (Anime + Manga/Manhwa/Manhua/Novelas) con debounce
+    // Búsqueda global en paralelo ordenada por popularidad (Anime + Manga/Novelas + Personajes + Autores/Staff)
     useEffect(() => {
         const cleanQuery = query.trim()
         if (cleanQuery.length < 2) {
             setAnimeResults([])
             setMangaResults([])
+            setCharacterResults([])
+            setStaffResults([])
             setIsLoading(false)
             setIsOpen(false)
             return
@@ -87,25 +108,30 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
         setIsLoading(true)
         const timer = setTimeout(async () => {
             try {
-                const [animesRes, mangasRes] = await Promise.allSettled([
-                    fetchCatalogAnimes({ q: cleanQuery, page_size: 5 }),
+                const [animesRes, mangasRes, peopleRes] = await Promise.allSettled([
+                    fetchCatalogAnimes({ q: cleanQuery, page_size: 5, ordering: '-popularity' }),
                     fetchCatalogMangas({
                         q: cleanQuery,
                         include_novels: true,
                         page: 1,
-                        page_size: 5,
+                        page_size: 4,
                         ordering: 'popularity',
                     }),
+                    fetchGlobalPeopleSearch(cleanQuery, 4),
                 ])
                 if (cancelled) return
                 setAnimeResults(animesRes.status === 'fulfilled' ? animesRes.value.results || [] : [])
                 setMangaResults(mangasRes.status === 'fulfilled' ? mangasRes.value.results || [] : [])
+                setCharacterResults(peopleRes.status === 'fulfilled' ? peopleRes.value.characters || [] : [])
+                setStaffResults(peopleRes.status === 'fulfilled' ? peopleRes.value.staff || [] : [])
                 setIsOpen(true)
                 setSelectedIndex(-1)
             } catch {
                 if (!cancelled) {
                     setAnimeResults([])
                     setMangaResults([])
+                    setCharacterResults([])
+                    setStaffResults([])
                 }
             } finally {
                 if (!cancelled) setIsLoading(false)
@@ -121,9 +147,13 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
     const handleSelectOption = (option: SearchOption) => {
         if (option.kind === 'anime') {
             onSelectAnime?.(option.data.mal_id)
-        } else {
+        } else if (option.kind === 'manga') {
             const targetId = option.data.anilist_id || option.data.id || 0
             if (targetId) onSelectManga?.(targetId, option.isNovel)
+        } else if (option.kind === 'character') {
+            onSelectCharacter?.(option.data)
+        } else if (option.kind === 'staff') {
+            onSelectStaff?.(option.data)
         }
         setIsOpen(false)
         setQuery('')
@@ -163,6 +193,9 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
     }
 
     const totalCount = flatOptions.length
+    const mangaOffset = animeResults.length
+    const charOffset = mangaOffset + mangaResults.length
+    const staffOffset = charOffset + characterResults.length
 
     return (
         <div className="navbar-search-wrapper" ref={containerRef}>
@@ -180,9 +213,9 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                         }
                     }}
                     onKeyDown={handleKeyDown}
-                    placeholder="Buscar anime, manga o novela..."
+                    placeholder="Buscar anime, manga, personaje o autor..."
                     className="navbar-search-input"
-                    aria-label="Buscar animes, mangas y novelas en el catálogo"
+                    aria-label="Buscar animes, mangas, novelas, personajes y autores"
                 />
 
                 {isLoading ? (
@@ -194,6 +227,8 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                             setQuery('')
                             setAnimeResults([])
                             setMangaResults([])
+                            setCharacterResults([])
+                            setStaffResults([])
                             setIsOpen(false)
                             inputRef.current?.focus()
                         }}
@@ -212,13 +247,13 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
             {isOpen && (
                 <div className="navbar-search-dropdown">
                     <div className="navbar-search-dropdown-header">
-                        <span>Búsqueda Global</span>
+                        <span>Búsqueda Global · Por popularidad</span>
                         <span>{totalCount} coincidencias</span>
                     </div>
 
                     {totalCount === 0 ? (
                         <div className="navbar-search-empty">
-                            No se encontraron obras para “{query}”.
+                            No se encontraron resultados para “{query}”.
                             <div className="mt-2">
                                 <button
                                     type="button"
@@ -279,7 +314,7 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                             <BookOpen size={11} /> Manga y Novelas ({mangaResults.length})
                                         </div>
                                         {mangaResults.map((manga, idx) => {
-                                            const globalIdx = animeResults.length + idx
+                                            const globalIdx = mangaOffset + idx
                                             const isSelected = globalIdx === selectedIndex
                                             const isNovel = (manga.format || '').toUpperCase() === 'NOVEL'
                                             const displayTitle = getMangaDisplayTitle(manga)
@@ -317,6 +352,97 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                                                 {isNovel ? 'Novela Ligera' : manga.subtype_display || manga.format || 'Manga'}
                                                             </span>
                                                             {manga.start_year ? <span>{manga.start_year}</span> : null}
+                                                        </div>
+                                                    </div>
+                                                </button>
+                                            )
+                                        })}
+                                    </>
+                                )}
+
+                                {characterResults.length > 0 && (
+                                    <>
+                                        <div className="navbar-search-group-label">
+                                            <User size={11} /> Personajes ({characterResults.length})
+                                        </div>
+                                        {characterResults.map((ch, idx) => {
+                                            const globalIdx = charOffset + idx
+                                            const isSelected = globalIdx === selectedIndex
+                                            return (
+                                                <button
+                                                    key={`char-${ch.id}`}
+                                                    type="button"
+                                                    className={`navbar-search-item ${isSelected ? 'is-selected' : ''}`}
+                                                    onClick={() =>
+                                                        handleSelectOption({ kind: 'character', key: `char-${ch.id}`, data: ch })
+                                                    }
+                                                    onMouseEnter={() => setSelectedIndex(globalIdx)}
+                                                >
+                                                    <img
+                                                        src={ch.image_url ? resolveMediaUrl(ch.image_url) : '/placeholder-anime.png'}
+                                                        alt={ch.name}
+                                                        className="navbar-search-thumb is-person"
+                                                        loading="lazy"
+                                                    />
+                                                    <div className="navbar-search-item-info">
+                                                        <div className="navbar-search-item-title">{ch.name}</div>
+                                                        <div className="navbar-search-item-meta">
+                                                            <span className="navbar-search-badge-type is-character">Personaje</span>
+                                                            {ch.known_for && (
+                                                                <span className="text-truncate" style={{ maxWidth: 185 }}>
+                                                                    {ch.known_for}
+                                                                </span>
+                                                            )}
+                                                            {ch.favourites > 0 && (
+                                                                <span className="navbar-search-badge-fav">
+                                                                    <Heart size={10} fill="currentColor" />
+                                                                    {ch.favourites.toLocaleString()}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </button>
+                                            )
+                                        })}
+                                    </>
+                                )}
+
+                                {staffResults.length > 0 && (
+                                    <>
+                                        <div className="navbar-search-group-label">
+                                            <Briefcase size={11} /> Autores, Seiyuus y Staff ({staffResults.length})
+                                        </div>
+                                        {staffResults.map((st, idx) => {
+                                            const globalIdx = staffOffset + idx
+                                            const isSelected = globalIdx === selectedIndex
+                                            return (
+                                                <button
+                                                    key={`staff-${st.id}`}
+                                                    type="button"
+                                                    className={`navbar-search-item ${isSelected ? 'is-selected' : ''}`}
+                                                    onClick={() =>
+                                                        handleSelectOption({ kind: 'staff', key: `staff-${st.id}`, data: st })
+                                                    }
+                                                    onMouseEnter={() => setSelectedIndex(globalIdx)}
+                                                >
+                                                    <img
+                                                        src={st.image_url ? resolveMediaUrl(st.image_url) : '/placeholder-anime.png'}
+                                                        alt={st.name}
+                                                        className="navbar-search-thumb is-person"
+                                                        loading="lazy"
+                                                    />
+                                                    <div className="navbar-search-item-info">
+                                                        <div className="navbar-search-item-title">{st.name}</div>
+                                                        <div className="navbar-search-item-meta">
+                                                            <span className="navbar-search-badge-type is-staff">
+                                                                {st.role_display || 'Staff / Autor'}
+                                                            </span>
+                                                            {st.favourites > 0 && (
+                                                                <span className="navbar-search-badge-fav">
+                                                                    <Heart size={10} fill="currentColor" />
+                                                                    {st.favourites.toLocaleString()}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </button>

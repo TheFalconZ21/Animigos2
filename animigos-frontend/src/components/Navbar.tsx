@@ -37,6 +37,7 @@ import {
 import { addAnimeToMyList } from '../services/userListApi'
 import { resolveMediaUrl } from '../utils/mediaUrl'
 import { NavbarSearch } from './NavbarSearch'
+import type { GlobalCharacterSearchResult, GlobalStaffSearchResult } from '../services/catalogApi'
 import type { PlatformView } from './PlatformSidebar'
 import type { ProfileSubView } from './perfil/perfil-types'
 
@@ -48,6 +49,8 @@ interface NavbarProps {
     showSidebarToggle?: boolean
     onSelectAnime?: (malId: number) => void
     onSelectManga?: (mangaId: number, isNovel?: boolean) => void
+    onSelectCharacter?: (character: GlobalCharacterSearchResult) => void
+    onSelectStaff?: (staff: GlobalStaffSearchResult) => void
     onGlobalSearch?: (query: string) => void
     profileSubView?: ProfileSubView | null
     onBackFromProfileSubView?: () => void
@@ -62,6 +65,8 @@ export function Navbar({
     showSidebarToggle = false,
     onSelectAnime,
     onSelectManga,
+    onSelectCharacter,
+    onSelectStaff,
     onGlobalSearch,
     profileSubView = null,
     onBackFromProfileSubView,
@@ -405,6 +410,8 @@ export function Navbar({
                     <NavbarSearch
                         onSelectAnime={onSelectAnime}
                         onSelectManga={onSelectManga}
+                        onSelectCharacter={onSelectCharacter}
+                        onSelectStaff={onSelectStaff}
                         onSearchSubmit={onGlobalSearch}
                     />
                 </div>

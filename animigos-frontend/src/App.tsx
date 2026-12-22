@@ -14,6 +14,7 @@ import { useAuth } from './context/AuthContext'
 import { useCatExpression } from './hooks/useCatExpression'
 import { scheduleIdleAssetPreload } from './shared/assetPreloader'
 import { getCurrentPath, navigate, subscribeNavigation } from './utils/navigation'
+import type { GlobalCharacterSearchResult, GlobalStaffSearchResult } from './services/catalogApi'
 
 function lazyWithRetry<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>
@@ -56,6 +57,8 @@ const MangaAgendaView = lazyWithRetry(() => import('./components/manga/MangaAgen
 const MangaRecomendadorView = lazyWithRetry(() => import('./components/manga/MangaRecomendadorView').then((m) => ({ default: m.MangaRecomendadorView })))
 const MiTopMusicalView = lazyWithRetry(() => import('./components/top-musical/MiTopMusicalView').then((m) => ({ default: m.MiTopMusicalView })))
 const GuiasView = lazyWithRetry(() => import('./components/guias/GuiasView').then((m) => ({ default: m.GuiasView })))
+const AnimeCharacterView = lazyWithRetry(() => import('./components/catalogo/AnimeCharacterView').then((m) => ({ default: m.AnimeCharacterView })))
+const AnimeStaffView = lazyWithRetry(() => import('./components/catalogo/AnimeStaffView').then((m) => ({ default: m.AnimeStaffView })))
 
 function isPrivatePath(path: string): boolean {
   return (
@@ -113,6 +116,8 @@ function App() {
     }
   })
   const [selectedMangaId, setSelectedMangaId] = useState<number | null>(null)
+  const [selectedCharacter, setSelectedCharacter] = useState<GlobalCharacterSearchResult | null>(null)
+  const [selectedStaff, setSelectedStaff] = useState<GlobalStaffSearchResult | null>(null)
   const [profileSubView, setProfileSubView] = useState<ProfileSubView | null>(null)
   const [visitedUsername, setVisitedUsername] = useState<string | undefined>(undefined)
   const [sharedMusicalSlug, setSharedMusicalSlug] = useState<string | null>(null)
@@ -133,6 +138,9 @@ function App() {
   const handleGlobalSearch = (query: string) => {
     setCatalogSearchQuery(query)
     setSelectedAnimeId(null)
+    setSelectedMangaId(null)
+    setSelectedCharacter(null)
+    setSelectedStaff(null)
     navigate('/catalogo')
     setCurrentView('catalogo')
   }
@@ -145,21 +153,47 @@ function App() {
     if (currentView === 'catalogo') {
       setSelectedAnimeId(null)
       setSelectedMangaId(null)
+      setSelectedCharacter(null)
+      setSelectedStaff(null)
     }
   }
 
   const handleSelectAnime = (malId: number) => {
     setMediaMode('anime')
     setSelectedMangaId(null)
+    setSelectedCharacter(null)
+    setSelectedStaff(null)
     setSelectedAnimeId(malId)
     navigate(`/anime/${malId}`)
     setCurrentView('catalogo')
+  }
+
+  const handleSelectCharacter = (character: GlobalCharacterSearchResult) => {
+    setSelectedAnimeId(null)
+    setSelectedMangaId(null)
+    setSelectedStaff(null)
+    setSelectedCharacter(character)
+    navigate(`/personaje/${character.id}`)
+    setCurrentView('catalogo')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleSelectStaff = (staff: GlobalStaffSearchResult) => {
+    setSelectedAnimeId(null)
+    setSelectedMangaId(null)
+    setSelectedCharacter(null)
+    setSelectedStaff(staff)
+    navigate(`/staff/${staff.id}`)
+    setCurrentView('catalogo')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const handleSelectManga = (mangaId: number, forceNovel?: boolean) => {
     const isNovelTarget = forceNovel ?? mediaMode === 'novel'
     setMediaMode(isNovelTarget ? 'novel' : 'manga')
     setSelectedAnimeId(null)
+    setSelectedCharacter(null)
+    setSelectedStaff(null)
     setSelectedMangaId(mangaId)
     navigate(isNovelTarget ? `/novela/${mangaId}` : `/manga/${mangaId}`)
     setCurrentView('catalogo')
@@ -207,6 +241,28 @@ function App() {
           setSelectedAnimeId(null)
           setSelectedMangaId(rawId)
           setVisitedUsername(undefined)
+          setCurrentView('catalogo')
+        }
+      } else if (path.startsWith('/personaje/')) {
+        const cid = parseInt(path.slice('/personaje/'.length).split('/')[0], 10)
+        if (!Number.isNaN(cid) && cid > 0) {
+          setSelectedAnimeId(null)
+          setSelectedMangaId(null)
+          setSelectedStaff(null)
+          setSelectedCharacter((prev) =>
+            prev && prev.id === cid ? prev : { id: cid, name: 'Cargando personaje...', image_url: '', favourites: 0 }
+          )
+          setCurrentView('catalogo')
+        }
+      } else if (path.startsWith('/staff/')) {
+        const sid = parseInt(path.slice('/staff/'.length).split('/')[0], 10)
+        if (!Number.isNaN(sid) && sid > 0) {
+          setSelectedAnimeId(null)
+          setSelectedMangaId(null)
+          setSelectedCharacter(null)
+          setSelectedStaff((prev) =>
+            prev && prev.id === sid ? prev : { id: sid, name: 'Cargando ficha...', image_url: '', favourites: 0 }
+          )
           setCurrentView('catalogo')
         }
       } else if (path === '/mangas') {
@@ -362,6 +418,28 @@ function App() {
         setMediaMode('anime')
         setCatalogPage(parsedPage)
         setCurrentView('catalogo')
+      } else if (path.startsWith('/personaje/')) {
+        const cid = parseInt(path.slice('/personaje/'.length).split('/')[0], 10)
+        if (!Number.isNaN(cid) && cid > 0) {
+          setSelectedAnimeId(null)
+          setSelectedMangaId(null)
+          setSelectedStaff(null)
+          setSelectedCharacter((prev) =>
+            prev && prev.id === cid ? prev : { id: cid, name: 'Cargando personaje...', image_url: '', favourites: 0 }
+          )
+          setCurrentView('catalogo')
+        }
+      } else if (path.startsWith('/staff/')) {
+        const sid = parseInt(path.slice('/staff/'.length).split('/')[0], 10)
+        if (!Number.isNaN(sid) && sid > 0) {
+          setSelectedAnimeId(null)
+          setSelectedMangaId(null)
+          setSelectedCharacter(null)
+          setSelectedStaff((prev) =>
+            prev && prev.id === sid ? prev : { id: sid, name: 'Cargando ficha...', image_url: '', favourites: 0 }
+          )
+          setCurrentView('catalogo')
+        }
       } else if (path === '/mangas') {
         setSelectedAnimeId(null)
         setSelectedMangaId(null)
@@ -531,6 +609,85 @@ function App() {
       case 'sala':
         return <WatchPartyRoom />
       case 'catalogo':
+        if (selectedCharacter) {
+          return (
+            <section
+              className="cat-root py-4 px-3 px-md-4"
+              style={{ '--cat-acento': acento, '--ml-acento': acento } as React.CSSProperties}
+            >
+              <div className="container" style={{ maxWidth: '1240px' }}>
+                <AnimeCharacterView
+                  animeTitle="Catálogo"
+                  initialCharacter={{
+                    id: selectedCharacter.id,
+                    name: selectedCharacter.name,
+                    native_name: selectedCharacter.native_name || '',
+                    image_url: selectedCharacter.image_url,
+                    role: 'MAIN',
+                    role_display: 'Personaje',
+                    favourites: selectedCharacter.favourites,
+                    description: '',
+                    voice_actors: [],
+                  }}
+                  onBack={() => {
+                    setSelectedCharacter(null)
+                    navigate('/catalogo')
+                  }}
+                  onSelectAnime={(nextMalId) => handleSelectAnime(nextMalId)}
+                  onSelectManga={(nextMangaId, isNovel) => handleSelectManga(nextMangaId, isNovel)}
+                  onSelectStaff={(va) => {
+                    if (va.id) {
+                      handleSelectStaff({
+                        id: va.id,
+                        name: va.name,
+                        native_name: va.native_name,
+                        image_url: va.image_url || '',
+                        favourites: 0,
+                        role_display: 'Seiyuu / Actor de Voz',
+                      })
+                    }
+                  }}
+                />
+              </div>
+            </section>
+          )
+        }
+        if (selectedStaff) {
+          return (
+            <section
+              className="cat-root py-4 px-3 px-md-4"
+              style={{ '--cat-acento': acento, '--ml-acento': acento } as React.CSSProperties}
+            >
+              <div className="container" style={{ maxWidth: '1240px' }}>
+                <AnimeStaffView
+                  staffId={selectedStaff.id}
+                  animeTitle="Catálogo"
+                  initialStaff={{
+                    id: selectedStaff.id,
+                    name: selectedStaff.name,
+                    native_name: selectedStaff.native_name,
+                    image_url: selectedStaff.image_url,
+                    role_display: selectedStaff.role_display,
+                  }}
+                  onBack={() => {
+                    setSelectedStaff(null)
+                    navigate('/catalogo')
+                  }}
+                  onSelectAnime={(nextMalId) => handleSelectAnime(nextMalId)}
+                  onSelectManga={(nextMangaId) => handleSelectManga(nextMangaId)}
+                  onSelectCharacter={(_malId, charId) => {
+                    handleSelectCharacter({
+                      id: charId,
+                      name: 'Personaje',
+                      image_url: '',
+                      favourites: 0,
+                    })
+                  }}
+                />
+              </div>
+            </section>
+          )
+        }
         return (
           <div className="py-2">
             {!selectedAnimeId && !selectedMangaId && (
@@ -774,6 +931,8 @@ function App() {
           showSidebarToggle={true}
           onSelectAnime={handleSelectAnime}
           onSelectManga={handleSelectManga}
+          onSelectCharacter={handleSelectCharacter}
+          onSelectStaff={handleSelectStaff}
           onGlobalSearch={handleGlobalSearch}
           profileSubView={currentView === 'perfil' ? profileSubView : null}
           onBackFromProfileSubView={() => setProfileSubView(null)}

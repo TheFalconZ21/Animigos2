@@ -61,6 +61,50 @@ export interface AnimeRecommendationItem {
     reason?: string
 }
 
+export interface GlobalCharacterSearchResult {
+    id: number
+    name: string
+    native_name?: string
+    image_url: string
+    favourites: number
+    known_for?: string
+}
+
+export interface GlobalStaffSearchResult {
+    id: number
+    name: string
+    native_name?: string
+    image_url: string
+    favourites: number
+    occupations?: string[]
+    role_display?: string
+}
+
+export interface GlobalPeopleSearchResponse {
+    characters: GlobalCharacterSearchResult[]
+    staff: GlobalStaffSearchResult[]
+}
+
+export async function fetchGlobalPeopleSearch(
+    q: string,
+    limit = 4
+): Promise<GlobalPeopleSearchResponse> {
+    const clean = q.trim()
+    if (clean.length < 2) return { characters: [], staff: [] }
+    const params = new URLSearchParams({ q: clean, limit: String(limit) })
+    const res = await fetch(`${API_BASE_URL}/animes/global-people-search/?${params.toString()}`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+    })
+    if (!res.ok) return { characters: [], staff: [] }
+    const data = await res.json()
+    return {
+        characters: Array.isArray(data.characters) ? data.characters : [],
+        staff: Array.isArray(data.staff) ? data.staff : [],
+    }
+}
+
 /**
  * Consulta el catálogo general con filtros completos y paginación (50 animes a la vez)
  */

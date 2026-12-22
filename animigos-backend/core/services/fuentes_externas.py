@@ -883,6 +883,75 @@ def _translate_description_es(text: str) -> str:
         return text
 
 
+def _google_translate_es_chunk(text: str) -> str:
+    """Traduce un fragmento de texto al español usando el endpoint público de Google Translate (solo stdlib)."""
+    import urllib.parse
+
+    if not text or not text.strip():
+        return ''
+    params = urllib.parse.urlencode({
+        'client': 'gtx',
+        'sl': 'auto',
+        'tl': 'es',
+        'dt': 't',
+        'q': text[:4200],
+    })
+    url = f'https://translate.googleapis.com/translate_a/single?{params}'
+    req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        data = json.loads(resp.read().decode('utf-8'))
+    if not isinstance(data, list) or not data or not isinstance(data[0], list):
+        return ''
+    parts = [seg[0] for seg in data[0] if isinstance(seg, list) and seg and isinstance(seg[0], str)]
+    return ''.join(parts).strip()
+
+
+def traducir_sinopsis_es(text: str) -> str:
+    """
+    Traduce una sinopsis de anime/manga al español usando Google Translate (solo librería estándar),
+    limpiando HTML básico y preservando párrafos completos (sin truncar a 450 chars).
+    Retorna '' si falla para nunca guardar texto en inglés en synopsis_es.
+    """
+    if not text or not str(text).strip():
+        return ''
+    clean = html.unescape(str(text))
+    clean = re.sub(r'<br\s*/?>', '\n', clean, flags=re.IGNORECASE)
+    clean = re.sub(r'</?(?:i|b|em|strong|p|div|span)[^>]*>', '', clean, flags=re.IGNORECASE)
+    clean = re.sub(r'\[Written by MAL Rewrite\]', '', clean, flags=re.IGNORECASE)
+    clean = re.sub(r'\n{3,}', '\n\n', clean).strip()
+    if len(clean) < 10:
+        return ''
+
+    try:
+        if len(clean) <= 4200:
+            translated = _google_translate_es_chunk(clean)
+            return translated if len(translated) >= 10 else ''
+
+        # Dividir por párrafos si excede el límite de 4200 chars
+        paragraphs = [p.strip() for p in clean.split('\n\n') if p.strip()]
+        chunks: list[str] = []
+        buf = ''
+        for p in paragraphs:
+            if len(buf) + len(p) + 2 > 4200:
+                if buf:
+                    chunks.append(buf)
+                buf = p[:4200]
+            else:
+                buf = f"{buf}\n\n{p}".strip() if buf else p
+        if buf:
+            chunks.append(buf)
+
+        translated_chunks = []
+        for ch in chunks:
+            tr = _google_translate_es_chunk(ch)
+            if tr:
+                translated_chunks.append(tr)
+        result = '\n\n'.join(translated_chunks).strip()
+        return result if len(result) >= 10 else ''
+    except Exception:
+        return ''
+
+
 def obtener_personajes_y_streaming_anime(mal_id: int) -> tuple[list[dict], list[dict]]:
     """Compatibilidad: retorna (characters, streaming)."""
     chars, streaming, _ = obtener_personajes_streaming_y_staff_anime(mal_id)
@@ -1976,6 +2045,197 @@ def obtener_episodios_emitidos_anime(mal_id: int) -> dict | None:
         return result
     except Exception:
         return None
+
+
+CONSULTA_BUSQUEDA_PERSONAS_GLOBAL = """
+query ($search: String, $perPage: Int) {
+  chars: Page(page: 1, perPage: $perPage) {
+    characters(search: $search, sort: FAVOURITES_DESC) {
+      id
+      name { full native }
+      image { medium }
+      favourites
+      media(perPage: 1, sort: POPULARITY_DESC) {
+        nodes {
+          title { romaji english }
+        }
+      }
+    }
+  }
+  people: Page(page: 1, perPage: $perPage) {
+    staff(search: $search, sort: FAVOURITES_DESC) {
+      id
+      name { full native }
+      image { medium }
+      primaryOccupations
+      favourites
+    }
+  }
+}
+"""
+
+
+def _traducir_ocupacion_staff(occ: str) -> str:
+    m = {
+        'mangaka': 'Mangaka',
+        'voice actor': 'Seiyuu / Actor de voz',
+        'voice actress': 'Seiyuu / Actriz de voz',
+        'director': 'Director',
+        'original creator': 'Autor original',
+        'writer': 'Escritor / Guionista',
+        'novelist': 'Novelista',
+        'character design': 'Diseño de personajes',
+        'music': 'Compositor / Música',
+        'composer': 'Compositor',
+        'animator': 'Animador',
+        'producer': 'Productor',
+        'illustrator': 'Ilustrador',
+    }
+    clean = str(occ or '').strip()
+    return m.get(clean.lower(), clean)
+
+
+def buscar_personajes_y_staff_global(q: str, limit: int = 4) -> dict:
+    """
+    Búsqueda global de Personajes y Staff/Autores/Seiyuus ordenada por popularidad (favourites).
+    Combina resultados de nuestra BD local (Character / StaffPerson) con AniList GraphQL
+    y cachea durante 10 minutos.
+    """
+    from django.core.cache import cache
+    from django.db.models import Q
+    from animes.models import Character, StaffPerson
+
+    clean_q = str(q or '').strip()
+    if len(clean_q) < 2:
+        return {'characters': [], 'staff': []}
+
+    safe_limit = max(1, min(int(limit or 4), 10))
+    cache_key = f'global_people_search_v1_{clean_q.lower()}_{safe_limit}'
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    chars_by_id: dict[int, dict] = {}
+    staff_by_id: dict[int, dict] = {}
+
+    # 1. BD local (instantáneo)
+    try:
+        local_chars = Character.objects.filter(
+            Q(name__icontains=clean_q) | Q(native_name__icontains=clean_q)
+        ).order_by('-favourites', 'name')[:safe_limit]
+        for ch in local_chars:
+            known_for = ''
+            if isinstance(ch.animeography, list) and ch.animeography:
+                known_for = str(ch.animeography[0].get('title') or '')
+            elif isinstance(ch.mangaography, list) and ch.mangaography:
+                known_for = str(ch.mangaography[0].get('title') or '')
+            chars_by_id[ch.anilist_id] = {
+                'id': ch.anilist_id,
+                'name': ch.name,
+                'native_name': ch.native_name or '',
+                'image_url': ch.image_url or '',
+                'favourites': int(ch.favourites or 0),
+                'known_for': known_for,
+            }
+    except Exception:
+        pass
+
+    try:
+        local_staff = StaffPerson.objects.filter(
+            Q(name__icontains=clean_q) | Q(native_name__icontains=clean_q)
+        ).order_by('-favourites', 'name')[:safe_limit]
+        for st in local_staff:
+            occs = [
+                _traducir_ocupacion_staff(o)
+                for o in (st.occupations if isinstance(st.occupations, list) else [])
+                if o
+            ]
+            staff_by_id[st.anilist_id] = {
+                'id': st.anilist_id,
+                'name': st.name,
+                'native_name': st.native_name or '',
+                'image_url': st.image_url or '',
+                'favourites': int(st.favourites or 0),
+                'occupations': occs[:2],
+                'role_display': ' · '.join(occs[:2]) if occs else (st.language_display or 'Staff / Autor'),
+            }
+    except Exception:
+        pass
+
+    # 2. AniList GraphQL para cobertura completa (personajes, mangakas, seiyuus, directores)
+    try:
+        resp = _post_json(
+            ANILIST_URL,
+            {
+                'query': CONSULTA_BUSQUEDA_PERSONAS_GLOBAL,
+                'variables': {'search': clean_q, 'perPage': max(safe_limit, 5)},
+            },
+            reintentos=1,
+        )
+        data = resp.get('data') or {}
+        for ch in ((data.get('chars') or {}).get('characters') or []):
+            cid = ch.get('id')
+            if not isinstance(cid, int):
+                continue
+            name_obj = ch.get('name') or {}
+            full_name = str(name_obj.get('full') or '').strip()
+            if not full_name:
+                continue
+            media_nodes = ((ch.get('media') or {}).get('nodes') or [])
+            known_for = ''
+            if media_nodes:
+                t = media_nodes[0].get('title') or {}
+                known_for = str(t.get('romaji') or t.get('english') or '')
+            favs = int(ch.get('favourites') or 0)
+            prev = chars_by_id.get(cid)
+            if not prev or favs > prev['favourites']:
+                chars_by_id[cid] = {
+                    'id': cid,
+                    'name': full_name,
+                    'native_name': str(name_obj.get('native') or ''),
+                    'image_url': str((ch.get('image') or {}).get('medium') or ''),
+                    'favourites': favs,
+                    'known_for': known_for or (prev['known_for'] if prev else ''),
+                }
+
+        for st in ((data.get('people') or {}).get('staff') or []):
+            sid = st.get('id')
+            if not isinstance(sid, int):
+                continue
+            name_obj = st.get('name') or {}
+            full_name = str(name_obj.get('full') or '').strip()
+            if not full_name:
+                continue
+            raw_occs = st.get('primaryOccupations') or []
+            occs = [_traducir_ocupacion_staff(o) for o in raw_occs if o]
+            favs = int(st.get('favourites') or 0)
+            prev = staff_by_id.get(sid)
+            if not prev or favs > prev['favourites']:
+                staff_by_id[sid] = {
+                    'id': sid,
+                    'name': full_name,
+                    'native_name': str(name_obj.get('native') or ''),
+                    'image_url': str((st.get('image') or {}).get('medium') or ''),
+                    'favourites': favs,
+                    'occupations': occs[:2],
+                    'role_display': ' · '.join(occs[:2]) if occs else 'Staff / Autor',
+                }
+    except Exception:
+        pass
+
+    q_lower = clean_q.lower()
+    characters = sorted(
+        chars_by_id.values(),
+        key=lambda x: (0 if q_lower in x['name'].lower() else 1, -x['favourites'], x['name']),
+    )[:safe_limit]
+    staff = sorted(
+        staff_by_id.values(),
+        key=lambda x: (0 if q_lower in x['name'].lower() else 1, -x['favourites'], x['name']),
+    )[:safe_limit]
+
+    result = {'characters': characters, 'staff': staff}
+    cache.set(cache_key, result, timeout=60 * 10)
+    return result
 
 
 

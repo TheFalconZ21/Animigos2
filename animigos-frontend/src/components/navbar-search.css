@@ -195,6 +195,33 @@
   flex-shrink: 0;
 }
 
+.navbar-search-thumb.is-person {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-position: center top;
+}
+
+.navbar-search-badge-type.is-character {
+  background: rgba(232, 80, 143, 0.16);
+  color: #f9a8d4;
+}
+
+.navbar-search-badge-type.is-staff {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+
+.navbar-search-badge-fav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #f472b6;
+  font-weight: 600;
+  font-size: 0.68rem;
+  margin-left: auto;
+}
+
 .navbar-search-item-info {
   flex: 1;
   min-width: 0;

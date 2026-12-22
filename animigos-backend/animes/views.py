@@ -32,6 +32,8 @@ from core.services.fuentes_externas import (
     obtener_personajes_streaming_y_staff_anime,
     obtener_detalle_staff,
     obtener_episodios_emitidos_anime,
+    buscar_personajes_y_staff_global,
+    traducir_sinopsis_es,
     _translate_description_es,
 )
 
@@ -58,6 +60,18 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
+
+        # Traducción automática bajo demanda (Opción 1 híbrida):
+        # si aún no tiene synopsis_es, se traduce una sola vez y se persiste en BD.
+        if not instance.synopsis_es and instance.synopsis:
+            translated = traducir_sinopsis_es(instance.synopsis)
+            if translated:
+                instance.synopsis_es = translated
+                try:
+                    Anime.objects.filter(pk=instance.mal_id).update(synopsis_es=translated)
+                except Exception:
+                    pass
+
         serializer = self.get_serializer(instance)
         data = dict(serializer.data)
 
@@ -430,6 +444,20 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=['post'], url_path='sync-catalog', permission_classes=[IsAdminUser])
     def sync_catalog_hyphen(self, request):
         return self.sync_catalog(request)
+
+    @action(detail=False, methods=['get'], url_path='global-people-search')
+    def global_people_search(self, request):
+        """
+        Búsqueda global de Personajes, Seiyuus, Autores y Staff ordenada por popularidad.
+        """
+        q = str(request.query_params.get('q') or '').strip()
+        try:
+            limit = max(1, min(int(request.query_params.get('limit', 4)), 10))
+        except (TypeError, ValueError):
+            limit = 4
+        if len(q) < 2:
+            return Response({'characters': [], 'staff': []})
+        return Response(buscar_personajes_y_staff_global(q, limit=limit))
 
     @action(detail=False, methods=['get'])
     @cached_api_response(timeout=CACHE_TTL_MEDIUM, prefix=CACHE_PREFIX_TOP_ANIMES)
