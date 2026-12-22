@@ -16,8 +16,8 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 0.5rem;
-    padding: 1rem 1.15rem;
+    gap: 0.7rem;
+    padding: 1.25rem 1.45rem;
     min-width: 0;
 }
 
@@ -28,7 +28,7 @@
 .cal-siguiente {
     display: flex;
     align-items: center;
-    gap: 0.9rem;
+    gap: 1.15rem;
     min-width: 0;
     width: 100%;
 }
@@ -38,21 +38,21 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.18rem;
+    gap: 0.25rem;
 }
 
 .cal-siguiente img {
-    width: 60px;
-    height: 84px;
+    width: 78px;
+    height: 112px;
     flex-shrink: 0;
     object-fit: cover;
-    border-radius: 8px;
+    border-radius: 10px;
     border: 1px solid var(--ml-borde-fuerte);
 }
 
 .cal-siguiente-label {
     display: block;
-    font-size: 0.68rem;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -60,15 +60,15 @@
 }
 
 .cal-cuenta {
-    font-size: 1.75rem;
-    line-height: 1.08;
+    font-size: 2.15rem;
+    line-height: 1.05;
 }
 
 .cal-siguiente-titulo {
     display: block;
     margin: 0;
     color: var(--ml-texto);
-    font-size: 0.96rem;
+    font-size: 1.12rem;
     font-weight: 700;
     line-height: 1.25;
     overflow: hidden;
@@ -78,7 +78,7 @@
 
 .cal-siguiente-cuando {
     display: block;
-    font-size: 0.8rem;
+    font-size: 0.88rem;
     color: var(--ml-texto-2);
     overflow: hidden;
     text-overflow: ellipsis;
