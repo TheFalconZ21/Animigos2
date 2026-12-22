@@ -37,6 +37,9 @@ export interface ApiAnimeData {
     popularity?: number | null
     rank?: number | null
     episodes?: number | null
+    aired_episodes?: number | null
+    next_airing_episode?: number | null
+    next_airing_at?: number | null
     duration?: number | null
     status?: string
     season?: string

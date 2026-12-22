@@ -1903,3 +1903,79 @@ def obtener_detalle_personaje_unificado(char_id: int, force_refresh: bool = Fals
         return None
 
 
+CONSULTA_EPISODIOS_EMITIDOS = """
+query ($malId: Int) {
+  Media(idMal: $malId, type: ANIME) {
+    episodes
+    status
+    nextAiringEpisode {
+      episode
+      airingAt
+    }
+    airingSchedule(notYetAired: false, page: 1, perPage: 1) {
+      nodes {
+        episode
+      }
+    }
+  }
+}
+"""
+
+
+def obtener_episodios_emitidos_anime(mal_id: int) -> dict | None:
+    """
+    Consulta AniList para obtener el total de episodios emitidos hasta el momento
+    (especialmente útil para series en emisión sin total definido como Detective Conan o One Piece).
+    Se guarda en caché durante 6 horas.
+    """
+    from django.core.cache import cache
+
+    cache_key = f'anime_live_eps_v1_{int(mal_id)}'
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    try:
+        resp = _post_json(
+            ANILIST_URL,
+            {
+                'query': CONSULTA_EPISODIOS_EMITIDOS,
+                'variables': {'malId': int(mal_id)},
+            },
+            reintentos=1,
+        )
+        media = (resp.get('data') or {}).get('Media')
+        if not media:
+            cache.set(cache_key, {}, timeout=60 * 60 * 2)
+            return {}
+
+        total_eps = media.get('episodes')
+        status_val = str(media.get('status') or '').upper()
+        next_ep_obj = media.get('nextAiringEpisode') or {}
+        next_ep = next_ep_obj.get('episode')
+        next_at = next_ep_obj.get('airingAt')
+
+        aired_eps = None
+        if isinstance(next_ep, int) and next_ep > 1:
+            aired_eps = next_ep - 1
+        elif status_val == 'FINISHED' and isinstance(total_eps, int) and total_eps > 0:
+            aired_eps = total_eps
+        else:
+            nodes = ((media.get('airingSchedule') or {}).get('nodes') or [])
+            if nodes and isinstance(nodes[0].get('episode'), int):
+                aired_eps = nodes[0]['episode']
+
+        result = {
+            'episodes': total_eps if isinstance(total_eps, int) and total_eps > 0 else None,
+            'status': status_val or None,
+            'aired_episodes': aired_eps,
+            'next_airing_episode': next_ep if isinstance(next_ep, int) else None,
+            'next_airing_at': next_at if isinstance(next_at, int) else None,
+        }
+        cache.set(cache_key, result, timeout=60 * 60 * 6)
+        return result
+    except Exception:
+        return None
+
+
+

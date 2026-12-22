@@ -305,6 +305,49 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
     }
 
     const scoreNum = anime.score ? Number(anime.score) : null
+    const statusUpper = String(anime.status || 'FINISHED').toUpperCase()
+    const isReleasing = statusUpper === 'RELEASING' || statusUpper === 'AIRING' || statusUpper === 'CURRENTLY AIRING'
+    const airedCount = typeof anime.aired_episodes === 'number' && anime.aired_episodes > 0 ? anime.aired_episodes : null
+    const totalCount = typeof anime.episodes === 'number' && anime.episodes > 0 ? anime.episodes : null
+
+    const statusLabelMap: Record<string, string> = {
+        RELEASING: 'En emisión',
+        AIRING: 'En emisión',
+        'CURRENTLY AIRING': 'En emisión',
+        FINISHED: 'Finalizado',
+        NOT_YET_RELEASED: 'Próximo estreno',
+        HIATUS: 'En pausa',
+        CANCELLED: 'Cancelado',
+    }
+    const statusLabel = statusLabelMap[statusUpper] || anime.status || 'Finalizado'
+
+    const episodesDisplay = isReleasing
+        ? airedCount && totalCount
+            ? `${airedCount} / ${totalCount} emitidos`
+            : airedCount
+              ? `${airedCount} emitidos (en emisión)`
+              : totalCount
+                ? `${totalCount}`
+                : 'En emisión'
+        : totalCount
+          ? `${totalCount}`
+          : airedCount
+            ? `${airedCount} emitidos`
+            : 'Desconocido'
+
+    const episodesShortLabel = isReleasing
+        ? airedCount && totalCount
+            ? `${airedCount}/${totalCount} caps`
+            : airedCount
+              ? `${airedCount} caps emitidos`
+              : totalCount
+                ? `${totalCount} episodios`
+                : null
+        : totalCount
+          ? `${totalCount} ${totalCount === 1 ? 'episodio' : 'episodios'}`
+          : airedCount
+            ? `${airedCount} caps`
+            : null
 
     if (selectedStaff) {
         return (
@@ -593,7 +636,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                 title="Escribe el episodio y presiona Enter"
                                             />
                                             <span className="small text-secondary font-mono px-1">
-                                                / {anime.episodes || '?'}
+                                                / {totalCount || (airedCount ? `${airedCount}+` : '?')}
                                             </span>
                                             <button
                                                 type="button"
@@ -769,11 +812,11 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                 </div>
                                 <div className="anime-profile-info-row">
                                     <span className="anime-profile-info-key">Episodios:</span>
-                                    <span className="anime-profile-info-val">{anime.episodes || 'Desconocido'}</span>
+                                    <span className="anime-profile-info-val">{episodesDisplay}</span>
                                 </div>
                                 <div className="anime-profile-info-row">
                                     <span className="anime-profile-info-key">Estado:</span>
-                                    <span className="anime-profile-info-val">{anime.status || 'FINISHED'}</span>
+                                    <span className="anime-profile-info-val">{statusLabel}</span>
                                 </div>
                                 <div className="anime-profile-info-row">
                                     <span className="anime-profile-info-key">Estreno:</span>
@@ -897,6 +940,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                 <div className="anime-profile-submeta-links">
                                     {anime.season_display && <span>{anime.season_display}</span>}
                                     <span>{anime.type || 'TV'}</span>
+                                    {episodesShortLabel && <span>{episodesShortLabel}</span>}
                                     {anime.studio && (
                                         <button
                                             type="button"

@@ -31,6 +31,7 @@ from core.services.fuentes_externas import (
     obtener_personajes_y_streaming_anime,
     obtener_personajes_streaming_y_staff_anime,
     obtener_detalle_staff,
+    obtener_episodios_emitidos_anime,
     _translate_description_es,
 )
 
@@ -54,6 +55,41 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AnimeSerializer
     pagination_class = AnimeCatalogPagination
     filter_backends = []
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(instance)
+        data = dict(serializer.data)
+
+        status_upper = str(instance.status or '').upper()
+        needs_live_eps = (
+            not instance.episodes
+            or status_upper in ('RELEASING', 'CURRENTLY AIRING', 'AIRING', 'HIATUS')
+        )
+        if needs_live_eps:
+            live = obtener_episodios_emitidos_anime(instance.mal_id) or {}
+            if live.get('aired_episodes') is not None:
+                data['aired_episodes'] = live['aired_episodes']
+            if live.get('next_airing_episode') is not None:
+                data['next_airing_episode'] = live['next_airing_episode']
+            if live.get('next_airing_at') is not None:
+                data['next_airing_at'] = live['next_airing_at']
+            if not data.get('episodes') and live.get('episodes'):
+                data['episodes'] = live['episodes']
+                try:
+                    update_fields = ['episodes']
+                    instance.episodes = live['episodes']
+                    if live.get('status') and live['status'] != instance.status:
+                        instance.status = live['status']
+                        data['status'] = live['status']
+                        update_fields.append('status')
+                    instance.save(update_fields=update_fields)
+                except Exception:
+                    pass
+        elif instance.episodes:
+            data['aired_episodes'] = instance.episodes
+
+        return Response(data)
 
     def get_queryset(self):
         if getattr(self, 'action', None) in ('retrieve', 'recommendations', 'relations', 'history'):
