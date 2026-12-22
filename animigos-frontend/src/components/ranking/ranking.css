@@ -1,7 +1,7 @@
 .ranking-page {
-    max-width: 1120px;
+    max-width: 1280px;
     margin: 0 auto;
-    padding: 1.5rem 1.25rem 3.5rem;
+    padding: 1.75rem clamp(1.25rem, 3.5vw, 3rem) 3.5rem;
     display: flex;
     flex-direction: column;
     gap: 1.35rem;
@@ -16,28 +16,28 @@
 }
 
 .ranking-eyebrow {
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: 0.1em;
-    color: var(--theme-acento, #a78bfa);
+    letter-spacing: 0.18em;
+    color: var(--theme-acento, #e8508f);
     text-transform: uppercase;
-    margin-bottom: 0.25rem;
 }
 
 .ranking-title {
-    font-size: 1.65rem;
+    font-family: var(--font-heading);
+    font-size: clamp(2.4rem, 6vw, 3.6rem);
     font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1;
     color: #ffffff;
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
+    margin: 0.4rem 0 0.6rem;
 }
 
 .ranking-subtitle {
-    margin: 0.3rem 0 0;
-    color: #94a3b8;
-    font-size: 0.85rem;
+    margin: 0;
+    color: #a1a1aa;
+    font-size: 0.92rem;
+    line-height: 1.6;
 }
 
 .ranking-controls {

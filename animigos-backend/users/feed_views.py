@@ -1,3 +1,4 @@
+from datetime import timedelta
 import time
 import uuid
 from django.contrib.auth.models import User
@@ -377,6 +378,79 @@ def friends_currently_active_view(request):
     return Response({
         'friends_count': len(friend_ids),
         'items': items[:40],
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def friends_weekly_animigos_view(request):
+    """
+    Vista 'Animigos' del Tablón Social:
+    Agrupa los animes actualizados por los amigos del usuario en los últimos 7 días,
+    ordenados desde los animes que más amigos actualizaron recientemente hasta los que menos.
+    """
+    friend_ids = _get_friend_ids(request.user)
+    if not friend_ids:
+        return Response({'friends_count': 0, 'window_days': 7, 'items': []})
+
+    since = timezone.now() - timedelta(days=7)
+    entries = (
+        UserAnimeEntry.objects.filter(user_id__in=friend_ids, updated_at__gte=since)
+        .select_related('user', 'user__profile', 'anime')
+        .order_by('-updated_at')[:400]
+    )
+
+    grouped: dict[int, dict] = {}
+    for entry in entries:
+        a = entry.anime
+        if not a:
+            continue
+        mid = int(a.mal_id)
+        if mid not in grouped:
+            grouped[mid] = {
+                'mal_id': mid,
+                'title': a.title,
+                'image_url': a.image_url or '',
+                'synopsis': (a.synopsis_es or a.synopsis or '').strip(),
+                'type': a.type or 'TV',
+                'episodes': a.episodes,
+                'score': float(a.score) if a.score else None,
+                'season_year': a.season_year,
+                'latest_ts': entry.updated_at.timestamp() if entry.updated_at else 0.0,
+                'latest_relative': _format_relative_es(entry.updated_at),
+                'friends': [],
+                '_seen_users': set(),
+            }
+        bucket = grouped[mid]
+        if entry.user_id in bucket['_seen_users']:
+            continue
+        bucket['_seen_users'].add(entry.user_id)
+        author_dict = _build_author_dict(entry.user)
+        bucket['friends'].append({
+            'user_id': entry.user_id,
+            'username': author_dict['usuario'],
+            'display_name': author_dict['nombre'],
+            'avatar_url': author_dict['avatarUrl'],
+            'status': entry.status,
+            'episodes_watched': int(entry.episodes_watched or 0),
+            'score': entry.score,
+            'updated_relative': _format_relative_es(entry.updated_at),
+        })
+
+    items: list[dict] = []
+    for bucket in grouped.values():
+        bucket.pop('_seen_users', None)
+        bucket['friends_count'] = len(bucket['friends'])
+        items.append(bucket)
+
+    items.sort(key=lambda x: (x['friends_count'], x['latest_ts']), reverse=True)
+    for item in items:
+        item.pop('latest_ts', None)
+
+    return Response({
+        'friends_count': len(friend_ids),
+        'window_days': 7,
+        'items': items[:60],
     })
 
 

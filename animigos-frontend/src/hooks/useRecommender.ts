@@ -232,13 +232,9 @@ export function useRecommender() {
         )
     }, [isCalibrated, preferredFormat, preferredGenre, preferredYearMin, preferredYearMax, referenceWork])
 
-    useEffect(() => {
-        if (!isCalibrated) {
-            setNetflixRecommendations([])
-            return
-        }
-        loadNetflixRecommendations(tasteAnswers, selectedNetflixMovieIndex)
-    }, [isCalibrated, tasteAnswers, selectedNetflixMovieIndex])
+    // Nota: la fila secundaria estilo Netflix se eliminó para mostrar una sola fila unificada de 5 resultados
+    // (perfil + referencia puntual), por lo que evitamos disparar llamadas duplicadas al backend.
+    void loadNetflixRecommendations
 
     useEffect(() => {
         if (!isCalibrated) {

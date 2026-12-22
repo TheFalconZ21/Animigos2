@@ -36,6 +36,7 @@ interface AnimeCatalogProps {
     initialAnimeId?: number | null
     initialPage?: number
     initialSearch?: string
+    onConsumeInitialSearch?: () => void
     initialYear?: string | number | null
     initialSeason?: string | null
     initialGenre?: string | null
@@ -175,6 +176,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
     initialAnimeId = null,
     initialPage = 1,
     initialSearch = '',
+    onConsumeInitialSearch,
     initialYear = null,
     initialSeason = null,
     initialGenre = null,
@@ -286,8 +288,9 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
             setSearchInput(initialSearch)
             setSubmittedSearch(initialSearch)
             setCurrentPageState(1)
+            onConsumeInitialSearch?.()
         }
-    }, [initialSearch])
+    }, [initialSearch, onConsumeInitialSearch])
 
     // Queries auxiliares
     const { data: genresData } = useGenresQuery()

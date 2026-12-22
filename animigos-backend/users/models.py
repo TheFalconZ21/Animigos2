@@ -448,3 +448,69 @@ class UserMusicalTop(models.Model):
 
     def __str__(self):
         return f"{self.title} (@{self.user.username}) [{self.category}]"
+
+
+
+class UserWatchGuide(models.Model):
+    """
+    Guía de visualización ordenada creada por un usuario a partir de los animes de su lista
+    para recomendar a amigos, incluyendo orden explícito, capítulos/tramos, nota y anotaciones.
+    """
+    VISIBILITY_CHOICES = [
+        ('private', 'Solo yo'),
+        ('friends', 'Solo amigos'),
+        ('public', 'Todos'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    author = models.ForeignKey(User, on_delete=models.CASCADE, related_name='watch_guides')
+    title = models.CharField(max_length=140)
+    description = models.TextField(blank=True, default='')
+    visibility = models.CharField(max_length=16, choices=VISIBILITY_CHOICES, default='private', db_index=True)
+    is_public = models.BooleanField(default=False, db_index=True)
+    # Si es True, la colección funciona como guía con orden de visualización; si es False, es una colección libre sin orden.
+    is_ordered = models.BooleanField(default=True, db_index=True)
+    # IDs de usuarios a los que se recomendó directamente (pueden verla aunque sea privada)
+    shared_with_ids = models.JSONField(default=list, blank=True)
+    # Lista ordenada de pasos (admite repetir el mismo anime con distinto episodes_range):
+    # [{"step_id": str, "mal_id": int, "title": str, "image_url": str, "year": int|None, "type": str,
+    #   "episodes_range": str, "user_score": int|None, "note": str, "order": int}]
+    items = models.JSONField(default=list, blank=True)
+    # Interacciones sociales: likes (lista de user_id) y comentarios
+    liked_by_ids = models.JSONField(default=list, blank=True)
+    comments = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Guía de Visualización"
+        verbose_name_plural = "Guías de Visualización"
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f"{self.title} (@{self.author.username})"
+
+
+class UserSavedGuide(models.Model):
+    """
+    Relación de guardado y activación en Agenda de una UserWatchGuide para un usuario.
+    Un usuario puede guardar guías de amigos/comunidad o activar cualquiera de sus guías
+    creadas/guardadas para hacerle seguimiento desde la sección Agenda.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='saved_watch_guides')
+    guide = models.ForeignKey(UserWatchGuide, on_delete=models.CASCADE, related_name='saved_by_users')
+    is_active = models.BooleanField(default=False, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Guía Guardada / Activa"
+        verbose_name_plural = "Guías Guardadas / Activas"
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'guide'], name='unique_user_saved_guide')
+        ]
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f"{self.user.username} -> {self.guide.title} (active={self.is_active})"

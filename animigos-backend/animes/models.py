@@ -347,3 +347,47 @@ class AnimeTheme(models.Model):
     def __str__(self):
         return f"{self.anime.title} — {self.slug or self.theme_type}: {self.song_title or 'Sin título'}"
 
+
+class SeasonHistoricalNote(models.Model):
+    """
+    Efemérides, trivia histórica y noticias relevantes de la industria del anime/manga
+    asociadas a un año y opcionalmente a una temporada específica (WINTER/SPRING/SUMMER/FALL).
+    Se almacena en nuestra BD para servir de forma autónoma e instantánea en Temporadas.
+    """
+    KIND_CHOICES = [
+        ('trivia', 'Trivia'),
+        ('hito', 'Hito histórico'),
+        ('noticia', 'Noticia de la época'),
+    ]
+
+    year = models.IntegerField(db_index=True)
+    season = models.CharField(
+        max_length=16,
+        blank=True,
+        default='',
+        db_index=True,
+        help_text="WINTER, SPRING, SUMMER, FALL o vacío para hitos anuales",
+    )
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES, default='noticia', db_index=True)
+    title = models.CharField(max_length=260)
+    summary = models.TextField(blank=True, default='')
+    source_name = models.CharField(max_length=100, blank=True, default='')
+    source_url = models.TextField(blank=True, default='')
+    image_url = models.TextField(blank=True, default='')
+    published_date = models.CharField(max_length=32, blank=True, default='')
+    relevance_score = models.IntegerField(default=50, db_index=True)
+    external_key = models.CharField(max_length=220, unique=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Efeméride / Noticia Histórica"
+        verbose_name_plural = "Efemérides y Noticias Históricas"
+        ordering = ['-relevance_score', '-published_date', 'id']
+        indexes = [
+            models.Index(fields=['year', 'season', 'kind']),
+        ]
+
+    def __str__(self):
+        tag = f"{self.year} {self.season}".strip()
+        return f"[{tag}] ({self.kind}) {self.title[:60]}"
+

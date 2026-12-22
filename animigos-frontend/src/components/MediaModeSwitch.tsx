@@ -7,17 +7,25 @@ interface MediaModeSwitchProps {
     mode: MediaMode
     onChange: (mode: MediaMode) => void
     contextLabel?: string
+    maxWidth?: string
 }
 
 export const MediaModeSwitch: React.FC<MediaModeSwitchProps> = ({
     mode,
     onChange,
     contextLabel,
+    maxWidth = '1280px',
 }) => {
+    const isNarrow = maxWidth !== '1280px'
     return (
         <div
-            className="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 px-md-4 pt-3 pb-1 mx-auto"
-            style={{ maxWidth: '1240px', width: '100%' }}
+            className="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-3 pb-1 mx-auto"
+            style={{
+                maxWidth,
+                width: '100%',
+                paddingLeft: isNarrow ? '0.75rem' : 'clamp(1.25rem, 3.5vw, 3rem)',
+                paddingRight: isNarrow ? '0.75rem' : 'clamp(1.25rem, 3.5vw, 3rem)',
+            }}
         >
             <div
                 className="d-inline-flex align-items-center flex-wrap p-1 rounded-pill"

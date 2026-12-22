@@ -709,10 +709,7 @@ export const WatchPartyRoom: React.FC = () => {
                 <div className="container" style={{ maxWidth: '1200px' }}>
                     <header className="wp-lobby-header">
                         <div>
-                            <span className="ml-eyebrow d-flex align-items-center gap-1.5 mb-1.5">
-                                <Users size={14} />
-                                <span>COORDINACIÓN GRUPAL · WATCH PARTY</span>
-                            </span>
+                            <span className="ml-eyebrow">COORDINACIÓN GRUPAL · WATCH PARTY</span>
                             <h1 className="ml-titulo mt-1 mb-2">Listas Grupales</h1>
                             <p className="ml-sub mb-0" style={{ maxWidth: '640px' }}>
                                 Organiza qué ver con tus amigos. Postulen candidatos, comparen notas por usuario en tiempo real y sigan la maratón juntos sin discusiones.

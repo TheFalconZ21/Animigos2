@@ -1124,3 +1124,98 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             for a in top_animes
         ]
         return Response(results)
+
+    @action(detail=False, methods=['get'], url_path='season-history')
+    def season_history(self, request):
+        """
+        Devuelve efemérides, trivia histórica y hasta 5 noticias relevantes de la época
+        para un año y/o temporada (`?year=2009&season=SUMMER`).
+        Las noticias históricas se cachean permanentemente en SeasonHistoricalNote.
+        """
+        from .models import SeasonHistoricalNote
+        from .season_history_service import (
+            SEASON_DATE_RANGES,
+            build_db_trivia_for_period,
+            fetch_and_cache_season_news,
+            fetch_and_cache_wikipedia_year_notes,
+            seed_curated_history,
+        )
+
+        try:
+            year = int(request.query_params.get('year') or 0)
+        except (TypeError, ValueError):
+            return Response({'error': 'Parámetro year inválido.'}, status=status.HTTP_400_BAD_REQUEST)
+        if year < 1960 or year > 2035:
+            return Response({'year': year, 'season': '', 'items': []})
+
+        season_raw = str(request.query_params.get('season') or '').strip().upper()
+        season_up = season_raw if season_raw in SEASON_DATE_RANGES else ''
+
+        # Garantizar que los hitos/trivia curados (desde 1960) estén cargados
+        if SeasonHistoricalNote.objects.exclude(kind='noticia').count() < 40:
+            seed_curated_history()
+
+        # Si piden una temporada específica (>= 2007) y aún no tiene noticias cacheadas, poblarlas 1 sola vez
+        if season_up and year >= 2007:
+            has_news = SeasonHistoricalNote.objects.filter(
+                year=year, season=season_up, kind='noticia'
+            ).exists()
+            if not has_news:
+                fetch_and_cache_season_news(year, season_up, limit=5)
+        elif not season_up and year >= 2007:
+            # En vista de Año: asegurar al menos algunas noticias reales de ese año para rotar en los globos
+            if SeasonHistoricalNote.objects.filter(year=year, kind='noticia').count() < 3:
+                fetch_and_cache_season_news(year, 'FALL', limit=4)
+                if SeasonHistoricalNote.objects.filter(year=year, kind='noticia').count() < 3:
+                    fetch_and_cache_season_news(year, 'SPRING', limit=4)
+        elif year < 2007:
+            # Años clásicos (1960–2006): complementar con Wikipedia una sola vez si no hay registro
+            if not SeasonHistoricalNote.objects.filter(year=year, source_name='Wikipedia').exists():
+                fetch_and_cache_wikipedia_year_notes(year)
+
+        if season_up:
+            qs = SeasonHistoricalNote.objects.filter(year=year, season__in=[season_up, ''])
+        else:
+            qs = SeasonHistoricalNote.objects.filter(year=year)
+
+        # Priorizar trivia/hitos primero, luego noticias por relevancia
+        kind_weight = {'trivia': 3, 'hito': 2, 'noticia': 1}
+        rows = sorted(
+            list(qs[:20]),
+            key=lambda r: (
+                1 if (season_up and r.season == season_up) else 0,
+                kind_weight.get(r.kind, 0),
+                r.relevance_score,
+            ),
+            reverse=True,
+        )[:6]
+
+        serialized = [
+            {
+                'id': r.id,
+                'year': r.year,
+                'season': r.season,
+                'kind': r.kind,
+                'title': r.title,
+                'summary': r.summary,
+                'source_name': r.source_name,
+                'source_url': r.source_url,
+                'published_date': r.published_date,
+                'relevance_score': r.relevance_score,
+            }
+            for r in rows
+        ]
+
+        # Garantizar al menos 2-3 globos para cualquier año/temporada >= 1960 usando nuestra propia BD
+        if len(serialized) < 3:
+            db_facts = build_db_trivia_for_period(year, season_up)
+            existing_titles = {s['title'].lower() for s in serialized}
+            for fact in db_facts:
+                if fact['title'].lower() not in existing_titles and len(serialized) < 6:
+                    serialized.append(fact)
+
+        return Response({
+            'year': year,
+            'season': season_up,
+            'items': serialized,
+        })

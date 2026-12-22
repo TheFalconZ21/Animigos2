@@ -8,6 +8,7 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import {
+    BookMarked,
     CalendarCheck,
     CheckCircle2,
     AlertCircle,
@@ -30,6 +31,8 @@ import { useAgenda } from '../../hooks/useAgenda'
 import { useAssociatedLinks } from '../../hooks/useAssociatedLinks'
 import { alFallarPoster } from '../mi-lista/mi-lista-data'
 import { dentroDe, aFecha, fechaLarga, horaLocal } from '../../shared/tiempo'
+import { fetchWatchGuides, type WatchGuide } from '../../services/guidesApi'
+import { navigate } from '../../utils/navigation'
 import type { AgendaItem, SuggestedAiringAnime } from '../../services/agendaApi'
 import './agenda.css'
 
@@ -95,6 +98,32 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
     const [slideIndex, setSlideIndex] = useState(0)
     const [isFading, setIsFading] = useState(false)
     const [isPaused, setIsPaused] = useState(false)
+
+    // Guías activadas por el usuario (mini resumen en Agenda)
+    const [activeGuides, setActiveGuides] = useState<WatchGuide[]>([])
+    const [loadingGuides, setLoadingGuides] = useState(false)
+
+    useEffect(() => {
+        if (!isAuthenticated) {
+            setActiveGuides([])
+            return
+        }
+        let cancelled = false
+        setLoadingGuides(true)
+        fetchWatchGuides('active')
+            .then((list) => {
+                if (!cancelled) setActiveGuides(list)
+            })
+            .catch(() => {
+                if (!cancelled) setActiveGuides([])
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingGuides(false)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [isAuthenticated])
 
     const cambiarSlide = (nuevoIdx: number) => {
         if (isFading || suggestedAiring.length === 0) return
@@ -243,14 +272,10 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
         <div className="agenda-root container">
             {/* Cabecera y Resumen */}
             <header className="agenda-header">
-                <span className="agenda-eyebrow">
-                    <CalendarCheck size={16} />
-                    Tareas Pendientes
-                </span>
-                <h1 className="agenda-title">Agenda de Episodios</h1>
+                <span className="agenda-eyebrow">Tareas Pendientes</span>
+                <h1 className="agenda-title">Agenda de Animes</h1>
                 <p className="agenda-sub">
-                    Monitorea tus animes en emisión, mantén al día tu contador de capítulos y mira exactamente
-                    cuántos episodios te faltan para no perderte ningún estreno.
+                    Revisa tus animes en emisión, sigue tus colecciones activas de un vistazo y descubre estrenos populares de la temporada.
                 </p>
 
                 {/* KPI Cards Interactivos — Funcionan como Selectores de Sub-vistas */}
@@ -724,6 +749,99 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
                         </>
                     )}
                 </div>
+            )}
+
+            {/* Sección 2: Colecciones Activas del Usuario (Mini Resumen) */}
+            {isAuthenticated && (
+                <section className="agenda-guides-section">
+                    <div className="agenda-guides-heading">
+                        <div className="d-flex align-items-center gap-2">
+                            <h3 className="h6 text-white mb-0 d-flex align-items-center gap-2">
+                                <BookMarked size={16} style={{ color: 'var(--theme-acento, #e8508f)' }} />
+                                Colecciones Activas
+                            </h3>
+                            <span className="agenda-section-badge">{activeGuides.length}</span>
+                        </div>
+                        <button
+                            type="button"
+                            className="agenda-guides-manage-btn"
+                            onClick={() => navigate('/colecciones')}
+                        >
+                            Ver todas las Colecciones <ChevronRight size={14} />
+                        </button>
+                    </div>
+
+                    {loadingGuides ? (
+                        <div className="agenda-guides-empty">
+                            <span className="small text-secondary">Cargando tus colecciones activas...</span>
+                        </div>
+                    ) : activeGuides.length === 0 ? (
+                        <div className="agenda-guides-empty">
+                            <p className="small text-secondary mb-2">
+                                No tienes colecciones activas todavía. Activa cualquiera de tus colecciones creadas o guardadas para seguir tu avance desde aquí.
+                            </p>
+                            <button
+                                type="button"
+                                className="agenda-btn-carousel-add"
+                                onClick={() => navigate('/colecciones')}
+                            >
+                                <BookMarked size={13} /> Explorar mis Colecciones
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="agenda-guides-grid">
+                            {activeGuides.map((g) => {
+                                const prog = g.progress
+                                const pct = prog?.percent ?? 0
+                                const cur = prog?.current_step || null
+                                const thumb = cur?.image_url || g.items[0]?.image_url || ''
+
+                                return (
+                                    <button
+                                        key={g.id}
+                                        type="button"
+                                        className="agenda-guide-mini-card"
+                                        onClick={() => navigate(`/colecciones/${g.id}`)}
+                                        title="Abrir colección completa"
+                                    >
+                                        {thumb && (
+                                            <img
+                                                src={thumb}
+                                                alt={cur?.title || g.title}
+                                                className="agenda-guide-mini-poster"
+                                                onError={alFallarPoster}
+                                            />
+                                        )}
+                                        <div className="agenda-guide-mini-body">
+                                            <div className="agenda-guide-mini-top">
+                                                <span className="agenda-guide-mini-title">{g.title}</span>
+                                                <span className={`agenda-guide-mini-pct ${pct === 100 ? 'is-done' : ''}`}>
+                                                    {pct}%
+                                                </span>
+                                            </div>
+                                            <div className="agenda-guide-mini-bar">
+                                                <div
+                                                    className="agenda-guide-mini-bar-fill"
+                                                    style={{ width: `${pct}%` }}
+                                                />
+                                            </div>
+                                            <div className="agenda-guide-mini-status">
+                                                {cur ? (
+                                                    <>
+                                                        Vas en: <strong>{cur.title}</strong> · Cap <strong>{cur.raw_watched_eps}</strong>
+                                                    </>
+                                                ) : (
+                                                    <span className="text-success fw-semibold">✓ Colección completada</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <ChevronRight size={16} className="agenda-guide-mini-arrow" />
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    )}
+                </section>
             )}
 
             {/* Explorador de Animes en Emisión — Carrusel Uno a Uno con Fade In / Fade Out */}

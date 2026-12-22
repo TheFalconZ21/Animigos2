@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, sync_views, ranking_views, report_views, google_auth_views, feed_views, character_fav_views, manga_views, musical_top_views
+from . import views, sync_views, ranking_views, report_views, google_auth_views, feed_views, character_fav_views, manga_views, musical_top_views, guide_views
 
 urlpatterns = [
     path('register/', views.register_user, name='user-register'),
@@ -55,6 +55,7 @@ urlpatterns = [
     # Tablón Social compartido en PostgreSQL (publicaciones, encuestas, votos y agradecimientos)
     path('feed/', feed_views.social_feed_view, name='user-social-feed'),
     path('feed/friends-watching/', feed_views.friends_currently_active_view, name='user-social-feed-friends-watching'),
+    path('feed/animigos-weekly/', feed_views.friends_weekly_animigos_view, name='user-social-feed-animigos-weekly'),
     path('feed/<str:post_id>/vote/', feed_views.social_post_vote_view, name='user-social-post-vote'),
     path('feed/<str:post_id>/thank/', feed_views.social_post_thank_view, name='user-social-post-thank'),
     path('feed/<str:post_id>/import-collection/', feed_views.social_post_import_collection_view, name='user-social-post-import-collection'),
@@ -82,4 +83,13 @@ urlpatterns = [
     path('musical-tops/<uuid:top_id>/export-video/', musical_top_views.start_musical_top_video_export_view, name='user-musical-top-export-video'),
     path('musical-tops/exports/<str:job_id>/status/', musical_top_views.musical_top_video_export_status_view, name='musical-top-export-status'),
     path('musical-tops/exports/<str:job_id>/download/', musical_top_views.musical_top_video_export_download_view, name='musical-top-export-download'),
+    # Guías de Visualización (agrupaciones ordenadas de animes para recomendar a amigos)
+    path('guides/', guide_views.user_watch_guides_view, name='user-watch-guides'),
+    path('guides/<uuid:guide_id>/', guide_views.user_watch_guide_detail_view, name='user-watch-guide-detail'),
+    path('guides/<uuid:guide_id>/recommend/', guide_views.user_watch_guide_recommend_view, name='user-watch-guide-recommend'),
+    path('guides/<uuid:guide_id>/like/', guide_views.user_watch_guide_like_view, name='user-watch-guide-like'),
+    path('guides/<uuid:guide_id>/comments/', guide_views.user_watch_guide_comments_view, name='user-watch-guide-comments'),
+    path('guides/<uuid:guide_id>/comments/<str:comment_id>/', guide_views.user_watch_guide_comment_delete_view, name='user-watch-guide-comment-delete'),
+    path('guides/<uuid:guide_id>/save/', guide_views.user_watch_guide_save_view, name='user-watch-guide-save'),
+    path('guides/<uuid:guide_id>/activate/', guide_views.user_watch_guide_activate_view, name='user-watch-guide-activate'),
 ]

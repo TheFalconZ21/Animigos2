@@ -20,6 +20,8 @@ import {
 } from '../../hooks/useCatalog'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import type { SeasonMetricItem, SeasonTopAnime } from '../../services/catalogApi'
+import { SeasonRankedParade } from './SeasonRankedParade'
+import { SeasonHistoryStrip } from './SeasonHistoryStrip'
 import './temporadas.css'
 
 interface TemporadasViewProps {
@@ -591,12 +593,12 @@ export const TemporadasView: React.FC<TemporadasViewProps> = ({
                         <div className="window-topbar-spacer" />
                     </div>
 
-                    {/* SECCIÓN SUPERIOR: KPIS Y TOP 3 ANIMES DEL AÑO */}
-                    <div className="year-top-overview">
-                        {/* Fila de 3 KPIs Clickeables */}
-                        <div className="year-kpis-row">
+                    {/* SECCIÓN SUPERIOR: 2 COLUMNAS (IZQ: 3 KPIs APILADOS | DER: 4 TEMPORADAS EN 2x2) */}
+                    <div className="year-hero-split-grid">
+                        {/* Arriba Izquierda: Card única con los 3 KPIs apilados */}
+                        <div className="year-metrics-stacked-card">
                             <div
-                                className="clean-kpi-card clickeable"
+                                className="year-metric-row clickeable"
                                 onClick={() => onNavigateToCatalog({ year: selectedYear, ordering: 'season_year' })}
                                 role="button"
                                 tabIndex={0}
@@ -607,40 +609,44 @@ export const TemporadasView: React.FC<TemporadasViewProps> = ({
                                     }
                                 }}
                             >
-                                <Layers size={18} style={{ color: 'var(--temp-acento)' }} />
-                                <div className="kpi-texts">
-                                    <span className="kpi-num">
-                                        {isLoadingMetrics ? '...' : (yearMetrics?.total_animes || 0)}
-                                    </span>
-                                    <span className="kpi-txt">Animes</span>
+                                <div className="year-metric-left">
+                                    <Layers size={18} style={{ color: 'var(--temp-acento)' }} />
+                                    <div className="kpi-texts">
+                                        <span className="kpi-num">
+                                            {isLoadingMetrics ? '...' : (yearMetrics?.total_animes || 0)}
+                                        </span>
+                                        <span className="kpi-txt">Animes estrenados</span>
+                                    </div>
                                 </div>
                                 <span className="kpi-action-pill">Ver ➔</span>
                             </div>
 
                             <div
-                                className="clean-kpi-card clickeable"
+                                className="year-metric-row clickeable"
                                 onClick={() => onNavigateToCatalog({ year: selectedYear, ordering: '-score' })}
                                 role="button"
                                 tabIndex={0}
-                                title={`Ver animes de ${selectedYear} ordenados por nota media descendiente en el Catálogo`}
+                                title={`Ver animes de ${selectedYear} ordenados por nota media descendente en el Catálogo`}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter' || e.key === ' ') {
                                         onNavigateToCatalog({ year: selectedYear, ordering: '-score' })
                                     }
                                 }}
                             >
-                                <Star size={18} className="text-warning" />
-                                <div className="kpi-texts">
-                                    <span className="kpi-num">
-                                        {isLoadingMetrics ? '...' : (yearMetrics?.avg_score ? `${yearMetrics.avg_score} ★` : 'N/A')}
-                                    </span>
-                                    <span className="kpi-txt">Nota Media</span>
+                                <div className="year-metric-left">
+                                    <Star size={18} className="text-warning" />
+                                    <div className="kpi-texts">
+                                        <span className="kpi-num">
+                                            {isLoadingMetrics ? '...' : (yearMetrics?.avg_score ? `${yearMetrics.avg_score} ★` : 'N/A')}
+                                        </span>
+                                        <span className="kpi-txt">Nota Media</span>
+                                    </div>
                                 </div>
                                 <span className="kpi-action-pill">Ver ➔</span>
                             </div>
 
                             <div
-                                className="clean-kpi-card clickeable"
+                                className="year-metric-row clickeable"
                                 onClick={() => {
                                     if (yearMetrics?.top_genre && yearMetrics.top_genre !== 'Variado') {
                                         onNavigateToCatalog({ year: selectedYear, genre: yearMetrics.top_genre })
@@ -661,109 +667,130 @@ export const TemporadasView: React.FC<TemporadasViewProps> = ({
                                     }
                                 }}
                             >
-                                <Tag size={18} className="text-info" />
-                                <div className="kpi-texts">
-                                    <span className="kpi-num text-truncate" style={{ maxWidth: '140px' }}>
-                                        {isLoadingMetrics ? '...' : (yearMetrics?.top_genre || 'Variado')}
-                                    </span>
-                                    <span className="kpi-txt">Top Género</span>
+                                <div className="year-metric-left">
+                                    <Tag size={18} className="text-info" />
+                                    <div className="kpi-texts">
+                                        <span className="kpi-num text-truncate" style={{ maxWidth: '170px' }}>
+                                            {isLoadingMetrics ? '...' : (yearMetrics?.top_genre || 'Variado')}
+                                        </span>
+                                        <span className="kpi-txt">Género más popular</span>
+                                    </div>
                                 </div>
                                 <span className="kpi-action-pill">Filtrar ➔</span>
                             </div>
                         </div>
 
-                        {/* Top 3 Animes del Año */}
-                        <div className="year-top3-block">
-                            <div className="d-flex align-items-center justify-content-between mb-2">
-                                <span className="panel-subheading">
-                                    <Flame size={16} className="text-warning me-1.5" />
-                                    Top 3 de {selectedYear}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => onNavigateToCatalog({ year: selectedYear })}
-                                    className="btn-link-clean"
-                                >
-                                    Ver más en Catálogo ➔
-                                </button>
-                            </div>
+                        {/* Arriba Derecha: Las 4 Temporadas en grilla 2x2 */}
+                        <div className="year-seasons-quad-card">
+                            <h3 className="panel-heading mb-3">Las 4 Temporadas de {selectedYear}</h3>
+                            <div className="year-seasons-quad-grid">
+                                {(['Winter', 'Spring', 'Summer', 'Fall'] as const).map((seasonKey) => {
+                                    const sTheme = SEASON_THEMES[seasonKey]
 
-                            <div className="year-top3-grid-row">
-                                {isLoadingMetrics ? (
-                                    <div className="p-3 text-secondary text-center w-100">Cargando top 3...</div>
-                                ) : (yearMetrics?.top_3 || []).length > 0 ? (
-                                    yearMetrics?.top_3.map((anime: SeasonTopAnime, idx: number) => (
+                                    return (
                                         <div
-                                            key={anime.mal_id}
-                                            className="compact-top-row"
-                                            onClick={() => onOpenAnimeDetail ? onOpenAnimeDetail(anime.mal_id) : onNavigateToCatalog({ year: selectedYear })}
+                                            key={seasonKey}
+                                            className={`clean-season-card season-${seasonKey.toLowerCase()}`}
+                                            onClick={() => handleSelectSeason(seasonKey)}
+                                            role="button"
+                                            tabIndex={0}
+                                            title={`Ver detalles de ${sTheme.name} ${selectedYear}`}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                    handleSelectSeason(seasonKey)
+                                                }
+                                            }}
                                         >
-                                            <div className={`compact-medal medal-${idx + 1}`}>#{idx + 1}</div>
+                                            <div
+                                                className="season-gradient-underlay"
+                                                style={{ background: sTheme.gradient }}
+                                            />
+
+                                            <div className="season-ident">
+                                                {sTheme.icon}
+                                                <span className="season-title-text">{sTheme.name}</span>
+                                            </div>
+
+                                            <div className="season-click-cue" aria-hidden="true">
+                                                <ChevronRight size={18} className="season-cue-icon" />
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* SECCIÓN PRINCIPAL: TOP 3 DEL AÑO CON POSTERS GRANDES */}
+                    <div className="season-top3-area year-top3-showcase">
+                        <div className="d-flex align-items-center justify-content-between mb-3">
+                            <span className="panel-heading mb-0">
+                                <Flame size={18} className="text-warning me-1.5" />
+                                Top 3 de {selectedYear}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => onNavigateToCatalog({ year: selectedYear, ordering: '-score' })}
+                                className="btn-link-clean"
+                            >
+                                Ver más en Catálogo ➔
+                            </button>
+                        </div>
+
+                        <div className="season-top3-grid">
+                            {isLoadingMetrics ? (
+                                <div className="p-4 text-secondary text-center w-100">Cargando Top 3 de {selectedYear}...</div>
+                            ) : (yearMetrics?.top_3 || []).length > 0 ? (
+                                yearMetrics?.top_3.map((anime: SeasonTopAnime, idx: number) => (
+                                    <div
+                                        key={anime.mal_id}
+                                        className="season-anime-card"
+                                        onClick={() => onOpenAnimeDetail ? onOpenAnimeDetail(anime.mal_id) : onNavigateToCatalog({ year: selectedYear })}
+                                    >
+                                        <div className="anime-poster-wrapper">
                                             <img
                                                 src={anime.image_url || 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=400&q=80'}
                                                 alt={anime.title}
-                                                className="compact-poster"
                                                 loading="lazy"
+                                                className="anime-poster"
                                             />
-                                            <div className="compact-texts">
-                                                <span className="compact-title d-block text-truncate" title={anime.title_english || anime.title}>
-                                                    {anime.title_english || anime.title}
-                                                </span>
-                                                <div className="compact-sub">
-                                                    <span className="badge-type">{anime.type || 'TV'}</span>
-                                                    <span className="compact-score">★ {anime.score > 0 ? anime.score.toFixed(2) : 'S/P'}</span>
-                                                    <span className="compact-votes">{anime.scored_by.toLocaleString()} votos</span>
-                                                </div>
+                                            <div className={`medal-corner medal-${idx + 1}`}>#{idx + 1}</div>
+                                            <div className="score-corner">★ {anime.score > 0 ? anime.score.toFixed(2) : 'S/P'}</div>
+                                        </div>
+
+                                        <div className="anime-details">
+                                            <span className="anime-type-badge">
+                                                <Tv size={11} className="me-1" />
+                                                {anime.type || 'TV'}
+                                            </span>
+                                            <h4 className="anime-title" title={anime.title_english || anime.title}>
+                                                {anime.title_english || anime.title}
+                                            </h4>
+                                            {anime.studio && (
+                                                <span className="anime-studio">{anime.studio}</span>
+                                            )}
+                                            <div className="anime-votes">
+                                                <TrendingUp size={12} className="me-1" />
+                                                {anime.scored_by.toLocaleString()} votos
                                             </div>
                                         </div>
-                                    ))
-                                ) : (
-                                    <div className="p-3 text-secondary text-center w-100">Sin animes puntuados suficientes.</div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* SECCIÓN INFERIOR: SECUENCIA DE TEMPORADAS EN LÍNEA HORIZONTAL */}
-                    <div className="year-bottom-seasons-sequence">
-                        <h3 className="panel-heading mb-3">Las 4 Temporadas de {selectedYear}</h3>
-
-                        <div className="clean-seasons-horizontal-row">
-                            {(['Winter', 'Spring', 'Summer', 'Fall'] as const).map((seasonKey) => {
-                                const sTheme = SEASON_THEMES[seasonKey]
-
-                                return (
-                                    <div
-                                        key={seasonKey}
-                                        className={`clean-season-card season-${seasonKey.toLowerCase()}`}
-                                        onClick={() => handleSelectSeason(seasonKey)}
-                                        role="button"
-                                        tabIndex={0}
-                                        title={`Ver detalles de ${sTheme.name} ${selectedYear}`}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                handleSelectSeason(seasonKey)
-                                            }
-                                        }}
-                                    >
-                                        <div
-                                            className="season-gradient-underlay"
-                                            style={{ background: sTheme.gradient }}
-                                        />
-
-                                        <div className="season-ident">
-                                            {sTheme.icon}
-                                            <span className="season-title-text">{sTheme.name}</span>
-                                        </div>
-
-                                        <div className="season-click-cue" aria-hidden="true">
-                                            <ChevronRight size={18} className="season-cue-icon" />
-                                        </div>
                                     </div>
-                                )
-                            })}
+                                ))
+                            ) : (
+                                <div className="no-data-notice">Sin animes puntuados suficientes para {selectedYear}.</div>
+                            )}
                         </div>
                     </div>
+
+                    {/* FONDO AMBIENTAL DE ESTRELLAS FUGACES DEL AÑO */}
+                    <SeasonRankedParade
+                        year={selectedYear}
+                        accentColor={acento}
+                        onOpenAnimeDetail={onOpenAnimeDetail}
+                    />
+
+                    {/* Globos flotantes de Trivia y Noticias debajo del desfile */}
+                    <SeasonHistoryStrip year={selectedYear} label={String(selectedYear)} />
                 </div>
             )}
 
@@ -1019,6 +1046,21 @@ export const TemporadasView: React.FC<TemporadasViewProps> = ({
                             </div>
                         </div>
                     </div>
+
+                    {/* FONDO AMBIENTAL DE ESTRELLAS FUGACES DE LA TEMPORADA */}
+                    <SeasonRankedParade
+                        year={selectedYear}
+                        season={selectedSeasonKey}
+                        accentColor={SEASON_THEMES[selectedSeasonKey]?.accentColor || acento}
+                        onOpenAnimeDetail={onOpenAnimeDetail}
+                    />
+
+                    {/* Globos flotantes de Trivia y Noticias debajo del desfile */}
+                    <SeasonHistoryStrip
+                        year={selectedYear}
+                        season={selectedSeasonKey}
+                        label={`${SEASON_THEMES[selectedSeasonKey]?.name || selectedSeasonKey} ${selectedYear}`}
+                    />
                 </div>
             )}
         </div>

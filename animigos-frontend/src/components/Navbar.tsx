@@ -275,6 +275,7 @@ export function Navbar({
                                     {currentView === 'calendario' && 'Calendario de Anime'}
                                     {currentView === 'agenda' && 'Agenda de Tareas'}
                                     {currentView === 'mi-lista' && 'Mi Lista Personal'}
+                                    {currentView === 'guias' && 'Guías de Visualización'}
                                     {currentView === 'sala' && 'Listas Grupales & Salas'}
                                     {currentView === 'perfil' && 'Perfil de Usuario'}
                                 </span>
@@ -287,6 +288,7 @@ export function Navbar({
                                     {currentView === 'calendario' && 'Horarios y emisiones de la semana'}
                                     {currentView === 'agenda' && 'Contador de capítulos pendientes en emisión'}
                                     {currentView === 'mi-lista' && 'Seguimiento personal y notas'}
+                                    {currentView === 'guias' && 'Órdenes de visualización para recomendar a amigos'}
                                     {currentView === 'sala' && 'Votación grupal y watch parties en vivo'}
                                     {currentView === 'perfil' && 'Estadísticas y configuración de cuenta'}
                                 </span>

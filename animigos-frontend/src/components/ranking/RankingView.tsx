@@ -78,10 +78,7 @@ export const RankingView: React.FC = () => {
             <header className="ranking-header">
                 <div>
                     <div className="ranking-eyebrow">CLASIFICACIÓN DE LA COMUNIDAD</div>
-                    <h1 className="ranking-title">
-                        <Trophy size={24} style={{ color: '#fbbf24' }} />
-                        <span>Ranking Otaku</span>
-                    </h1>
+                    <h1 className="ranking-title">Ranking Otaku</h1>
                     <p className="ranking-subtitle">
                         Usuarios ordenados según las horas totales de anime vistas en su lista.
                     </p>

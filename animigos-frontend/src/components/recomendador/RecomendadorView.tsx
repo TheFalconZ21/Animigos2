@@ -106,10 +106,9 @@ const ONBOARDING_DIALOGUES: { expression: DokiExpression; text: React.ReactNode 
         expression: 'idea_encontrada',
         text: (
             <>
-                Una vez calibrado, podrás ingresar cualquier{' '}
-                <strong>película, serie o anime puntual</strong> para encontrar los 5 animes más
-                parecidos ajustados a tu perfil, además de una fila especial estilo Netflix basada
-                en tus obras favoritas.
+                Una vez calibrado, recibirás tus <strong>5 animes ideales</strong> según tu perfil,
+                y si agregas cualquier <strong>película, serie o anime puntual</strong> (por ejemplo,
+                Batman), esos 5 resultados se ajustarán combinando tus gustos con esa referencia.
             </>
         ),
     },
@@ -128,15 +127,11 @@ export const RecomendadorView: React.FC = () => {
         preferredYearMax,
         referenceWork,
         recommendations,
-        netflixRecommendations,
-        selectedNetflixMovieIndex,
         isLoadingRecs,
-        isLoadingNetflix,
         handleSelectFormat,
         handleSelectGenre,
         handleSelectYearRange,
         handleSelectReferenceWork,
-        setSelectedNetflixMovieIndex,
         handleSurpriseMeReset,
         rotateNextFive,
         completeCalibrationTest,
@@ -565,13 +560,6 @@ export const RecomendadorView: React.FC = () => {
     }
 
     const currentDialogue = ONBOARDING_DIALOGUES[onboardingIdx]
-    const userFavMovies = tasteAnswers.favoriteMovies || []
-    const activeNetflixMovieTitle =
-        selectedNetflixMovieIndex >= 0 && selectedNetflixMovieIndex < userFavMovies.length
-            ? userFavMovies[selectedNetflixMovieIndex].title
-            : userFavMovies.length > 0
-              ? userFavMovies.map((m) => m.title).slice(0, 2).join(' y ')
-              : 'tus películas y series favoritas'
 
     if (selectedProfileMalId) {
         return (
@@ -1185,13 +1173,13 @@ export const RecomendadorView: React.FC = () => {
                         </div>
                     </section>
 
-                    {/* Resultados de la búsqueda / preferencias (5 alternativas) */}
-                    <section className="rec-results-section mb-5">
+                    {/* Resultados unificados (solo 5 animes: perfil + referencia opcional) */}
+                    <section className="rec-results-section mb-4">
                         <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
                             <h2 className="rec-section-title mb-0">
                                 {referenceWork
-                                    ? `5 Animes parecidos a "${referenceWork.title}" según tu perfil`
-                                    : '5 Alternativas para ti'}
+                                    ? `5 Animes para ti inspirados en "${referenceWork.title}"`
+                                    : '5 Animes recomendados para ti'}
                                 {!isSurpriseMode && !referenceWork && (
                                     <span className="rec-active-filter-pill ms-2">
                                         {preferredFormat !== 'sorprendeme' ? preferredFormat : ''}{' '}
@@ -1243,90 +1231,6 @@ export const RecomendadorView: React.FC = () => {
                         ) : (
                             <div className="rec-five-grid">
                                 {recommendations
-                                    .slice(0, 5)
-                                    .map((rec, index) => renderAnimeCard(rec, index))}
-                            </div>
-                        )}
-                    </section>
-
-                    {/* =====================================================================
-                        SECCIÓN 2: RECOMENDACIONES ESTILO NETFLIX BASADAS EN SUS PELÍCULAS/SERIES FAVORITAS (SOLO 5 ALTERNATIVAS)
-                       ===================================================================== */}
-                    <section className="rec-netflix-section mb-4">
-                        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                            <div>
-                                <h2 className="rec-section-title mb-1">
-                                    Porque te gustó {activeNetflixMovieTitle}
-                                </h2>
-                                <p className="text-secondary small mb-0">
-                                    5 alternativas de anime recomendadas a partir de tus películas y
-                                    series favoritas registradas en tu calibración
-                                </p>
-                            </div>
-
-                            {userFavMovies.length > 1 && (
-                                <div className="d-flex flex-wrap gap-1.5">
-                                    <button
-                                        type="button"
-                                        className={`rec-pref-chip ${selectedNetflixMovieIndex === -1 ? 'active' : ''}`}
-                                        style={
-                                            selectedNetflixMovieIndex === -1
-                                                ? {
-                                                      borderColor: acento,
-                                                      backgroundColor: `color-mix(in srgb, ${acento} 20%, transparent)`,
-                                                      color: '#ffffff',
-                                                  }
-                                                : undefined
-                                        }
-                                        onClick={() => setSelectedNetflixMovieIndex(-1)}
-                                    >
-                                        Todas mis favoritas
-                                    </button>
-                                    {userFavMovies.map((m, idx) => {
-                                        const active = selectedNetflixMovieIndex === idx
-                                        return (
-                                            <button
-                                                key={`${m.mediaType || 'm'}-${m.id}`}
-                                                type="button"
-                                                className={`rec-pref-chip ${active ? 'active' : ''}`}
-                                                style={
-                                                    active
-                                                        ? {
-                                                              borderColor: acento,
-                                                              backgroundColor: `color-mix(in srgb, ${acento} 20%, transparent)`,
-                                                              color: '#ffffff',
-                                                          }
-                                                        : undefined
-                                                }
-                                                onClick={() => setSelectedNetflixMovieIndex(idx)}
-                                            >
-                                                {m.mediaType === 'tv' ? (
-                                                    <Tv size={12} className="me-1 text-info" />
-                                                ) : (
-                                                    <Film size={12} className="me-1" />
-                                                )}
-                                                {m.title}
-                                            </button>
-                                        )
-                                    })}
-                                </div>
-                            )}
-                        </div>
-
-                        {isLoadingNetflix ? (
-                            <div className="rec-loading-box py-5 text-center">
-                                <div
-                                    className="spinner-border mb-3"
-                                    style={{ color: acento }}
-                                    role="status"
-                                />
-                                <p className="mb-0 text-secondary">
-                                    Generando tus 5 alternativas estilo Netflix...
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="rec-five-grid">
-                                {netflixRecommendations
                                     .slice(0, 5)
                                     .map((rec, index) => renderAnimeCard(rec, index))}
                             </div>

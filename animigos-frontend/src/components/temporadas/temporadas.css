@@ -20,11 +20,19 @@
 
 /* Transiciones fluidas entre ventanas */
 .window-pane {
+    position: relative;
+    isolation: isolate;
     width: 100%;
     flex: 1;
     display: flex;
     flex-direction: column;
     animation: windowFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.year-window-pane > *:not(.temp-starfall-backdrop),
+.season-window-pane > *:not(.temp-starfall-backdrop) {
+    position: relative;
+    z-index: 2;
 }
 
 .pane-fade-out {
@@ -1291,4 +1299,486 @@
 .window-nav-arrow:disabled {
     opacity: 0.22;
     cursor: not-allowed;
+}
+
+
+/* ============================================================================
+   FRANJA AMBIENTAL DE ESTRELLAS FUGACES (AÑO Y TEMPORADA)
+   Contenida únicamente en el espacio abierto inferior, desplazamiento horizontal
+   puro y tamaños/luminosidad proporcionales a la nota de cada anime.
+   ============================================================================ */
+.temp-starfall-backdrop {
+    --parade-accent: var(--temp-acento, #e8508f);
+    position: relative;
+    width: 100%;
+    height: 280px;
+    margin-top: 1.25rem;
+    overflow: hidden;
+    background: transparent;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+}
+
+/* Cada poster tiene su propia animación a velocidad uniforme:
+   al enfocar uno, solo ese se pausa y sube por encima de los que siguen pasando detrás */
+.temp-star-poster {
+    position: absolute;
+    left: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    pointer-events: auto;
+    cursor: pointer;
+    will-change: transform, opacity;
+    animation-name: tempShootingStarUniform;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    transition: filter 0.25s ease, opacity 0.25s ease;
+}
+
+.temp-star-poster:hover,
+.temp-star-poster:focus-visible {
+    animation-play-state: paused;
+    z-index: 30 !important;
+    outline: none;
+}
+
+/* Niveles por nota: mayor nota = más grande, nítido y visible */
+.temp-star-poster.star-large {
+    --star-opacity: 0.42;
+    --star-w: 106px;
+    --star-h: 150px;
+    --star-tail-w: 165px;
+    z-index: 3;
+}
+
+.temp-star-poster.star-medium {
+    --star-opacity: 0.26;
+    --star-w: 80px;
+    --star-h: 114px;
+    --star-tail-w: 125px;
+    filter: blur(0.2px);
+    z-index: 2;
+}
+
+.temp-star-poster.star-small {
+    --star-opacity: 0.16;
+    --star-w: 56px;
+    --star-h: 80px;
+    --star-tail-w: 90px;
+    filter: blur(0.55px);
+    z-index: 1;
+}
+
+.temp-star-poster:hover {
+    filter: blur(0) !important;
+}
+
+.temp-star-frame {
+    position: relative;
+    z-index: 2;
+    width: var(--star-w);
+    height: var(--star-h);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #080808;
+    border: 1px solid color-mix(in srgb, var(--parade-accent) 26%, rgba(255, 255, 255, 0.12));
+    box-shadow:
+        0 0 20px color-mix(in srgb, var(--parade-accent) 16%, transparent),
+        0 8px 22px rgba(0, 0, 0, 0.55);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.temp-star-poster:hover .temp-star-frame {
+    transform: scale(1.12);
+    border-color: var(--parade-accent);
+    box-shadow:
+        0 0 26px color-mix(in srgb, var(--parade-accent) 45%, transparent),
+        0 12px 30px rgba(0, 0, 0, 0.85);
+}
+
+.temp-star-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    opacity: var(--star-opacity);
+    transition: opacity 0.25s ease;
+}
+
+.temp-star-poster:hover .temp-star-img {
+    opacity: 0.98;
+}
+
+/* Estela horizontal luminosa saliendo estrictamente desde el borde derecho del poster */
+.temp-star-tail {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 100%;
+    width: var(--star-tail-w);
+    height: 2px;
+    transform: translateY(-50%);
+    background: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--parade-accent) 60%, #ffffff) 0%,
+        color-mix(in srgb, var(--parade-accent) 22%, transparent) 48%,
+        transparent 100%
+    );
+    opacity: calc(var(--star-opacity) * 1.35);
+    filter: blur(0.6px);
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+}
+
+.temp-star-poster:hover .temp-star-tail {
+    opacity: 0.85;
+}
+
+/* Info sutil visible solo al pasar el mouse sobre una estrella fugaz */
+.temp-star-hover-meta {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(8, 8, 12, 0.6) 0%, transparent 40%, rgba(8, 8, 12, 0.94) 100%);
+    opacity: 0;
+    transition: opacity 0.22s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 6px;
+    text-align: left;
+}
+
+.temp-star-poster:hover .temp-star-hover-meta {
+    opacity: 1;
+}
+
+.temp-star-rank {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    color: #ffffff;
+    background: rgba(10, 10, 16, 0.82);
+    padding: 1px 5px;
+    border-radius: 5px;
+}
+
+.temp-star-score {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 0.6rem;
+    font-weight: 800;
+    color: #fbbf24;
+    background: rgba(10, 10, 16, 0.82);
+    padding: 1px 5px;
+    border-radius: 5px;
+}
+
+.temp-star-title {
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Desplazamiento horizontal uniforme de derecha a izquierda (cada poster independiente) */
+@keyframes tempShootingStarUniform {
+    0% {
+        transform: translate3d(102vw, 0, 0);
+        opacity: 0;
+    }
+    5% {
+        opacity: 1;
+    }
+    93% {
+        opacity: 1;
+    }
+    100% {
+        transform: translate3d(-180px, 0, 0);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .temp-starfall-backdrop {
+        display: none;
+    }
+}
+
+
+/* ============================================================================
+   LAYOUT REORGANIZADO DE LA VISTA DE AÑO:
+   - Arriba Izquierda: Card angosta con 3 KPIs apilados
+   - Arriba Derecha: Las 4 Temporadas en una sola línea horizontal (4 columnas)
+   - Abajo: Showcase amplio del Top 3 del año con posters grandes
+   ============================================================================ */
+.year-hero-split-grid {
+    display: grid;
+    grid-template-columns: minmax(250px, 285px) minmax(0, 1fr);
+    gap: 1.15rem;
+    align-items: stretch;
+    margin-bottom: 1.35rem;
+}
+
+.year-metrics-stacked-card {
+    background: #111116;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 18px;
+    padding: 0.55rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.45rem;
+}
+
+.year-metric-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 11px;
+    background: #18181f;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+    transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+}
+
+.year-metric-row:hover {
+    background: #202029;
+    border-color: color-mix(in srgb, var(--temp-acento, #e8508f) 55%, rgba(255, 255, 255, 0.14));
+    transform: translateX(2px);
+}
+
+.year-metric-left {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.year-metric-row .kpi-num {
+    font-size: 1.02rem;
+}
+
+.year-metric-row .kpi-txt {
+    font-size: 0.7rem;
+}
+
+.year-metric-row .kpi-action-pill,
+.season-kpis-strip .clean-kpi-card .kpi-action-pill {
+    opacity: 0;
+    transform: translateX(-4px);
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.year-metric-row:hover .kpi-action-pill,
+.year-metric-row:focus-visible .kpi-action-pill,
+.season-kpis-strip .clean-kpi-card:hover .kpi-action-pill,
+.season-kpis-strip .clean-kpi-card:focus-visible .kpi-action-pill {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+.year-seasons-quad-card {
+    background: #111116;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 18px;
+    padding: 1.05rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.year-seasons-quad-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    flex: 1;
+}
+
+.year-seasons-quad-grid .clean-season-card {
+    position: relative;
+    min-height: 92px;
+    padding: 0.9rem 1rem;
+    justify-content: center;
+}
+
+.year-seasons-quad-grid .season-ident {
+    justify-content: center;
+    transition: transform 0.18s ease;
+}
+
+.year-seasons-quad-grid .season-title-text {
+    font-size: 0.96rem;
+}
+
+.year-seasons-quad-grid .season-click-cue {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.year-seasons-quad-grid .clean-season-card:hover .season-click-cue,
+.year-seasons-quad-grid .clean-season-card:focus-visible .season-click-cue {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+}
+
+.year-seasons-quad-grid .clean-season-card:hover .season-ident,
+.year-seasons-quad-grid .clean-season-card:focus-visible .season-ident {
+    transform: translateX(-10px);
+}
+
+.year-top3-showcase {
+    margin-bottom: 0.5rem;
+}
+
+@media (max-width: 1120px) {
+    .year-seasons-quad-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .year-hero-split-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 540px) {
+    .year-seasons-quad-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ============================================================
+   GLOBOS FLOTANTES DE TRIVIA Y NOTICIAS DEBAJO DEL DESFILE
+   ============================================================ */
+.season-bubble-stage {
+    position: relative;
+    z-index: 6;
+    display: flex;
+    width: 100%;
+    min-height: 112px;
+    padding: 0.75rem 0 1.5rem;
+    transition: justify-content 0.3s ease;
+}
+
+.season-bubble-stage.is-left {
+    justify-content: flex-start;
+}
+
+.season-bubble-stage.is-center {
+    justify-content: center;
+}
+
+.season-bubble-stage.is-right {
+    justify-content: flex-end;
+}
+
+.season-trivia-bubble {
+    position: relative;
+    max-width: 560px;
+    width: fit-content;
+    padding: 0.95rem 2.4rem 0.95rem 1.25rem;
+    border-radius: 22px 22px 22px 6px;
+    background: rgba(20, 20, 28, 0.92);
+    border: 1px solid color-mix(in srgb, var(--temp-acento, #e8508f) 38%, rgba(255, 255, 255, 0.12));
+    box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.55),
+        0 0 24px color-mix(in srgb, var(--temp-acento, #e8508f) 14%, transparent);
+    backdrop-filter: blur(8px);
+    transition: opacity 0.36s ease, transform 0.36s ease;
+}
+
+.season-trivia-bubble.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.season-trivia-bubble.is-hidden {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+}
+
+.season-trivia-close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #71717a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.season-trivia-close:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.season-trivia-content {
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: #e4e4e7;
+}
+
+.season-trivia-lead {
+    color: var(--temp-acento, #e8508f);
+    font-weight: 800;
+}
+
+.season-trivia-title {
+    color: #ffffff;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.season-trivia-title.is-link:hover {
+    text-decoration: underline;
+    color: var(--temp-acento, #e8508f);
+}
+
+.season-trivia-summary {
+    margin: 0.35rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: #a1a1aa;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+@media (max-width: 680px) {
+    .season-bubble-stage.is-left,
+    .season-bubble-stage.is-center,
+    .season-bubble-stage.is-right {
+        justify-content: center;
+    }
+    .season-trivia-bubble {
+        max-width: 100%;
+    }
 }

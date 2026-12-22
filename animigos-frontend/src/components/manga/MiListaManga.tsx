@@ -385,7 +385,6 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
         await patchEntry(entry, { folder_id: carpetaId || null })
     }
 
-    const mediaNoun = isNovel ? 'novela ligera' : 'manga'
     const mediaNounPlural = isNovel ? 'novelas ligeras' : 'mangas'
     const tabLabelObras = isNovel ? 'Novelas' : 'Mangas'
 
@@ -423,36 +422,58 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
                         <div className="ml-header-acciones">
                             <button
                                 type="button"
-                                className="ml-btn ml-btn-acento"
-                                onClick={onExploreCatalog}
-                            >
-                                <Plus size={16} /> Agregar {mediaNoun}
-                            </button>
-                            <button
-                                type="button"
                                 className="ml-btn"
+                                style={{
+                                    width: 38,
+                                    height: 38,
+                                    padding: 0,
+                                    justifyContent: 'center',
+                                    background: 'var(--cat-surface-2, #18181f)',
+                                    border: '1px solid var(--cat-border, rgba(255, 255, 255, 0.1))',
+                                    color: '#f4f4f5',
+                                }}
                                 onClick={handleSyncMihon}
                                 disabled={syncingAniList}
-                                title="Sincroniza al instante tu progreso de lectura desde Mihon vía AniList"
+                                title={syncingAniList ? 'Sincronizando...' : 'Sincronizar Mihon / AniList'}
+                                aria-label="Sincronizar Mihon / AniList"
                             >
-                                <RefreshCw size={15} className={syncingAniList ? 'rec-spin' : ''} />{' '}
-                                {syncingAniList ? 'Sincronizando...' : 'Sync Mihon / AniList'}
+                                <RefreshCw size={16} className={syncingAniList ? 'rec-spin' : ''} />
                             </button>
                             <button
                                 type="button"
                                 className="ml-btn"
+                                style={{
+                                    width: 38,
+                                    height: 38,
+                                    padding: 0,
+                                    justifyContent: 'center',
+                                    background: 'var(--cat-surface-2, #18181f)',
+                                    border: '1px solid var(--cat-border, rgba(255, 255, 255, 0.1))',
+                                    color: '#f4f4f5',
+                                }}
                                 onClick={() => setImportYomiOpen(true)}
-                                title="Importar respaldo .tachibk / .json (Mihon, Komikku) o biblioteca de Suwayomi"
+                                title="Importar respaldo .tachibk / .json (Mihon, Komikku) o Suwayomi"
+                                aria-label="Importar respaldo .tachibk o Suwayomi"
                             >
-                                <Upload size={15} /> Importar (.tachibk / Suwayomi)
+                                <Upload size={16} />
                             </button>
                             <button
                                 type="button"
                                 className="ml-btn"
+                                style={{
+                                    width: 38,
+                                    height: 38,
+                                    padding: 0,
+                                    justifyContent: 'center',
+                                    background: 'var(--cat-surface-2, #18181f)',
+                                    border: '1px solid var(--cat-border, rgba(255, 255, 255, 0.1))',
+                                    color: '#f4f4f5',
+                                }}
                                 onClick={() => setLateralesAbierto(true)}
-                                title="Personaliza los banners laterales con imágenes o GIFs animados"
+                                title="Personalizar banners laterales"
+                                aria-label="Personalizar banners laterales"
                             >
-                                <ImageIcon size={15} /> Personalizar laterales
+                                <ImageIcon size={16} />
                             </button>
                         </div>
                         {syncMessage && (

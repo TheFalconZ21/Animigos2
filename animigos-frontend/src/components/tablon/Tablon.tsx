@@ -9,7 +9,6 @@ import { useAuth } from '../../context/AuthContext'
 import {
     filtrarActividades,
     type Actividad,
-    type AmigoActivoAhora,
     type AnimeResumen,
     type FeedScope,
     type FiltroTablon,
@@ -19,10 +18,10 @@ import { TablonBanner, type PosterBanner } from './TablonBanner'
 import { NoticiaFijada } from './NoticiaFijada'
 import { Publicacion } from './Publicacion'
 import { PostFeedbackDialog } from './PostFeedbackDialog'
-import { AmigosViendoAhora } from './AmigosViendoAhora'
 import { SalasLateral } from './SalasLateral'
 import { PublicarDialog, type Borrador, type ModoPublicar } from './PublicarDialog'
 import { PestanaNoticias } from './PestanaNoticias'
+import { PestanaAnimigos } from './PestanaAnimigos'
 import { PestanaRankingsMusicales } from './PestanaRankingsMusicales'
 import { HoyEnEmision } from './HoyEnEmision'
 import { AgendaInicioWidget } from './AgendaInicioWidget'
@@ -33,14 +32,14 @@ import type { ReportContentType } from '../../services/reportsApi'
 import '../mi-lista/mi-lista.css'
 import './tablon.css'
 
-type Seccion = 'actividad' | 'noticias' | 'rankings-musicales'
+type Seccion = 'actividad' | 'noticias' | 'animigos' | 'rankings-musicales'
 
 const FILTROS: { id: FiltroTablon; label: string; soloConSesion?: boolean }[] = [
     { id: 'todo', label: 'Todo' },
     { id: 'mios', label: 'Solo míos', soloConSesion: true },
     { id: 'recomendaciones', label: 'Recomendaciones' },
     { id: 'invitaciones', label: 'Invitaciones' },
-    { id: 'publicaciones', label: 'Encuestas, metas y logros' },
+    { id: 'publicaciones', label: 'Encuestas y pedidos' },
 ]
 
 const abrirLogin = () => (document.getElementById('loginDialog') as HTMLDialogElement | null)?.showModal()
@@ -120,7 +119,11 @@ export function Tablon() {
     }
 
     const idsEnLista = useMemo(() => new Set(isAuthenticated ? filas.map((f) => f.malId) : []), [filas, isAuthenticated])
-    const visibles = filtrarActividades(tablon.actividades, filtro, user?.username)
+    const actividadesActivas = useMemo(
+        () => tablon.actividades.filter((a) => a.tipo !== 'meta_amigos' && a.tipo !== 'hito'),
+        [tablon.actividades]
+    )
+    const visibles = filtrarActividades(actividadesActivas, filtro, user?.username)
     const feedbackPost = useMemo(
         () => (feedbackPostId ? tablon.actividades.find((x) => x.id === feedbackPostId) ?? null : null),
         [feedbackPostId, tablon.actividades]
@@ -128,7 +131,7 @@ export function Tablon() {
     const salasEsperando = tablon.salas.filter((s) => s.status === 'voting' || s.status === 'candidates').length
 
     const posters = useMemo<PosterBanner[]>(() => {
-        const recomendados = tablon.actividades
+        const recomendados = actividadesActivas
             .filter((a) => a.recomendacion)
             .map((a) => ({
                 clave: `r${a.recomendacion!.anime.malId}-${a.id}`,
@@ -137,7 +140,7 @@ export function Tablon() {
             }))
         const unicos = new Map(recomendados.map((p) => [p.titulo, p]))
         return [...unicos.values()].slice(0, 5)
-    }, [tablon.actividades])
+    }, [actividadesActivas])
 
     const publicar = (b: Borrador) => (isAuthenticated ? setBorrador(b) : abrirLogin())
 
@@ -181,17 +184,6 @@ export function Tablon() {
         })
     }
 
-    const guardarAmigoActivo = (item: AmigoActivoAhora) => {
-        if (!isAuthenticated) return abrirLogin()
-        if (item.mediaKind === 'anime') {
-            agregarAnime({ malId: item.mediaId, estado: 'pendiente', nota: null, episodiosVistos: 0, favorito: false, tags: [] }).catch((err) => {
-                console.error('Error al añadir anime desde activos:', err)
-            })
-        } else {
-            guardarMangaId(item.mediaId)
-        }
-    }
-
     const sugerir = (a: Actividad) => {
         const esManga = a.tipo === 'busco_manga'
         publicar({
@@ -208,11 +200,6 @@ export function Tablon() {
         await tablon.importarColeccion(actividadId)
     }
 
-    const handleProgresoMeta = async (actividadId: string, delta: number) => {
-        if (!isAuthenticated) return abrirLogin()
-        await tablon.actualizarMetaAmigos({ actividadId, delta })
-    }
-
     const entrarSala = (codigo?: string) => {
         navigate(codigo ? `/sala/${codigo}` : '/listas')
     }
@@ -223,17 +210,17 @@ export function Tablon() {
 
             <div className="container pb-5">
                 <BannerRotativo
-                    noticias={tablon.noticias}
-                    ahora={ahora}
-                    onVerTodas={() => setSeccion('noticias')}
                     bannerTablon={
                         <TablonBanner
                             posters={posters}
-                            publicacionesHoy={tablon.actividades.length}
+                            publicacionesHoy={actividadesActivas.length}
                             salasEsperando={salasEsperando}
                             onPublicar={(modo: ModoPublicar) => publicar({ modo })}
                         />
                     }
+                    noticias={tablon.noticias}
+                    ahora={ahora}
+                    onVerTodas={() => setSeccion('noticias')}
                 />
 
                 <div className="tb-grid">
@@ -243,6 +230,7 @@ export function Tablon() {
                                 [
                                     ['actividad', 'Actividad', tablon.actividades.length, MessagesSquare],
                                     ['noticias', 'Noticias', tablon.noticias.length, Newspaper],
+                                    ['animigos', 'Animigos', 0, Users],
                                     ['rankings-musicales', 'Rankings Musicales', 0, Music2],
                                 ] as const
                             ).map(([id, label, num, Icono]) => (
@@ -263,45 +251,54 @@ export function Tablon() {
                             />
                         )}
 
+                        {seccion === 'animigos' && (
+                            <PestanaAnimigos
+                                isAuthenticated={isAuthenticated}
+                                enMiLista={(malId) => idsEnLista.has(malId)}
+                                onGuardarAnime={(malId) => {
+                                    if (!isAuthenticated) return abrirLogin()
+                                    agregarAnime({ malId, estado: 'pendiente', nota: null, episodiosVistos: 0, favorito: false, tags: [] }).catch((err) => {
+                                        console.error('Error al guardar anime desde Animigos:', err)
+                                    })
+                                }}
+                                onAbrirLogin={abrirLogin}
+                            />
+                        )}
+
                         {seccion === 'rankings-musicales' && <PestanaRankingsMusicales />}
 
                         {seccion === 'actividad' && (
                             <div className="ml-panel">
-                                {isAuthenticated && (
-                                    <AmigosViendoAhora
-                                        items={tablon.amigosActivos}
-                                        friendsCount={tablon.amigosCount}
-                                        cargando={tablon.cargandoAmigosActivos}
-                                        enListaAnime={(id) => idsEnLista.has(id)}
-                                        enListaManga={(id) => idsMangaEnLista.has(id)}
-                                        onGuardar={guardarAmigoActivo}
-                                    />
-                                )}
-
-                                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                <div className="tb-actividad-filtros-row">
                                     <div className="ml-chips" role="group" aria-label="Filtrar la actividad" style={{ flexWrap: 'wrap' }}>
                                         {FILTROS.filter((f) => !f.soloConSesion || isAuthenticated).map(({ id, label }) => (
                                             <button key={id} type="button" className="ml-chip" aria-pressed={filtro === id} onClick={() => setFiltro(id)}>
-                                                {label} <span className="ml-chip-num">{filtrarActividades(tablon.actividades, id, user?.username).length}</span>
+                                                {label} <span className="ml-chip-num">{filtrarActividades(actividadesActivas, id, user?.username).length}</span>
                                             </button>
                                         ))}
                                     </div>
 
                                     {isAuthenticated && (
-                                        <div className="ml-segmentado tb-scope-switch" role="group" aria-label="Alcance del tablón">
+                                        <div className="tb-scope-pill" role="group" aria-label="Alcance del tablón">
                                             <button
                                                 type="button"
+                                                className="tb-scope-btn"
                                                 aria-pressed={scope === 'friends'}
                                                 onClick={() => setScope('friends')}
+                                                title="Ver publicaciones de mis amigos"
                                             >
-                                                <Users size={13} /> Mis Amigos
+                                                <Users size={14} />
+                                                <span className="tb-scope-label">Amigos</span>
                                             </button>
                                             <button
                                                 type="button"
+                                                className="tb-scope-btn"
                                                 aria-pressed={scope === 'all'}
                                                 onClick={() => setScope('all')}
+                                                title="Ver publicaciones de toda la comunidad"
                                             >
-                                                <Globe size={13} /> Comunidad
+                                                <Globe size={14} />
+                                                <span className="tb-scope-label">Comunidad</span>
                                             </button>
                                         </div>
                                     )}
@@ -332,7 +329,6 @@ export function Tablon() {
                                             onSugerir={sugerir}
                                             onEntrarSala={entrarSala}
                                             onImportarColeccion={handleImportarColeccion}
-                                            onProgresoMeta={handleProgresoMeta}
                                             onReportar={reportarPublicacion}
                                             onVerFeedback={(act) => setFeedbackPostId(act.id)}
                                             esPropia={Boolean(
@@ -374,8 +370,6 @@ export function Tablon() {
                 onRecomendar={tablon.publicarRecomendacion}
                 onBuscar={tablon.publicarBusqueda}
                 onEncuesta={tablon.publicarEncuesta}
-                onMeta={tablon.publicarMetaAmigos}
-                onHito={tablon.publicarHito}
             />
 
             <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />

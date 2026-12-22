@@ -5,24 +5,17 @@ import {
     RotateCcw,
     UserCog,
     Send,
-    Ban,
     CheckCircle2,
     MessageSquare,
     Edit3,
     Filter,
     X,
     RefreshCw,
-    Shield,
-    AlertTriangle,
-    Sparkles,
 } from 'lucide-react'
 import {
     getAdminUserActions,
     revertAdminUserAction,
     editAdminActionContent,
-    updateAdminUser,
-    moderateAdminUser,
-    getAdminUserDetail,
     type AdminUserActionItem,
     type AdminUserItem,
     type AdminReversionLogItem,
@@ -32,6 +25,7 @@ import {
     AdminCustomWarningModal,
     type WarningModalTarget,
 } from '../components/AdminCustomWarningModal'
+import { AdminEditUserModal } from '../components/AdminEditUserModal'
 
 interface UserActivityHistoryPageProps {
     initialUserId?: string | null
@@ -125,23 +119,8 @@ export function UserActivityHistoryPage({
     const [editActionSpoiler, setEditActionSpoiler] = useState(false)
     const [isSavingActionText, setIsSavingActionText] = useState(false)
 
-    // Drawer / Modal de Edición Integral de Usuario
+    // Modal de Edición Integral de Usuario (unificado sin contraseña)
     const [editingUser, setEditingUser] = useState<AdminUserItem | null>(null)
-    const [userForm, setUserForm] = useState({
-        name: '',
-        username: '',
-        email: '',
-        bio: '',
-        avatar_url: '',
-        country: '',
-        city: '',
-        role: 'user' as 'admin' | 'user',
-        status: 'active' as 'active' | 'warned' | 'suspended',
-        warnings: 0,
-        password: '',
-    })
-    const [isSavingUser, setIsSavingUser] = useState(false)
-    const [userFormError, setUserFormError] = useState<string | null>(null)
 
     useEffect(() => {
         if (initialUserId) {
@@ -182,93 +161,8 @@ export function UserActivityHistoryPage({
         loadActions()
     }, [loadActions])
 
-    const openUserEditor = async (u: AdminUserItem) => {
-        setUserFormError(null)
-        let freshUser = u
-        if (u.user_type === 'registered') {
-            try {
-                const detailRes = await getAdminUserDetail(u.id)
-                if (detailRes?.user) {
-                    freshUser = { ...u, ...detailRes.user }
-                }
-            } catch {
-                // fallback a datos locales
-            }
-        }
-        setEditingUser(freshUser)
-        setUserForm({
-            name: freshUser.name || '',
-            username: (freshUser.username || '').replace(/^@+/, ''),
-            email: freshUser.email || '',
-            bio: freshUser.bio || '',
-            avatar_url: freshUser.avatar_url || '',
-            country: freshUser.country || '',
-            city: freshUser.city || '',
-            role: freshUser.role === 'owner' ? 'admin' : 'user',
-            status: freshUser.status || 'active',
-            warnings: freshUser.warnings || 0,
-            password: '',
-        })
-    }
-
-    const handleSaveUserChanges = async (e: React.FormEvent, resetAvatar = false) => {
-        e.preventDefault()
-        if (!editingUser) return
-        setIsSavingUser(true)
-        setUserFormError(null)
-        try {
-            const res = await updateAdminUser(editingUser.id, {
-                name: userForm.name.trim(),
-                username: userForm.username.trim(),
-                email: userForm.email.trim(),
-                bio: userForm.bio,
-                avatar_url: resetAvatar ? undefined : userForm.avatar_url.trim(),
-                reset_avatar: resetAvatar,
-                country: userForm.country.trim(),
-                city: userForm.city.trim(),
-                role: userForm.role,
-                status: userForm.status,
-                warnings: Number(userForm.warnings) || 0,
-                password: userForm.password.trim() || undefined,
-            })
-            triggerToast(res.message || 'Usuario actualizado en PostgreSQL')
-            setEditingUser(null)
-            await loadActions()
-        } catch (err: any) {
-            setUserFormError(err?.message || 'Error al guardar los cambios del usuario')
-        } finally {
-            setIsSavingUser(false)
-        }
-    }
-
-    const handleQuickToggleSuspendInEditor = async () => {
-        if (!editingUser) return
-        const isSusp = editingUser.status === 'suspended'
-        setIsSavingUser(true)
-        try {
-            await moderateAdminUser(
-                editingUser.id,
-                isSusp ? 'activate' : 'suspend',
-                isSusp
-                    ? 'Cuenta reactivada desde el Inspector de Historial'
-                    : 'Cuenta suspendida desde el Inspector de Historial',
-                {
-                    username: editingUser.username.replace(/^@+/, ''),
-                    email: editingUser.email,
-                }
-            )
-            triggerToast(
-                isSusp
-                    ? `Cuenta ${editingUser.username} reactivada`
-                    : `Cuenta ${editingUser.username} suspendida y sesiones cerradas`
-            )
-            setEditingUser(null)
-            await loadActions()
-        } catch (err: any) {
-            setUserFormError(err?.message || 'No se pudo cambiar el estado de suspensión')
-        } finally {
-            setIsSavingUser(false)
-        }
+    const openUserEditor = (u: AdminUserItem) => {
+        setEditingUser(u)
     }
 
     const handleConfirmRevert = async () => {
@@ -776,294 +670,14 @@ export function UserActivityHistoryPage({
             </div>
 
             {/* MODAL 1: EDITOR INTEGRAL DE USUARIO DESDE EL HISTORIAL */}
-            {editingUser && (
-                <div
-                    className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-                    style={{ backgroundColor: 'rgba(5, 7, 12, 0.82)', backdropFilter: 'blur(7px)', zIndex: 1075 }}
-                >
-                    <div
-                        className="admin-card w-100 custom-scrollbar"
-                        style={{ maxWidth: 640, maxHeight: '92vh', overflowY: 'auto', border: '1px solid var(--admin-border)' }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="d-flex justify-content-between align-items-start gap-2 mb-3">
-                            <div className="d-flex align-items-center gap-2.5">
-                                <img
-                                    src={
-                                        userForm.avatar_url ||
-                                        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=60&auto=format&fit=crop&q=80'
-                                    }
-                                    alt={editingUser.name}
-                                    style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover' }}
-                                />
-                                <div>
-                                    <h3 className="admin-title m-0" style={{ fontSize: '1.08rem' }}>
-                                        Modificar Cuenta de {editingUser.name}
-                                    </h3>
-                                    <span className="admin-subtitle">
-                                        Edita sus datos de perfil, permisos, biografía o estado disciplinario en PostgreSQL
-                                    </span>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setEditingUser(null)}
-                                className="admin-btn admin-btn-secondary p-1.5"
-                            >
-                                <X size={15} />
-                            </button>
-                        </div>
-
-                        {/* Barra de acciones disciplinarias rápidas */}
-                        {editingUser.user_type === 'registered' && (
-                            <div
-                                className="p-2.5 rounded-2 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2"
-                                style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border-subtle)' }}
-                            >
-                                <div className="d-flex align-items-center gap-2">
-                                    <Shield size={14} style={{ color: 'var(--admin-focus)' }} />
-                                    <span className="text-white small fw-semibold">Acciones rápidas:</span>
-                                </div>
-                                <div className="d-flex flex-wrap gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            const uRef = editingUser
-                                            setEditingUser(null)
-                                            setWarningTarget({
-                                                id: uRef.id,
-                                                name: uRef.name,
-                                                username: uRef.username,
-                                                email: uRef.email,
-                                                avatar_url: uRef.avatar_url,
-                                                warnings: uRef.warnings,
-                                                status: uRef.status,
-                                            })
-                                        }}
-                                        className="admin-btn d-inline-flex align-items-center gap-1"
-                                        style={{ backgroundColor: 'var(--admin-amber)', color: '#090B10', fontWeight: 600 }}
-                                    >
-                                        <AlertTriangle size={12} />
-                                        <span>Advertencia Personalizada</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={handleQuickToggleSuspendInEditor}
-                                        disabled={isSavingUser}
-                                        className="admin-btn d-inline-flex align-items-center gap-1"
-                                        style={{
-                                            backgroundColor:
-                                                editingUser.status === 'suspended'
-                                                    ? 'rgba(16, 185, 129, 0.18)'
-                                                    : 'rgba(225, 29, 72, 0.18)',
-                                            border:
-                                                editingUser.status === 'suspended'
-                                                    ? '1px solid rgba(16, 185, 129, 0.4)'
-                                                    : '1px solid rgba(244, 63, 94, 0.4)',
-                                            color: editingUser.status === 'suspended' ? '#34d399' : '#fda4af',
-                                            fontWeight: 600,
-                                        }}
-                                    >
-                                        <Ban size={12} />
-                                        <span>{editingUser.status === 'suspended' ? 'Reactivar Cuenta' : 'Suspender Cuenta'}</span>
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-
-                        <form onSubmit={(e) => handleSaveUserChanges(e, false)} className="row g-2.5">
-                            <div className="col-12 col-sm-6">
-                                <label className="admin-kpi-kicker d-block mb-1">Nombre Visible</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={userForm.name}
-                                    onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
-                                    className="w-100 px-3 py-2 rounded text-white"
-                                    style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                />
-                            </div>
-
-                            {editingUser.user_type === 'registered' && (
-                                <>
-                                    <div className="col-12 col-sm-6">
-                                        <label className="admin-kpi-kicker d-block mb-1">Username (@handle)</label>
-                                        <input
-                                            type="text"
-                                            required
-                                            value={userForm.username}
-                                            onChange={(e) => setUserForm({ ...userForm, username: e.target.value })}
-                                            className="w-100 px-3 py-2 rounded text-white font-mono"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                        />
-                                    </div>
-
-                                    <div className="col-12 col-sm-6">
-                                        <label className="admin-kpi-kicker d-block mb-1">Correo Electrónico</label>
-                                        <input
-                                            type="email"
-                                            value={userForm.email}
-                                            onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-                                            className="w-100 px-3 py-2 rounded text-white"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                        />
-                                    </div>
-
-                                    <div className="col-12 col-sm-6">
-                                        <label className="admin-kpi-kicker d-block mb-1">Nueva Contraseña (opcional)</label>
-                                        <input
-                                            type="password"
-                                            value={userForm.password}
-                                            onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                                            placeholder="Dejar vacío para no cambiar"
-                                            className="w-100 px-3 py-2 rounded text-white"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                        />
-                                    </div>
-
-                                    <div className="col-12">
-                                        <div className="d-flex justify-content-between align-items-center mb-1">
-                                            <label className="admin-kpi-kicker">Biografía Pública</label>
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setUserForm({
-                                                        ...userForm,
-                                                        bio: '¡Hola! Estoy usando Animigos para coordinar animes con mis amigos 🍿',
-                                                    })
-                                                }
-                                                className="bg-transparent border-0 p-0 d-inline-flex align-items-center gap-1"
-                                                style={{ color: 'var(--admin-focus)', fontSize: '0.73rem' }}
-                                            >
-                                                <Sparkles size={11} /> Restablecer bio por defecto
-                                            </button>
-                                        </div>
-                                        <textarea
-                                            rows={2}
-                                            value={userForm.bio}
-                                            onChange={(e) => setUserForm({ ...userForm, bio: e.target.value })}
-                                            className="w-100 px-3 py-2 rounded text-white"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                        />
-                                    </div>
-
-                                    <div className="col-12">
-                                        <div className="d-flex justify-content-between align-items-center mb-1">
-                                            <label className="admin-kpi-kicker">URL de Foto de Perfil (Avatar)</label>
-                                            <button
-                                                type="button"
-                                                onClick={(e) => handleSaveUserChanges(e as any, true)}
-                                                className="bg-transparent border-0 p-0 text-warning"
-                                                style={{ fontSize: '0.73rem' }}
-                                            >
-                                                Restablecer avatar por defecto ahora
-                                            </button>
-                                        </div>
-                                        <input
-                                            type="text"
-                                            value={userForm.avatar_url}
-                                            onChange={(e) => setUserForm({ ...userForm, avatar_url: e.target.value })}
-                                            className="w-100 px-3 py-2 rounded text-white font-mono"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.78rem' }}
-                                        />
-                                    </div>
-
-                                    <div className="col-6 col-sm-4">
-                                        <label className="admin-kpi-kicker d-block mb-1">Rol</label>
-                                        <select
-                                            value={userForm.role}
-                                            onChange={(e) => setUserForm({ ...userForm, role: e.target.value as 'admin' | 'user' })}
-                                            className="w-100 px-2.5 py-2 rounded text-white"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                        >
-                                            <option value="user">Miembro Regular</option>
-                                            <option value="admin">Administrador</option>
-                                        </select>
-                                    </div>
-
-                                    <div className="col-6 col-sm-4">
-                                        <label className="admin-kpi-kicker d-block mb-1">Estado Cuenta</label>
-                                        <select
-                                            value={userForm.status}
-                                            onChange={(e) =>
-                                                setUserForm({ ...userForm, status: e.target.value as 'active' | 'warned' | 'suspended' })
-                                            }
-                                            className="w-100 px-2.5 py-2 rounded text-white"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                        >
-                                            <option value="active">Activa (En regla)</option>
-                                            <option value="warned">Con Advertencia</option>
-                                            <option value="suspended">Suspendida</option>
-                                        </select>
-                                    </div>
-
-                                    <div className="col-12 col-sm-4">
-                                        <label className="admin-kpi-kicker d-block mb-1">Nº Advertencias</label>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            max={99}
-                                            value={userForm.warnings}
-                                            onChange={(e) => setUserForm({ ...userForm, warnings: Math.max(0, Number(e.target.value) || 0) })}
-                                            className="w-100 px-3 py-2 rounded text-white font-mono"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                        />
-                                    </div>
-
-                                    <div className="col-6">
-                                        <label className="admin-kpi-kicker d-block mb-1">País</label>
-                                        <input
-                                            type="text"
-                                            value={userForm.country}
-                                            onChange={(e) => setUserForm({ ...userForm, country: e.target.value })}
-                                            className="w-100 px-3 py-2 rounded text-white"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                        />
-                                    </div>
-
-                                    <div className="col-6">
-                                        <label className="admin-kpi-kicker d-block mb-1">Ciudad</label>
-                                        <input
-                                            type="text"
-                                            value={userForm.city}
-                                            onChange={(e) => setUserForm({ ...userForm, city: e.target.value })}
-                                            className="w-100 px-3 py-2 rounded text-white"
-                                            style={{ backgroundColor: 'var(--admin-surface-2)', border: '1px solid var(--admin-border)', fontSize: '0.82rem' }}
-                                        />
-                                    </div>
-                                </>
-                            )}
-
-                            {userFormError && (
-                                <div className="col-12">
-                                    <div className="p-2 rounded text-danger small" style={{ backgroundColor: 'rgba(244, 63, 94, 0.12)' }}>
-                                        {userFormError}
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="col-12 d-flex justify-content-end gap-2 pt-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setEditingUser(null)}
-                                    disabled={isSavingUser}
-                                    className="admin-btn admin-btn-secondary"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isSavingUser}
-                                    className="admin-btn"
-                                    style={{ backgroundColor: 'var(--admin-focus)', color: '#090B10', fontWeight: 700 }}
-                                >
-                                    {isSavingUser ? 'Guardando...' : 'Guardar Cambios del Usuario'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+            <AdminEditUserModal
+                user={editingUser}
+                onClose={() => setEditingUser(null)}
+                onSaved={(_updated, msg) => {
+                    triggerToast(msg)
+                    loadActions()
+                }}
+            />
 
             {/* MODAL 2: CONFIRMAR REVERSIÓN DE ACCIÓN */}
             {revertTarget && (

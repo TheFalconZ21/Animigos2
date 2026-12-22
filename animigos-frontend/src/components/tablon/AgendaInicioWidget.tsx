@@ -3,7 +3,7 @@
  * Muestra el contador de capítulos pendientes en emisión ordenados por atraso en el dashboard.
  */
 
-import { CalendarCheck, CheckCircle2, ChevronRight, Flame } from 'lucide-react'
+import { CalendarCheck, CheckCircle2, ChevronRight } from 'lucide-react'
 import { useAgenda } from '../../hooks/useAgenda'
 import { alFallarPoster } from '../mi-lista/mi-lista-data'
 import type { AgendaItem } from '../../services/agendaApi'
@@ -22,15 +22,12 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
     const topAtrasados = items.filter((item) => item.episodes_behind > 0).slice(0, 3)
 
     return (
-        <aside className="tb-lateral mb-4" aria-label="Agenda de pendientes">
-            <header className="tb-lateral-cabecera">
-                <h2 className="tb-lateral-titulo">
+        <aside className="tb-lateral tb-agenda-widget mb-4" aria-label="Agenda de pendientes">
+            <header className="tb-lateral-cabecera tb-agenda-cabecera">
+                <h2 className="tb-lateral-titulo tb-agenda-titulo">
                     <CalendarCheck size={16} />
-                    Mi Agenda de Emisión
+                    <span>Mi Agenda de Emisión</span>
                 </h2>
-                <button type="button" className="ml-link" onClick={onVerAgenda}>
-                    Ver agenda
-                </button>
             </header>
 
             {isLoading ? (
@@ -38,7 +35,7 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
             ) : items.length === 0 ? (
                 <div className="p-3 text-center">
                     <p className="small text-secondary mb-2">No tienes animes en emisión en tu agenda.</p>
-                    <button type="button" className="ml-btn ml-btn-sm w-100" onClick={onVerAgenda}>
+                    <button type="button" className="ml-btn ml-btn-sm w-100 justify-content-center" onClick={onVerAgenda}>
                         Explorar estrenos
                     </button>
                 </div>
@@ -51,7 +48,7 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
                     <p className="text-secondary small mb-2">
                         Sigues {summary.total_series} animes en emisión sin atrasos.
                     </p>
-                    <button type="button" className="ml-btn ml-btn-sm w-100" onClick={onVerAgenda}>
+                    <button type="button" className="ml-btn ml-btn-sm w-100 justify-content-center" onClick={onVerAgenda}>
                         Ver mi agenda
                     </button>
                 </div>
@@ -60,12 +57,11 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
                     <div className="tb-agenda-kpi">
                         <span className="tb-agenda-kpi-label">Atraso acumulado</span>
                         <span className="tb-agenda-kpi-pill">
-                            <Flame size={12} />
                             {summary.total_episodes_behind} caps pendientes
                         </span>
                     </div>
 
-                    <ul className="tb-hoy">
+                    <ul className="tb-hoy tb-agenda-lista">
                         {topAtrasados.map((item: AgendaItem) => (
                             <li key={item.entry_id}>
                                 <img
@@ -76,7 +72,7 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
                                     onClick={() => onOpenAnimeDetail?.(item.mal_id)}
                                     title="Ver ficha del anime"
                                 />
-                                <div style={{ minWidth: 0 }}>
+                                <div className="tb-agenda-item-info">
                                     <span
                                         className="tb-hoy-titulo"
                                         onClick={() => onOpenAnimeDetail?.(item.mal_id)}
@@ -104,7 +100,7 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
 
                     <button
                         type="button"
-                        className="ml-btn ml-btn-sm w-100 mt-2"
+                        className="ml-btn ml-btn-sm w-100 tb-agenda-ver-todos"
                         onClick={onVerAgenda}
                     >
                         Ver todos ({items.length} en emisión) <ChevronRight size={14} />

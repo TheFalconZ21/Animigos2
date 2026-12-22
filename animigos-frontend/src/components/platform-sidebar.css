@@ -103,7 +103,8 @@
   gap: 0.6rem;
   text-decoration: none;
   color: #ffffff;
-  overflow: hidden;
+  overflow: visible;
+  padding: 4px 2px;
   white-space: nowrap;
 }
 

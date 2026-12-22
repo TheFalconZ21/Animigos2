@@ -36,6 +36,7 @@ interface MangaCatalogProps {
     initialMangaId?: number | null
     initialPage?: number
     initialSearch?: string
+    onConsumeInitialSearch?: () => void
     onSelectAnime?: (malId: number) => void
 }
 
@@ -199,6 +200,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     initialMangaId = null,
     initialPage = 1,
     initialSearch = '',
+    onConsumeInitialSearch,
     onSelectAnime,
 }) => {
     const isNovel = mode === 'novel'
@@ -286,12 +288,13 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     }, [mode])
 
     useEffect(() => {
-        if (initialSearch !== undefined && initialSearch !== submittedSearch) {
+        if (initialSearch) {
             setSearchInput(initialSearch)
             setSubmittedSearch(initialSearch)
             setPage(1)
+            onConsumeInitialSearch?.()
         }
-    }, [initialSearch])
+    }, [initialSearch, onConsumeInitialSearch])
 
     useEffect(() => {
         const handleClickOutside = (ev: MouseEvent) => {

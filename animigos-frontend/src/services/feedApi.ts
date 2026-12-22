@@ -189,7 +189,7 @@ const TIPOS_POR_FILTRO: Record<FiltroTablon, TipoActividad[] | null> = {
     mios: null,
     recomendaciones: ['recomendacion_directa', 'recomendacion_general', 'coleccion'],
     invitaciones: ['invitacion_sala'],
-    publicaciones: ['busco_anime', 'busco_manga', 'encuesta', 'hito', 'meta_amigos', 'estreno_anime'],
+    publicaciones: ['busco_anime', 'busco_manga', 'encuesta', 'estreno_anime'],
 }
 
 export function filtrarActividades(
@@ -466,8 +466,15 @@ export async function publicarEncuesta(
 
 export async function publicarColeccion(
     autor: AutorActividad,
-    coleccion: { titulo: string; descripcion?: string; mediaKind: MediaKind; items: ColeccionItem[] }
+    coleccion: {
+        titulo: string
+        descripcion?: string
+        mediaKind: MediaKind
+        items: ColeccionItem[]
+        destinatarioId?: string | null
+    }
 ): Promise<Actividad> {
+    const { destinatarioId, ...coleccionData } = coleccion
     const act: Actividad = {
         id: nuevoId(),
         tipo: 'coleccion',
@@ -476,13 +483,13 @@ export async function publicarColeccion(
         agradecimientos: 0,
         agradecidoPorMi: false,
         coleccion: {
-            ...coleccion,
+            ...coleccionData,
             importaciones: 0,
             importadoPorMi: false,
         },
     }
 
-    const saved = await postActivityToServer(act)
+    const saved = await postActivityToServer(act, { destinatarioId: destinatarioId || null })
     const finalAct = saved || act
     saveLocalFeed([finalAct, ...getLocalFeed().filter((x) => x.id !== finalAct.id)])
     return finalAct
@@ -669,4 +676,50 @@ export async function alternarAgradecimiento(actividadId: string): Promise<void>
             : a
     )
     saveLocalFeed(actualizado)
+}
+
+export interface AnimigoFriendActivity {
+    user_id: number
+    username: string
+    display_name: string
+    avatar_url: string
+    status: string
+    episodes_watched: number
+    score: number | null
+    updated_relative: string
+}
+
+export interface AnimigosWeeklyAnime {
+    mal_id: number
+    title: string
+    image_url: string
+    synopsis?: string
+    type: string
+    episodes: number | null
+    score: number | null
+    season_year: number | null
+    latest_relative: string
+    friends_count: number
+    friends: AnimigoFriendActivity[]
+}
+
+export async function fetchAnimigosWeekly(): Promise<{
+    friends_count: number
+    window_days: number
+    items: AnimigosWeeklyAnime[]
+}> {
+    const res = await fetch(`${API_BASE_URL}/users/feed/animigos-weekly/`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+    })
+    if (!res.ok) {
+        return { friends_count: 0, window_days: 7, items: [] }
+    }
+    const data = await res.json()
+    return {
+        friends_count: Number(data.friends_count || 0),
+        window_days: Number(data.window_days || 7),
+        items: Array.isArray(data.items) ? data.items : [],
+    }
 }

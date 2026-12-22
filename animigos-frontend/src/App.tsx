@@ -55,6 +55,7 @@ const MangaCalendarioView = lazyWithRetry(() => import('./components/manga/Manga
 const MangaAgendaView = lazyWithRetry(() => import('./components/manga/MangaAgendaView').then((m) => ({ default: m.MangaAgendaView })))
 const MangaRecomendadorView = lazyWithRetry(() => import('./components/manga/MangaRecomendadorView').then((m) => ({ default: m.MangaRecomendadorView })))
 const MiTopMusicalView = lazyWithRetry(() => import('./components/top-musical/MiTopMusicalView').then((m) => ({ default: m.MiTopMusicalView })))
+const GuiasView = lazyWithRetry(() => import('./components/guias/GuiasView').then((m) => ({ default: m.GuiasView })))
 
 function isPrivatePath(path: string): boolean {
   return (
@@ -62,6 +63,7 @@ function isPrivatePath(path: string): boolean {
     path === '/pendientes' ||
     path === '/mi-lista' ||
     path.startsWith('/mi-lista/') ||
+    path === '/guias' ||
     path === '/top-musical' ||
     path === '/tablon' ||
     path === '/dashboard' ||
@@ -114,6 +116,7 @@ function App() {
   const [profileSubView, setProfileSubView] = useState<ProfileSubView | null>(null)
   const [visitedUsername, setVisitedUsername] = useState<string | undefined>(undefined)
   const [sharedMusicalSlug, setSharedMusicalSlug] = useState<string | null>(null)
+  const [sharedGuideId, setSharedGuideId] = useState<string | null>(null)
   const [selectedAnimeId, setSelectedAnimeId] = useState<number | null>(null)
   const [catalogPage, setCatalogPage] = useState<number>(1)
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('')
@@ -165,7 +168,7 @@ function App() {
   // Redirigir si un usuario sin permisos intenta ver secciones privadas (Tablón, Mi Lista, Agenda, Perfil, Admin)
   useEffect(() => {
     if (loading) return
-    if (!isAuthenticated && (currentView === 'tablon' || currentView === 'mi-lista' || (currentView === 'top-musical' && !sharedMusicalSlug) || currentView === 'agenda' || currentView === 'perfil' || currentView === 'ranking')) {
+    if (!isAuthenticated && (currentView === 'tablon' || currentView === 'mi-lista' || (currentView === 'guias' && !sharedGuideId) || (currentView === 'top-musical' && !sharedMusicalSlug) || currentView === 'agenda' || currentView === 'perfil' || currentView === 'ranking')) {
       setCurrentView('catalogo')
       navigate('/catalogo', { replace: true })
     } else if (!isAdmin && currentView === 'admin') {
@@ -240,6 +243,25 @@ function App() {
           const uname = path.startsWith('/mi-lista/') ? decodeURIComponent(path.slice('/mi-lista/'.length).trim()) : undefined
           setVisitedUsername(uname || undefined)
           setCurrentView('mi-lista')
+        }
+      } else if (path.startsWith('/colecciones/') || path.startsWith('/guias/')) {
+        const prefix = path.startsWith('/colecciones/') ? '/colecciones/' : '/guias/'
+        const gid = decodeURIComponent(path.slice(prefix.length).trim().replace(/\/+$/, ''))
+        setSelectedAnimeId(null)
+        setVisitedUsername(undefined)
+        setSharedGuideId(gid || null)
+        setCurrentView('guias')
+      } else if (path === '/colecciones' || path === '/guias') {
+        setSelectedAnimeId(null)
+        setVisitedUsername(undefined)
+        setSharedGuideId(null)
+        if (!isAuthenticatedRef.current) {
+          navigate('/catalogo', { replace: true })
+          setCurrentView('catalogo')
+          const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
+          dialog?.showModal()
+        } else {
+          setCurrentView('guias')
         }
       } else if (path.startsWith('/top-musical/ver/')) {
         const slug = decodeURIComponent(path.slice('/top-musical/ver/'.length).trim().replace(/\/+$/, ''))
@@ -531,6 +553,7 @@ function App() {
                 initialMangaId={selectedMangaId}
                 initialPage={catalogPage}
                 initialSearch={catalogSearchQuery}
+                onConsumeInitialSearch={() => setCatalogSearchQuery('')}
                 onSelectAnime={handleSelectAnime}
               />
             ) : (
@@ -538,6 +561,7 @@ function App() {
                 initialAnimeId={selectedAnimeId}
                 initialPage={catalogPage}
                 initialSearch={catalogSearchQuery}
+                onConsumeInitialSearch={() => setCatalogSearchQuery('')}
                 initialYear={catalogInitialFilters.year}
                 initialSeason={catalogInitialFilters.season}
                 initialGenre={catalogInitialFilters.genre}
@@ -625,7 +649,7 @@ function App() {
               onChange={handleMediaModeChange}
               contextLabel={
                 mediaMode === 'novel'
-                  ? 'Capítulos de Novelas Ligeras pendientes'
+                  ? 'Volúmenes de Novelas Ligeras pendientes'
                   : mediaMode === 'manga'
                     ? 'Capítulos de Manga pendientes por leer'
                     : 'Episodios pendientes por ver'
@@ -647,6 +671,7 @@ function App() {
               <MediaModeSwitch
                 mode={mediaMode}
                 onChange={handleMediaModeChange}
+                maxWidth="900px"
                 contextLabel={
                   mediaMode === 'novel'
                     ? 'Mi Biblioteca de Novelas Ligeras'
@@ -673,6 +698,13 @@ function App() {
               />
             )}
           </div>
+        )
+      case 'guias':
+        return (
+          <GuiasView
+            initialGuideId={sharedGuideId}
+            onOpenAnimeDetail={(malId) => handleSelectAnime(malId)}
+          />
         )
       case 'top-musical':
         return (
@@ -702,6 +734,12 @@ function App() {
         currentView={currentView}
         onSelectView={(v) => {
           setProfileSubView(null)
+          if (v === 'catalogo') {
+            setCatalogSearchQuery('')
+            setCatalogInitialFilters({})
+            setSelectedAnimeId(null)
+            setSelectedMangaId(null)
+          }
           if (v === 'landing') {
             navigate('/')
             setCurrentView('landing')
@@ -719,6 +757,12 @@ function App() {
           currentView={currentView}
           onSelectView={(v) => {
             setProfileSubView(null)
+            if (v === 'catalogo') {
+              setCatalogSearchQuery('')
+              setCatalogInitialFilters({})
+              setSelectedAnimeId(null)
+              setSelectedMangaId(null)
+            }
             if (v === 'perfil') {
               setVisitedUsername(undefined)
               window.scrollTo({ top: 0, behavior: 'smooth' })

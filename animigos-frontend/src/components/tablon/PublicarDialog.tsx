@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, Lightbulb, Search, Send, Tag, Target, Trophy, Tv, Vote, X } from 'lucide-react'
+import { BookOpen, Lightbulb, Plus, Search, Send, Sparkles, Tag, Tv, Vote, X } from 'lucide-react'
 import { fetchFriends, type FriendUser } from '../../services/friendsApi'
 import type { AnimeResumen, MediaKind, NuevaRecomendacion } from '../../services/feedApi'
 import { useBuscarObrasCatalogo } from '../../hooks/useTablon'
@@ -7,7 +7,7 @@ import { searchRegisteredTags } from '../../shared/tagDescriptions'
 import { Dialogo } from '../mi-lista/piezas'
 import { alFallarPoster } from '../mi-lista/mi-lista-data'
 
-export type ModoPublicar = 'recomendar' | 'buscar' | 'encuesta' | 'meta' | 'hito'
+export type ModoPublicar = 'recomendar' | 'buscar' | 'encuesta'
 
 export interface Borrador {
     modo: ModoPublicar
@@ -19,10 +19,8 @@ export interface Borrador {
 
 const MODOS: { id: ModoPublicar; label: string; icono: typeof Send }[] = [
     { id: 'recomendar', label: 'Recomendar', icono: Send },
-    { id: 'buscar', label: 'Pedir', icono: Lightbulb },
+    { id: 'buscar', label: 'Pedir sugerencia', icono: Lightbulb },
     { id: 'encuesta', label: 'Encuesta', icono: Vote },
-    { id: 'meta', label: 'Meta grupal', icono: Target },
-    { id: 'hito', label: 'Hito', icono: Trophy },
 ]
 
 const MEDIA_OPTIONS: { id: MediaKind; label: string; icono: typeof Tv }[] = [
@@ -59,18 +57,6 @@ interface Acciones {
         mediaKind?: MediaKind
     }) => Promise<unknown>
     onEncuesta: (datos: { pregunta: string; opciones: AnimeResumen[] }) => Promise<unknown>
-    onMeta: (datos: {
-        titulo: string
-        descripcion?: string
-        mediaKind: MediaKind
-        mediaId?: number | null
-        imagenUrl?: string
-        obraTitulo?: string
-        meta: number
-        unidad: string
-        progresoInicial?: number
-    }) => Promise<unknown>
-    onHito: (datos: { titulo: string; descripcion: string; icono?: 'trofeo' | 'amistad' | 'estrella' }) => Promise<unknown>
 }
 
 export function PublicarDialog({
@@ -87,7 +73,7 @@ export function PublicarDialog({
                 onCerrar()
             }}
             etiqueta="Publicar en el tablón"
-            ancho={620}
+            ancho={660}
             tieneCambiosSinGuardar={dirty}
         >
             {borrador && (
@@ -112,8 +98,6 @@ function Contenido({
     onRecomendar,
     onBuscar,
     onEncuesta,
-    onMeta,
-    onHito,
 }: Acciones & { borrador: Borrador; onCerrar: () => void; onDirtyChange: (d: boolean) => void }) {
     const [modo, setModo] = useState<ModoPublicar>(borrador.modo)
     const [mediaKind, setMediaKind] = useState<MediaKind>(borrador.mediaKind || 'anime')
@@ -136,26 +120,13 @@ function Contenido({
     const [generosSeleccionados, setGenerosSeleccionados] = useState<string[]>([])
     const [tagsSeleccionados, setTagsSeleccionados] = useState<string[]>([])
     const [tagInput, setTagInput] = useState('')
+    const [extraPanel, setExtraPanel] = useState<'generos' | 'tags' | 'ref' | null>(null)
 
     // Encuesta
     const [pregunta, setPregunta] = useState('')
     const [opcionesAnime, setOpcionesAnime] = useState<AnimeResumen[]>([])
     const [busquedaEncuesta, setBusquedaEncuesta] = useState('')
     const [textoBuscadoEncuesta, setTextoBuscadoEncuesta] = useState('')
-
-    // Meta grupal
-    const [metaTitulo, setMetaTitulo] = useState('')
-    const [metaDesc, setMetaDesc] = useState('')
-    const [metaObjetivo, setMetaObjetivo] = useState('12')
-    const [metaInicial, setMetaInicial] = useState('0')
-    const [metaObra, setMetaObra] = useState<AnimeResumen | null>(null)
-    const [busquedaMeta, setBusquedaMeta] = useState('')
-    const [textoBuscadoMeta, setTextoBuscadoMeta] = useState('')
-
-    // Hito / Logro
-    const [hitoTitulo, setHitoTitulo] = useState('')
-    const [hitoDesc, setHitoDesc] = useState('')
-    const [hitoIcono, setHitoIcono] = useState<'trofeo' | 'amistad' | 'estrella'>('trofeo')
 
     useEffect(() => {
         const hayCambios = Boolean(
@@ -164,11 +135,7 @@ function Contenido({
                 pedido.trim() ||
                 referenciasAnimes.length > 0 ||
                 pregunta.trim() ||
-                opcionesAnime.length > 0 ||
-                metaTitulo.trim() ||
-                metaDesc.trim() ||
-                hitoTitulo.trim() ||
-                hitoDesc.trim()
+                opcionesAnime.length > 0
         )
         onDirtyChange(hayCambios)
     }, [
@@ -179,10 +146,6 @@ function Contenido({
         referenciasAnimes.length,
         pregunta,
         opcionesAnime.length,
-        metaTitulo,
-        metaDesc,
-        hitoTitulo,
-        hitoDesc,
         onDirtyChange,
     ])
 
@@ -217,12 +180,6 @@ function Contenido({
         return () => clearTimeout(t)
     }, [busquedaRef])
     const resultadosRef = useBuscarObrasCatalogo(textoBuscadoRef, mediaKind)
-
-    useEffect(() => {
-        const t = setTimeout(() => setTextoBuscadoMeta(busquedaMeta), 280)
-        return () => clearTimeout(t)
-    }, [busquedaMeta])
-    const resultadosMeta = useBuscarObrasCatalogo(textoBuscadoMeta, mediaKind)
 
     const agregarReferenciaAnime = (elegido: AnimeResumen) => {
         if (referenciasAnimes.length >= 3) return
@@ -276,11 +233,7 @@ function Contenido({
             ? obraElegida !== null && nota.trim() !== ''
             : modo === 'buscar'
               ? pedido.trim() !== ''
-              : modo === 'encuesta'
-                ? pregunta.trim() !== '' && opcionesAnime.length >= 2
-                : modo === 'meta'
-                  ? metaTitulo.trim() !== '' && Math.max(1, Number(metaObjetivo) || 0) >= 1
-                  : hitoTitulo.trim() !== '' && hitoDesc.trim() !== ''
+              : pregunta.trim() !== '' && opcionesAnime.length >= 2
 
     const publicar = async () => {
         setEnviando(true)
@@ -315,26 +268,6 @@ function Contenido({
                 })
             } else if (modo === 'encuesta') {
                 await onEncuesta({ pregunta: pregunta.trim(), opciones: opcionesAnime })
-            } else if (modo === 'meta') {
-                const targetNum = Math.max(1, parseInt(metaObjetivo, 10) || 1)
-                const initNum = Math.max(0, Math.min(targetNum, parseInt(metaInicial, 10) || 0))
-                await onMeta({
-                    titulo: metaTitulo.trim(),
-                    descripcion: metaDesc.trim() || undefined,
-                    mediaKind,
-                    mediaId: metaObra ? metaObra.anilistId || metaObra.malId : null,
-                    imagenUrl: metaObra?.imagenUrl,
-                    obraTitulo: metaObra?.titulo,
-                    meta: targetNum,
-                    unidad: mediaKind === 'anime' ? 'ep' : 'cap',
-                    progresoInicial: initNum,
-                })
-            } else if (modo === 'hito') {
-                await onHito({
-                    titulo: hitoTitulo.trim(),
-                    descripcion: hitoDesc.trim(),
-                    icono: hitoIcono,
-                })
             }
             onCerrar()
         } catch {
@@ -347,100 +280,125 @@ function Contenido({
     const mediaNoun = mediaKind === 'novel' ? 'novela ligera' : mediaKind === 'manga' ? 'manga o manhwa' : 'anime'
 
     return (
-        <form onSubmit={(e) => { e.preventDefault(); if (listo) publicar() }}>
-            <div className="ml-dialog-cuerpo d-flex flex-column gap-3">
-                <div>
+        <form
+            className="tb-pub-form"
+            onSubmit={(e) => {
+                e.preventDefault()
+                if (listo) publicar()
+            }}
+        >
+            <div className="tb-pub-body">
+                {/* Cabecera limpia y espaciosa */}
+                <header className="tb-pub-header">
                     <span className="ml-eyebrow">El Tablón</span>
-                    <h2 className="h3 mt-1 mb-3 pe-5">Nueva publicación</h2>
-                    <div className="ml-segmentado" style={{ flexWrap: 'wrap' }} role="group" aria-label="Tipo de publicación">
+                    <h2 className="tb-pub-title">Nueva publicación</h2>
+
+                    {/* Tabs de modo con línea inferior (sin caja) */}
+                    <nav className="tb-pub-tabs" role="tablist" aria-label="Tipo de publicación">
                         {MODOS.map(({ id, label, icono: Icono }) => (
-                            <button key={id} type="button" aria-pressed={modo === id} onClick={() => setModo(id)}>
-                                <Icono size={14} /> {label}
+                            <button
+                                key={id}
+                                type="button"
+                                role="tab"
+                                aria-selected={modo === id}
+                                className={`tb-pub-tab ${modo === id ? 'is-active' : ''}`}
+                                onClick={() => setModo(id)}
+                            >
+                                <Icono size={15} />
+                                <span>{label}</span>
+                            </button>
+                        ))}
+                    </nav>
+
+                    {/* Selector de medio limpio (sin bordes duros) */}
+                    <div className="tb-pub-media-row" role="group" aria-label="Medio">
+                        {MEDIA_OPTIONS.map(({ id, label, icono: Icono }) => (
+                            <button
+                                key={id}
+                                type="button"
+                                className={`tb-pub-media-btn ${mediaKind === id ? 'is-active' : ''}`}
+                                onClick={() => {
+                                    setMediaKind(id)
+                                    setObraElegida(null)
+                                }}
+                            >
+                                <Icono size={13} />
+                                <span>{label}</span>
                             </button>
                         ))}
                     </div>
-                </div>
+                </header>
 
-                {modo !== 'hito' && (
-                    <div className="d-flex flex-wrap align-items-center gap-2">
-                        <span className="ml-label mb-0">Medio:</span>
-                        <div className="tb-chip-picker">
-                            {MEDIA_OPTIONS.map(({ id, label, icono: Icono }) => (
-                                <button
-                                    key={id}
-                                    type="button"
-                                    className={`tb-picker-chip d-inline-flex align-items-center gap-1 ${mediaKind === id ? 'is-selected' : ''}`}
-                                    onClick={() => {
-                                        setMediaKind(id)
-                                        setObraElegida(null)
-                                        setMetaObra(null)
-                                    }}
-                                >
-                                    <Icono size={12} /> {label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
+                {/* MODO: RECOMENDAR */}
                 {modo === 'recomendar' && (
-                    <>
+                    <div className="tb-pub-fields">
                         {obraElegida ? (
-                            <div className="tb-elegido">
+                            <div className="tb-pub-selected-card">
                                 <img src={obraElegida.imagenUrl} alt="" onError={alFallarPoster} />
                                 <div className="flex-grow-1" style={{ minWidth: 0 }}>
                                     <div className="fw-semibold text-white text-truncate">{obraElegida.titulo}</div>
-                                    <div className="small">{obraElegida.generos.slice(0, 3).join(' · ')}</div>
+                                    <div className="small text-secondary text-truncate">
+                                        {obraElegida.generos.slice(0, 3).join(' · ') || 'Obra seleccionada'}
+                                    </div>
                                 </div>
-                                <button type="button" className="ml-icon-btn" onClick={() => setObraElegida(null)} aria-label="Elegir otra obra">
+                                <button
+                                    type="button"
+                                    className="tb-pub-clear-btn"
+                                    onClick={() => setObraElegida(null)}
+                                    aria-label="Elegir otra obra"
+                                >
                                     <X size={16} />
                                 </button>
                             </div>
                         ) : (
-                            <div>
-                                <label className="ml-label" htmlFor="tb-buscar">¿Qué {mediaNoun} recomiendas?</label>
-                                <div className="ml-buscador">
+                            <div className="tb-pub-field">
+                                <label className="tb-pub-label" htmlFor="tb-buscar">
+                                    ¿Qué {mediaNoun} recomiendas?
+                                </label>
+                                <div className="tb-pub-search">
                                     <Search size={16} />
                                     <input
                                         id="tb-buscar"
                                         data-autofocus
-                                        className="ml-input"
-                                        placeholder={`Escribe al menos 2 letras para buscar ${mediaNoun}…`}
+                                        className="tb-pub-input"
+                                        placeholder={`Buscar ${mediaNoun} por título…`}
                                         value={busqueda}
                                         onChange={(e) => setBusqueda(e.target.value)}
                                     />
                                 </div>
-                                <div className="ml-resultados">
-                                    {resultados.isFetching && <p className="small mb-0 mt-2">Buscando…</p>}
-                                    {resultados.isError && <p className="small mb-0 mt-2">No se pudo buscar en el catálogo.</p>}
-                                    {(resultados.data ?? []).map((r) => (
-                                        <button key={`${r.mediaKind}-${r.malId}`} type="button" className="ml-resultado" onClick={() => setObraElegida(r)}>
-                                            <img src={r.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
-                                            <span style={{ minWidth: 0 }}>
-                                                <span className="d-block fw-semibold text-truncate">{r.titulo}</span>
-                                                <span className="small text-secondary">{r.nota !== null ? `★ ${r.nota}` : 'Sin nota'}</span>
-                                            </span>
-                                        </button>
-                                    ))}
-                                </div>
+                                {(resultados.isFetching || resultados.isError || (resultados.data && resultados.data.length > 0)) && (
+                                    <div className="tb-pub-results">
+                                        {resultados.isFetching && <p className="small text-secondary mb-0 p-2">Buscando…</p>}
+                                        {resultados.isError && <p className="small text-secondary mb-0 p-2">No se pudo buscar en el catálogo.</p>}
+                                        {(resultados.data ?? []).map((r) => (
+                                            <button
+                                                key={`${r.mediaKind}-${r.malId}`}
+                                                type="button"
+                                                className="ml-resultado"
+                                                onClick={() => setObraElegida(r)}
+                                            >
+                                                <img src={r.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
+                                                <span style={{ minWidth: 0 }}>
+                                                    <span className="d-block fw-semibold text-truncate">{r.titulo}</span>
+                                                    <span className="small text-secondary">{r.nota !== null ? `★ ${r.nota}` : 'Sin nota'}</span>
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         )}
-                        <div>
-                            <label className="ml-label" htmlFor="tb-para">Para</label>
-                            <select id="tb-para" className="ml-select w-100" value={destinatario} onChange={(e) => setDestinatario(e.target.value)}>
-                                <option value="">Todos mis amigos (recomendación general)</option>
-                                {amigos.map((f) => (
-                                    <option key={f.id} value={f.username}>
-                                        {f.display_name} (@{f.username})
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label className="ml-label" htmlFor="tb-nota">¿Por qué lo recomiendas?</label>
+
+                        <div className="tb-pub-field">
+                            <div className="tb-pub-label-row">
+                                <label className="tb-pub-label" htmlFor="tb-nota">
+                                    ¿Por qué lo recomiendas?
+                                </label>
+                                <span className="tb-pub-counter">{nota.length}/280</span>
+                            </div>
                             <textarea
                                 id="tb-nota"
-                                className="ml-input w-100"
+                                className="tb-pub-textarea"
                                 rows={3}
                                 maxLength={280}
                                 placeholder="“Te va a enganchar desde el primer capítulo…”"
@@ -448,127 +406,280 @@ function Contenido({
                                 onChange={(e) => setNota(e.target.value)}
                             />
                         </div>
-                    </>
+
+                        <div className="tb-pub-field">
+                            <label className="tb-pub-label" htmlFor="tb-para">
+                                Destinatario
+                            </label>
+                            <select
+                                id="tb-para"
+                                className="tb-pub-select"
+                                value={destinatario}
+                                onChange={(e) => setDestinatario(e.target.value)}
+                            >
+                                <option value="">Todos mis amigos (El Tablón)</option>
+                                {amigos.map((f) => (
+                                    <option key={f.id} value={f.username}>
+                                        {f.display_name} (@{f.username})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
                 )}
 
+                {/* MODO: PEDIR SUGERENCIA */}
                 {modo === 'buscar' && (
-                    <>
-                        <div>
-                            <label className="ml-label" htmlFor="tb-pedido">¿Qué {mediaNoun} estás buscando?</label>
+                    <div className="tb-pub-fields">
+                        <div className="tb-pub-field">
+                            <div className="tb-pub-label-row">
+                                <label className="tb-pub-label" htmlFor="tb-pedido">
+                                    ¿Qué {mediaNoun} estás buscando?
+                                </label>
+                                <span className="tb-pub-counter">{pedido.length}/280</span>
+                            </div>
                             <textarea
                                 id="tb-pedido"
                                 data-autofocus
-                                className="ml-input w-100"
+                                className="tb-pub-textarea"
                                 rows={3}
                                 maxLength={280}
-                                placeholder="Algo de misterio oscuro, con giros inesperados…"
+                                placeholder="Ej. Algo de misterio oscuro, con giros inesperados y personajes memorables…"
                                 value={pedido}
                                 onChange={(e) => setPedido(e.target.value)}
                             />
                         </div>
 
-                        <div>
-                            <div className="d-flex align-items-center justify-content-between mb-1.5">
-                                <span className="ml-label mb-0">Géneros (opcional · máx. 5)</span>
-                                {generosSeleccionados.length > 0 && (
-                                    <span className="small text-secondary" style={{ fontSize: '0.72rem' }}>
-                                        {generosSeleccionados.length}/5 seleccionados
-                                    </span>
-                                )}
-                            </div>
-                            <div className="tb-chip-picker">
-                                {GENEROS_SUGERIDOS.map((g) => (
-                                    <button
-                                        key={g}
-                                        type="button"
-                                        onClick={() => toggleGenero(g)}
-                                        className={`tb-picker-chip ${generosSeleccionados.includes(g) ? 'is-selected' : ''}`}
-                                    >
+                        {/* Resumen compacto de opcionales seleccionados */}
+                        {(generosSeleccionados.length > 0 || tagsSeleccionados.length > 0 || referenciasAnimes.length > 0) && (
+                            <div className="tb-pub-active-pills">
+                                {generosSeleccionados.map((g) => (
+                                    <span key={`g-${g}`} className="tb-pub-pill tb-pub-pill-genre">
                                         {g}
-                                    </button>
+                                        <button type="button" onClick={() => toggleGenero(g)} aria-label={`Quitar ${g}`}>
+                                            <X size={11} />
+                                        </button>
+                                    </span>
+                                ))}
+                                {tagsSeleccionados.map((t) => (
+                                    <span key={`t-${t}`} className="tb-pub-pill tb-pub-pill-tag">
+                                        #{t}
+                                        <button type="button" onClick={() => toggleTag(t)} aria-label={`Quitar tag ${t}`}>
+                                            <X size={11} />
+                                        </button>
+                                    </span>
+                                ))}
+                                {referenciasAnimes.map((r) => (
+                                    <span key={`r-${r.mediaKind}-${r.malId}`} className="tb-pub-pill tb-pub-pill-ref">
+                                        Parecido a {r.titulo}
+                                        <button
+                                            type="button"
+                                            onClick={() => setReferenciasAnimes((prev) => prev.filter((x) => x.malId !== r.malId))}
+                                            aria-label={`Quitar ${r.titulo}`}
+                                        >
+                                            <X size={11} />
+                                        </button>
+                                    </span>
                                 ))}
                             </div>
+                        )}
+
+                        {/* Botones desplegables para opcionales (sin saturar la pantalla) */}
+                        <div className="tb-pub-extras-bar">
+                            <button
+                                type="button"
+                                className={`tb-pub-extra-trigger ${extraPanel === 'generos' ? 'is-open' : ''}`}
+                                onClick={() => setExtraPanel((prev) => (prev === 'generos' ? null : 'generos'))}
+                            >
+                                <Sparkles size={13} />
+                                <span>Géneros</span>
+                                {generosSeleccionados.length > 0 && (
+                                    <span className="tb-pub-extra-count">{generosSeleccionados.length}</span>
+                                )}
+                            </button>
+                            <button
+                                type="button"
+                                className={`tb-pub-extra-trigger ${extraPanel === 'tags' ? 'is-open' : ''}`}
+                                onClick={() => setExtraPanel((prev) => (prev === 'tags' ? null : 'tags'))}
+                            >
+                                <Tag size={13} />
+                                <span>Tags</span>
+                                {tagsSeleccionados.length > 0 && (
+                                    <span className="tb-pub-extra-count">{tagsSeleccionados.length}</span>
+                                )}
+                            </button>
+                            <button
+                                type="button"
+                                className={`tb-pub-extra-trigger ${extraPanel === 'ref' ? 'is-open' : ''}`}
+                                onClick={() => setExtraPanel((prev) => (prev === 'ref' ? null : 'ref'))}
+                            >
+                                <Plus size={13} />
+                                <span>Parecido a</span>
+                                {referenciasAnimes.length > 0 && (
+                                    <span className="tb-pub-extra-count">{referenciasAnimes.length}</span>
+                                )}
+                            </button>
                         </div>
 
-                        <div>
-                            <span className="ml-label mb-1">Tags (opcional · máx. 6)</span>
-                            {tagsSeleccionados.length > 0 && (
-                                <div className="d-flex flex-wrap gap-1.5 mb-2">
-                                    {tagsSeleccionados.map((t) => (
-                                        <span key={t} className="tb-tag-selected">
-                                            <Tag size={11} />
-                                            <span>#{t}</span>
-                                            <button type="button" onClick={() => toggleTag(t)} aria-label={`Quitar tag ${t}`}>
-                                                <X size={11} />
-                                            </button>
-                                        </span>
+                        {extraPanel === 'generos' && (
+                            <div className="tb-pub-extra-drawer">
+                                <div className="tb-pub-label-row mb-2">
+                                    <span className="tb-pub-label mb-0">Elige hasta 5 géneros</span>
+                                    <span className="tb-pub-counter">{generosSeleccionados.length}/5</span>
+                                </div>
+                                <div className="tb-pub-genre-grid">
+                                    {GENEROS_SUGERIDOS.map((g) => (
+                                        <button
+                                            key={g}
+                                            type="button"
+                                            onClick={() => toggleGenero(g)}
+                                            className={`tb-pub-genre-btn ${generosSeleccionados.includes(g) ? 'is-selected' : ''}`}
+                                        >
+                                            {g}
+                                        </button>
                                     ))}
                                 </div>
-                            )}
-                            {tagsSeleccionados.length < 6 && (
-                                <div className="position-relative">
-                                    <div className="ml-buscador">
-                                        <Search size={15} />
-                                        <input
-                                            type="text"
-                                            className="ml-input"
-                                            maxLength={40}
-                                            placeholder="Escribe en español o inglés (ej: venganza, tiempo, dungeon)…"
-                                            value={tagInput}
-                                            onChange={(e) => setTagInput(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter' && sugerenciasTag.length > 0) {
-                                                    e.preventDefault()
-                                                    agregarTagRegistrado(sugerenciasTag[0].name)
-                                                }
-                                            }}
-                                        />
-                                    </div>
-                                    {tagInput.trim().length > 0 && (
-                                        <div className="tb-tag-autocomplete" role="listbox" aria-label="Sugerencias de tags">
-                                            {sugerenciasTag.length > 0 ? (
-                                                sugerenciasTag.map((sug) => (
-                                                    <button
-                                                        key={sug.name}
-                                                        type="button"
-                                                        role="option"
-                                                        className="tb-tag-suggestion-item"
-                                                        onClick={() => agregarTagRegistrado(sug.name)}
-                                                    >
-                                                        <div className="tb-tag-suggestion-top">
-                                                            <span className="tb-tag-suggestion-name">#{sug.name}</span>
-                                                            {sug.spanishLabel && sug.spanishLabel.toLowerCase() !== sug.name.toLowerCase() && (
-                                                                <span className="tb-tag-suggestion-es">{sug.spanishLabel}</span>
-                                                            )}
-                                                        </div>
-                                                        <span className="tb-tag-suggestion-desc">{sug.description}</span>
-                                                    </button>
-                                                ))
-                                            ) : (
-                                                <div className="tb-tag-suggestion-empty">
-                                                    Sin tags registrados que coincidan con “{tagInput.trim()}”.
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
+                            </div>
+                        )}
+
+                        {extraPanel === 'tags' && (
+                            <div className="tb-pub-extra-drawer">
+                                <div className="tb-pub-label-row mb-2">
+                                    <span className="tb-pub-label mb-0">Añade hasta 6 tags temáticos</span>
+                                    <span className="tb-pub-counter">{tagsSeleccionados.length}/6</span>
                                 </div>
-                            )}
+                                {tagsSeleccionados.length < 6 && (
+                                    <div className="position-relative">
+                                        <div className="tb-pub-search">
+                                            <Search size={15} />
+                                            <input
+                                                type="text"
+                                                className="tb-pub-input"
+                                                maxLength={40}
+                                                placeholder="Ej: venganza, viajes en el tiempo, dungeon…"
+                                                value={tagInput}
+                                                onChange={(e) => setTagInput(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter' && sugerenciasTag.length > 0) {
+                                                        e.preventDefault()
+                                                        agregarTagRegistrado(sugerenciasTag[0].name)
+                                                    }
+                                                }}
+                                            />
+                                        </div>
+                                        {tagInput.trim().length > 0 && (
+                                            <div className="tb-tag-autocomplete" role="listbox" aria-label="Sugerencias de tags">
+                                                {sugerenciasTag.length > 0 ? (
+                                                    sugerenciasTag.map((sug) => (
+                                                        <button
+                                                            key={sug.name}
+                                                            type="button"
+                                                            role="option"
+                                                            className="tb-tag-suggestion-item"
+                                                            onClick={() => agregarTagRegistrado(sug.name)}
+                                                        >
+                                                            <div className="tb-tag-suggestion-top">
+                                                                <span className="tb-tag-suggestion-name">#{sug.name}</span>
+                                                                {sug.spanishLabel && sug.spanishLabel.toLowerCase() !== sug.name.toLowerCase() && (
+                                                                    <span className="tb-tag-suggestion-es">{sug.spanishLabel}</span>
+                                                                )}
+                                                            </div>
+                                                            <span className="tb-tag-suggestion-desc">{sug.description}</span>
+                                                        </button>
+                                                    ))
+                                                ) : (
+                                                    <div className="tb-tag-suggestion-empty">
+                                                        Sin tags registrados que coincidan con “{tagInput.trim()}”.
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {extraPanel === 'ref' && (
+                            <div className="tb-pub-extra-drawer">
+                                <div className="tb-pub-label-row mb-2">
+                                    <label className="tb-pub-label mb-0" htmlFor="tb-ref">
+                                        Obras de referencia (máx. 3)
+                                    </label>
+                                    <span className="tb-pub-counter">{referenciasAnimes.length}/3</span>
+                                </div>
+                                {referenciasAnimes.length < 3 && (
+                                    <>
+                                        <div className="tb-pub-search">
+                                            <Search size={15} />
+                                            <input
+                                                id="tb-ref"
+                                                className="tb-pub-input"
+                                                placeholder={`Busca un ${mediaNoun} similar…`}
+                                                value={busquedaRef}
+                                                onChange={(e) => setBusquedaRef(e.target.value)}
+                                            />
+                                        </div>
+                                        {resultadosRef.data && resultadosRef.data.length > 0 && (
+                                            <div className="tb-pub-results">
+                                                {resultadosRef.data.map((r) => (
+                                                    <button
+                                                        key={`${r.mediaKind}-${r.malId}`}
+                                                        type="button"
+                                                        className="ml-resultado"
+                                                        onClick={() => agregarReferenciaAnime(r)}
+                                                    >
+                                                        <img src={r.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
+                                                        <span className="d-block fw-semibold text-truncate">{r.titulo}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* MODO: ENCUESTA */}
+                {modo === 'encuesta' && (
+                    <div className="tb-pub-fields">
+                        <div className="tb-pub-field">
+                            <div className="tb-pub-label-row">
+                                <label className="tb-pub-label" htmlFor="tb-pregunta">
+                                    Pregunta para tus amigos
+                                </label>
+                                <span className="tb-pub-counter">{pregunta.length}/160</span>
+                            </div>
+                            <input
+                                id="tb-pregunta"
+                                data-autofocus
+                                className="tb-pub-input"
+                                maxLength={160}
+                                placeholder="Ej: ¿Qué deberíamos ver o leer primero?"
+                                value={pregunta}
+                                onChange={(e) => setPregunta(e.target.value)}
+                            />
                         </div>
 
-                        <div>
-                            <label className="ml-label mb-1" htmlFor="tb-ref">Parecido a (opcional · máx. 3 obras)</label>
-                            {referenciasAnimes.length > 0 && (
-                                <div className="d-flex flex-column gap-1.5 mb-2">
-                                    {referenciasAnimes.map((refObra) => (
-                                        <div key={`${refObra.mediaKind}-${refObra.malId}`} className="tb-elegido">
-                                            <img src={refObra.imagenUrl} alt="" onError={alFallarPoster} />
-                                            <div className="flex-grow-1" style={{ minWidth: 0 }}>
-                                                <div className="fw-semibold text-white text-truncate">{refObra.titulo}</div>
-                                            </div>
+                        <div className="tb-pub-field">
+                            <div className="tb-pub-label-row">
+                                <span className="tb-pub-label">Opciones (mín. 2, máx. 4)</span>
+                                <span className="tb-pub-counter">{opcionesAnime.length}/4</span>
+                            </div>
+
+                            {opcionesAnime.length > 0 && (
+                                <div className="d-flex flex-column gap-2 mb-2">
+                                    {opcionesAnime.map((op, idx) => (
+                                        <div key={`${op.mediaKind}-${op.malId}`} className="tb-pub-selected-card">
+                                            <span className="tb-opcion-num">#{idx + 1}</span>
+                                            <img src={op.imagenUrl} alt="" onError={alFallarPoster} />
+                                            <div className="flex-grow-1 fw-semibold text-white text-truncate">{op.titulo}</div>
                                             <button
                                                 type="button"
-                                                className="ml-icon-btn"
-                                                onClick={() => setReferenciasAnimes((prev) => prev.filter((x) => x.malId !== refObra.malId))}
+                                                className="tb-pub-clear-btn"
+                                                onClick={() => setOpcionesAnime((prev) => prev.filter((x) => x.malId !== op.malId))}
+                                                aria-label={`Quitar opción ${op.titulo}`}
                                             >
                                                 <X size={15} />
                                             </button>
@@ -576,232 +687,52 @@ function Contenido({
                                     ))}
                                 </div>
                             )}
-                            {referenciasAnimes.length < 3 && (
-                                <div>
-                                    <div className="ml-buscador">
-                                        <Search size={15} />
-                                        <input
-                                            id="tb-ref"
-                                            className="ml-input"
-                                            placeholder={`Busca un ${mediaNoun} de referencia…`}
-                                            value={busquedaRef}
-                                            onChange={(e) => setBusquedaRef(e.target.value)}
-                                        />
-                                    </div>
-                                    <div className="ml-resultados">
-                                        {(resultadosRef.data ?? []).map((r) => (
-                                            <button key={`${r.mediaKind}-${r.malId}`} type="button" className="ml-resultado" onClick={() => agregarReferenciaAnime(r)}>
-                                                <img src={r.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
-                                                <span className="d-block fw-semibold text-truncate">{r.titulo}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </>
-                )}
 
-                {modo === 'encuesta' && (
-                    <>
-                        <div>
-                            <label className="ml-label" htmlFor="tb-pregunta">Pregunta para tus amigos</label>
-                            <input
-                                id="tb-pregunta"
-                                data-autofocus
-                                className="ml-input w-100"
-                                maxLength={160}
-                                placeholder="Ej: ¿Qué deberíamos leer o ver primero?"
-                                value={pregunta}
-                                onChange={(e) => setPregunta(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="d-flex flex-column gap-2">
-                            <span className="ml-label mb-0">Opciones (mín. 2, máx. 4) — {opcionesAnime.length}/4</span>
-                            {opcionesAnime.map((op, idx) => (
-                                <div key={`${op.mediaKind}-${op.malId}`} className="tb-elegido">
-                                    <span className="tb-opcion-num">#{idx + 1}</span>
-                                    <img src={op.imagenUrl} alt="" onError={alFallarPoster} />
-                                    <div className="flex-grow-1 fw-semibold text-white text-truncate">{op.titulo}</div>
-                                    <button
-                                        type="button"
-                                        className="ml-icon-btn"
-                                        onClick={() => setOpcionesAnime((prev) => prev.filter((x) => x.malId !== op.malId))}
-                                    >
-                                        <X size={15} />
-                                    </button>
-                                </div>
-                            ))}
                             {opcionesAnime.length < 4 && (
-                                <div>
-                                    <div className="ml-buscador">
+                                <>
+                                    <div className="tb-pub-search">
                                         <Search size={16} />
                                         <input
                                             id="tb-buscar-encuesta"
-                                            className="ml-input"
+                                            className="tb-pub-input"
                                             placeholder={`Buscar ${mediaNoun} para opción ${opcionesAnime.length + 1}…`}
                                             value={busquedaEncuesta}
                                             onChange={(e) => setBusquedaEncuesta(e.target.value)}
                                         />
                                     </div>
-                                    <div className="ml-resultados">
-                                        {(resultadosEncuesta.data ?? []).map((r) => (
-                                            <button key={`${r.mediaKind}-${r.malId}`} type="button" className="ml-resultado" onClick={() => agregarOpcionAnime(r)}>
-                                                <img src={r.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
-                                                <span className="d-block fw-semibold text-truncate">{r.titulo}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
+                                    {resultadosEncuesta.data && resultadosEncuesta.data.length > 0 && (
+                                        <div className="tb-pub-results">
+                                            {resultadosEncuesta.data.map((r) => (
+                                                <button
+                                                    key={`${r.mediaKind}-${r.malId}`}
+                                                    type="button"
+                                                    className="ml-resultado"
+                                                    onClick={() => agregarOpcionAnime(r)}
+                                                >
+                                                    <img src={r.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
+                                                    <span className="d-block fw-semibold text-truncate">{r.titulo}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </>
                             )}
                         </div>
-                    </>
+                    </div>
                 )}
 
-                {modo === 'meta' && (
-                    <>
-                        <div>
-                            <label className="ml-label" htmlFor="tb-meta-titulo">Título de la meta grupal</label>
-                            <input
-                                id="tb-meta-titulo"
-                                data-autofocus
-                                className="ml-input w-100"
-                                maxLength={120}
-                                placeholder="Ej: Terminar Solo Leveling antes del domingo"
-                                value={metaTitulo}
-                                onChange={(e) => setMetaTitulo(e.target.value)}
-                            />
-                        </div>
-                        <div className="row g-2">
-                            <div className="col-6">
-                                <label className="ml-label" htmlFor="tb-meta-obj">
-                                    Meta ({mediaKind === 'anime' ? 'episodios' : 'capítulos'})
-                                </label>
-                                <input
-                                    id="tb-meta-obj"
-                                    type="number"
-                                    min={1}
-                                    max={2000}
-                                    className="ml-input w-100"
-                                    value={metaObjetivo}
-                                    onChange={(e) => setMetaObjetivo(e.target.value)}
-                                />
-                            </div>
-                            <div className="col-6">
-                                <label className="ml-label" htmlFor="tb-meta-init">Tu avance actual</label>
-                                <input
-                                    id="tb-meta-init"
-                                    type="number"
-                                    min={0}
-                                    max={2000}
-                                    className="ml-input w-100"
-                                    value={metaInicial}
-                                    onChange={(e) => setMetaInicial(e.target.value)}
-                                />
-                            </div>
-                        </div>
-                        <div>
-                            <label className="ml-label" htmlFor="tb-meta-obra">Obra asociada (opcional)</label>
-                            {metaObra ? (
-                                <div className="tb-elegido">
-                                    <img src={metaObra.imagenUrl} alt="" onError={alFallarPoster} />
-                                    <div className="flex-grow-1 fw-semibold text-white text-truncate">{metaObra.titulo}</div>
-                                    <button type="button" className="ml-icon-btn" onClick={() => setMetaObra(null)}>
-                                        <X size={15} />
-                                    </button>
-                                </div>
-                            ) : (
-                                <div>
-                                    <div className="ml-buscador">
-                                        <Search size={15} />
-                                        <input
-                                            id="tb-meta-obra"
-                                            className="ml-input"
-                                            placeholder={`Buscar ${mediaNoun}…`}
-                                            value={busquedaMeta}
-                                            onChange={(e) => setBusquedaMeta(e.target.value)}
-                                        />
-                                    </div>
-                                    <div className="ml-resultados">
-                                        {(resultadosMeta.data ?? []).map((r) => (
-                                            <button key={`${r.mediaKind}-${r.malId}`} type="button" className="ml-resultado" onClick={() => setMetaObra(r)}>
-                                                <img src={r.imagenUrl} alt="" loading="lazy" onError={alFallarPoster} />
-                                                <span className="d-block fw-semibold text-truncate">{r.titulo}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                        <div>
-                            <label className="ml-label" htmlFor="tb-meta-desc">Nota o reglas (opcional)</label>
-                            <textarea
-                                id="tb-meta-desc"
-                                className="ml-input w-100"
-                                rows={2}
-                                maxLength={240}
-                                placeholder="Sin spoilers hasta el viernes…"
-                                value={metaDesc}
-                                onChange={(e) => setMetaDesc(e.target.value)}
-                            />
-                        </div>
-                    </>
+                {error && (
+                    <p className="small mb-0" role="alert" style={{ color: '#f87171' }}>
+                        {error}
+                    </p>
                 )}
-
-                {modo === 'hito' && (
-                    <>
-                        <div>
-                            <label className="ml-label" htmlFor="tb-hito-titulo">Logro o hito</label>
-                            <input
-                                id="tb-hito-titulo"
-                                data-autofocus
-                                className="ml-input w-100"
-                                maxLength={120}
-                                placeholder="Ej: ¡Llegué a 100 capítulos de One Piece!"
-                                value={hitoTitulo}
-                                onChange={(e) => setHitoTitulo(e.target.value)}
-                            />
-                        </div>
-                        <div>
-                            <label className="ml-label" htmlFor="tb-hito-desc">Cuéntale a tus amigos</label>
-                            <textarea
-                                id="tb-hito-desc"
-                                className="ml-input w-100"
-                                rows={3}
-                                maxLength={260}
-                                placeholder="Qué te pareció este arco o cuánto tardaste…"
-                                value={hitoDesc}
-                                onChange={(e) => setHitoDesc(e.target.value)}
-                            />
-                        </div>
-                        <div className="tb-chip-picker">
-                            {(
-                                [
-                                    ['trofeo', 'Trofeo'],
-                                    ['estrella', 'Destacado'],
-                                    ['amistad', 'Con amigos'],
-                                ] as const
-                            ).map(([id, label]) => (
-                                <button
-                                    key={id}
-                                    type="button"
-                                    className={`tb-picker-chip ${hitoIcono === id ? 'is-selected' : ''}`}
-                                    onClick={() => setHitoIcono(id)}
-                                >
-                                    {label}
-                                </button>
-                            ))}
-                        </div>
-                    </>
-                )}
-
-                {error && <p className="small mb-0" role="alert" style={{ color: '#f87171' }}>{error}</p>}
             </div>
 
-            <footer className="ml-dialog-pie">
-                <button type="button" className="ml-btn ml-btn-fantasma" onClick={onCerrar}>Cancelar</button>
-                <button type="submit" className="ml-btn ml-btn-acento" disabled={!listo || enviando}>
+            <footer className="tb-pub-footer">
+                <button type="button" className="tb-pub-cancel" onClick={onCerrar}>
+                    Cancelar
+                </button>
+                <button type="submit" className="ml-btn ml-btn-acento px-4" disabled={!listo || enviando}>
                     <Send size={15} /> {enviando ? 'Publicando…' : 'Publicar'}
                 </button>
             </footer>

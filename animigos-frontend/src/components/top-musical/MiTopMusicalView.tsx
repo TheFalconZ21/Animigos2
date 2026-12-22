@@ -878,9 +878,8 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                 <>
                     <div className="tm-header">
                         <div>
-                            <h1 className="tm-title">
-                                <Music2 size={24} style={{ color: 'var(--theme-acento, #ff4d7d)' }} /> Mi Top Musical
-                            </h1>
+                            <span className="tm-eyebrow">MI ESPACIO</span>
+                            <h1 className="tm-title">Mi Top Musical</h1>
                             <p className="tm-subtitle">
                                 Crea tus rankings personales de Openings y Endings con fragmentos cronometrados y compártelos en el Tablón Social.
                             </p>

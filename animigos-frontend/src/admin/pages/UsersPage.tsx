@@ -16,7 +16,8 @@ import {
     Trash2,
     ChevronRight,
     Send,
-    History
+    History,
+    UserCog
 } from 'lucide-react'
 import {
     getAdminUsers,
@@ -29,6 +30,7 @@ import {
 import type { AdminUserItem, GrowthResponse } from '../services/adminApi'
 import { AdminSubViewBar, useAdminSubView, type SubViewOption } from '../components/AdminSubViewBar'
 import { AdminCustomWarningModal, type WarningModalTarget } from '../components/AdminCustomWarningModal'
+import { AdminEditUserModal } from '../components/AdminEditUserModal'
 
 type UsersSubView = 'user-directory' | 'demographics' | 'create-user'
 
@@ -41,6 +43,7 @@ export function UsersPage({ onOpenUserHistory }: UsersPageProps = {}) {
     const [growthData, setGrowthData] = useState<GrowthResponse | null>(null)
     const [isLoading, setIsLoading] = useState(true)
     const [warningModalTarget, setWarningModalTarget] = useState<WarningModalTarget | null>(null)
+    const [editingUser, setEditingUser] = useState<AdminUserItem | null>(null)
 
     const [activeSubView, setActiveSubView] = useAdminSubView<UsersSubView>()
     const [focusedTier, setFocusedTier] = useState<'high' | 'medium' | 'low'>('high')
@@ -542,6 +545,15 @@ export function UsersPage({ onOpenUserHistory }: UsersPageProps = {}) {
                                                     <td style={{ color: 'var(--admin-text-secondary)' }}>{u.last_activity}</td>
                                                     <td className="text-end">
                                                         <div className="d-inline-flex flex-wrap justify-content-end align-items-center gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setEditingUser(u)}
+                                                                className="admin-btn admin-btn-secondary d-inline-flex align-items-center gap-1"
+                                                                title="Editar datos, correo, avatar, demografía y preferencias del usuario"
+                                                            >
+                                                                <UserCog size={12} style={{ color: 'var(--admin-emerald)' }} />
+                                                                <span>Editar</span>
+                                                            </button>
                                                             {u.user_type === 'registered' && (
                                                                 <button
                                                                     type="button"
@@ -691,6 +703,15 @@ export function UsersPage({ onOpenUserHistory }: UsersPageProps = {}) {
                                     )
                                 )
                                 setFeedback(res.summaryMessage)
+                                setTimeout(() => setFeedback(null), 3500)
+                            }}
+                        />
+                        <AdminEditUserModal
+                            user={editingUser}
+                            onClose={() => setEditingUser(null)}
+                            onSaved={(updated, msg) => {
+                                setUsers(prev => prev.map(u => (u.id === updated.id ? { ...u, ...updated } : u)))
+                                setFeedback(msg)
                                 setTimeout(() => setFeedback(null), 3500)
                             }}
                         />

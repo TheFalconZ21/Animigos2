@@ -1292,8 +1292,9 @@ def admin_create_user(request):
 def admin_user_detail_or_delete(request, user_id):
     """
     Consulta, modifica integralmente o elimina una cuenta de usuario o miembro de sala.
-    Soporta edición de username, display_name, email, bio, avatar_url, país/ciudad, rol,
-    estado de cuenta, contador de advertencias y restablecimiento de contraseña.
+    Soporta edición de username, display_name, last_name, email, bio, avatar_url,
+    país/región/ciudad/zona horaria, año de nacimiento, género, rol, estado de cuenta,
+    contador de advertencias y preferencias. Por seguridad, excluye contraseñas.
     """
     import re
     from django.contrib.auth.models import User
@@ -1323,6 +1324,39 @@ def admin_user_detail_or_delete(request, user_id):
     if not user_obj and not member_obj:
         return Response({'error': 'Usuario no encontrado'}, status=status.HTTP_404_NOT_FOUND)
 
+    def _serialize_admin_user(u, prof, pref, mod_st):
+        is_adm = u.is_staff or u.is_superuser
+        st_val = 'suspended' if not u.is_active else (mod_st.get('status') or 'active')
+        return {
+            'id': f"user_{u.id}",
+            'raw_id': u.id,
+            'name': prof.display_name or u.first_name or u.username,
+            'last_name': u.last_name or '',
+            'username': f"@{u.username}",
+            'email': u.email or '',
+            'avatar_url': prof.avatar_url or '',
+            'bio': prof.bio or '',
+            'country': prof.country or '',
+            'region': prof.region or '',
+            'city': prof.city or '',
+            'timezone_name': prof.timezone_name or '',
+            'birth_year': prof.birth_year,
+            'gender': prof.gender or '',
+            'auth_provider': 'google' if prof.google_sub else 'email',
+            'experience_level': pref.experience_level or 'intermediate',
+            'preferred_duration': pref.preferred_duration or '12-24',
+            'onboarding_completed': bool(pref.onboarding_completed),
+            'favorite_genres': pref.favorite_genres if isinstance(pref.favorite_genres, list) else [],
+            'disliked_genres': pref.disliked_genres if isinstance(pref.disliked_genres, list) else [],
+            'role': 'owner' if is_adm else 'member',
+            'user_type': 'registered',
+            'status': st_val,
+            'warnings': int(mod_st.get('warnings', 0) or 0),
+            'warnings_history': mod_st.get('warnings_history', []) if isinstance(mod_st.get('warnings_history'), list) else [],
+            'reason': mod_st.get('reason', ''),
+            'joined_at': u.date_joined.strftime('%Y-%m-%d %H:%M'),
+        }
+
     if request.method == 'DELETE':
         if user_obj:
             if request.user and request.user.is_authenticated and user_obj.id == request.user.id:
@@ -1344,32 +1378,17 @@ def admin_user_detail_or_delete(request, user_id):
             prefs, _ = UserPreferences.objects.get_or_create(profile=profile)
             ps = prefs.privacy_settings if isinstance(prefs.privacy_settings, dict) else {}
             mod_state = ps.get('moderation', {}) if isinstance(ps.get('moderation'), dict) else {}
-            is_admin = user_obj.is_staff or user_obj.is_superuser
-            mod_status = 'suspended' if not user_obj.is_active else (mod_state.get('status') or 'active')
-            return Response({
-                'user': {
-                    'id': f"user_{user_obj.id}",
-                    'raw_id': user_obj.id,
-                    'name': profile.display_name or user_obj.first_name or user_obj.username,
-                    'username': f"@{user_obj.username}",
-                    'email': user_obj.email or '',
-                    'avatar_url': profile.avatar_url or '',
-                    'bio': profile.bio or '',
-                    'country': profile.country or '',
-                    'city': profile.city or '',
-                    'role': 'owner' if is_admin else 'member',
-                    'user_type': 'registered',
-                    'status': mod_status,
-                    'warnings': int(mod_state.get('warnings', 0) or 0),
-                    'warnings_history': mod_state.get('warnings_history', []) if isinstance(mod_state.get('warnings_history'), list) else [],
-                    'reason': mod_state.get('reason', ''),
-                    'joined_at': user_obj.date_joined.strftime('%Y-%m-%d %H:%M'),
-                }
-            })
+            return Response({'user': _serialize_admin_user(user_obj, profile, prefs, mod_state)})
         return Response({'status': 'ok'})
 
     if request.method == 'PATCH':
         data = request.data or {}
+        if 'password' in data and str(data.get('password') or '').strip():
+            return Response(
+                {'error': 'Por seguridad, las contraseñas no pueden modificarse desde el panel de administración.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         if user_obj:
             profile, _ = Profile.objects.get_or_create(
                 user=user_obj,
@@ -1393,6 +1412,8 @@ def admin_user_detail_or_delete(request, user_id):
 
             if 'email' in data and data['email'] is not None:
                 new_email = str(data['email']).strip()
+                if new_email and not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', new_email):
+                    return Response({'error': 'El formato del correo electrónico no es válido.'}, status=status.HTTP_400_BAD_REQUEST)
                 if new_email and User.objects.filter(email__iexact=new_email).exclude(id=user_obj.id).exists():
                     return Response({'error': f"El correo '{new_email}' ya está asociado a otra cuenta."}, status=status.HTTP_400_BAD_REQUEST)
                 user_obj.email = new_email
@@ -1402,6 +1423,9 @@ def admin_user_detail_or_delete(request, user_id):
                 if clean_disp:
                     user_obj.first_name = clean_disp[:150]
                     profile.display_name = clean_disp[:100]
+
+            if 'last_name' in data and data['last_name'] is not None:
+                user_obj.last_name = str(data['last_name']).strip()[:150]
 
             if 'role' in data and data['role'] is not None:
                 is_admin = str(data['role']).lower() in ('admin', 'owner')
@@ -1420,12 +1444,6 @@ def admin_user_detail_or_delete(request, user_id):
                     user_obj.is_active = True
                     mod_state['status'] = next_st
 
-            if 'password' in data and str(data.get('password') or '').strip():
-                raw_pw = str(data['password']).strip()
-                if len(raw_pw) < 6:
-                    return Response({'error': 'La nueva contraseña debe tener al menos 6 caracteres.'}, status=status.HTTP_400_BAD_REQUEST)
-                user_obj.set_password(raw_pw)
-
             user_obj.save()
 
             if 'bio' in data and data['bio'] is not None:
@@ -1438,10 +1456,48 @@ def admin_user_detail_or_delete(request, user_id):
 
             if 'country' in data and data['country'] is not None:
                 profile.country = str(data['country']).strip()[:80]
+            if 'region' in data and data['region'] is not None:
+                profile.region = str(data['region']).strip()[:100]
             if 'city' in data and data['city'] is not None:
                 profile.city = str(data['city']).strip()[:100]
+            if 'timezone_name' in data and data['timezone_name'] is not None:
+                profile.timezone_name = str(data['timezone_name']).strip()[:64]
+            if 'gender' in data and data['gender'] is not None:
+                profile.gender = str(data['gender']).strip()[:32]
+            if 'birth_year' in data:
+                raw_by = data.get('birth_year')
+                if raw_by in (None, ''):
+                    profile.birth_year = None
+                else:
+                    try:
+                        by_int = int(raw_by)
+                        if 1920 <= by_int <= timezone.now().year:
+                            profile.birth_year = by_int
+                        else:
+                            return Response({'error': 'Año de nacimiento fuera de rango válido (1920–actual).'}, status=status.HTTP_400_BAD_REQUEST)
+                    except (ValueError, TypeError):
+                        return Response({'error': 'Año de nacimiento inválido.'}, status=status.HTTP_400_BAD_REQUEST)
 
             profile.save()
+
+            pref_update_fields = ['privacy_settings']
+            if 'experience_level' in data and data['experience_level'] is not None:
+                exp_val = str(data['experience_level']).strip().lower()
+                if exp_val in ('beginner', 'intermediate', 'expert'):
+                    prefs.experience_level = exp_val
+                    pref_update_fields.append('experience_level')
+            if 'preferred_duration' in data and data['preferred_duration'] is not None:
+                prefs.preferred_duration = str(data['preferred_duration']).strip()[:30]
+                pref_update_fields.append('preferred_duration')
+            if 'onboarding_completed' in data and data['onboarding_completed'] is not None:
+                prefs.onboarding_completed = bool(data['onboarding_completed'])
+                pref_update_fields.append('onboarding_completed')
+            if 'favorite_genres' in data and isinstance(data['favorite_genres'], list):
+                prefs.favorite_genres = [str(g).strip() for g in data['favorite_genres'] if str(g).strip()][:25]
+                pref_update_fields.append('favorite_genres')
+            if 'disliked_genres' in data and isinstance(data['disliked_genres'], list):
+                prefs.disliked_genres = [str(g).strip() for g in data['disliked_genres'] if str(g).strip()][:25]
+                pref_update_fields.append('disliked_genres')
 
             if 'warnings' in data and data['warnings'] is not None:
                 try:
@@ -1460,30 +1516,12 @@ def admin_user_detail_or_delete(request, user_id):
             mod_state['updated_at'] = timezone.now().isoformat()
             ps['moderation'] = mod_state
             prefs.privacy_settings = ps
-            prefs.save(update_fields=['privacy_settings'])
+            prefs.save(update_fields=list(dict.fromkeys(pref_update_fields)))
 
-            is_admin = user_obj.is_staff or user_obj.is_superuser
-            final_status = 'suspended' if not user_obj.is_active else (mod_state.get('status') or 'active')
             return Response({
                 'status': 'updated',
                 'message': f"Datos de @{user_obj.username} actualizados correctamente.",
-                'user': {
-                    'id': f"user_{user_obj.id}",
-                    'raw_id': user_obj.id,
-                    'name': profile.display_name or user_obj.first_name or user_obj.username,
-                    'username': f"@{user_obj.username}",
-                    'email': user_obj.email or '',
-                    'avatar_url': profile.avatar_url or '',
-                    'bio': profile.bio or '',
-                    'country': profile.country or '',
-                    'city': profile.city or '',
-                    'role': 'owner' if is_admin else 'member',
-                    'user_type': 'registered',
-                    'status': final_status,
-                    'warnings': int(mod_state.get('warnings', 0) or 0),
-                    'warnings_history': mod_state.get('warnings_history', []) if isinstance(mod_state.get('warnings_history'), list) else [],
-                    'reason': mod_state.get('reason', ''),
-                }
+                'user': _serialize_admin_user(user_obj, profile, prefs, mod_state),
             })
         elif member_obj:
             if 'name' in data and str(data['name']).strip():

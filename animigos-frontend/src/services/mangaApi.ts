@@ -271,6 +271,11 @@ export interface MangaAgendaItem {
     latest_chapter: string
     known_total_chapters: number | null
     pending_chapters: number
+    volumes_read?: number
+    known_total_volumes?: number | null
+    pending_volumes?: number
+    estimated_hours_min?: number
+    estimated_hours_max?: number
     estimated_minutes: number
     latest_chapter_at: string | null
     release_weekday: number | null
@@ -279,6 +284,9 @@ export interface MangaAgendaItem {
 export interface MangaAgendaResponse {
     total_following: number
     total_pending_chapters: number
+    total_pending_volumes?: number
+    estimated_hours_min?: number
+    estimated_hours_max?: number
     estimated_catchup_minutes: number
     items: MangaAgendaItem[]
 }

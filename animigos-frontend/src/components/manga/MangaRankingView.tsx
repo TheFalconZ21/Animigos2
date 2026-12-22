@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Globe, Loader2, Search, Trophy, Users } from 'lucide-react'
+import { Globe, Loader2, Search, Users } from 'lucide-react'
 import { fetchMangaRanking, type MangaRankingResponse } from '../../services/mangaApi'
 import { getUserTier } from '../../utils/userTiers'
 import { resolveMediaUrl } from '../../utils/mediaUrl'
@@ -57,8 +57,7 @@ export const MangaRankingView: React.FC<MangaRankingViewProps> = ({ mode = 'mang
                 <div>
                     <div className="ranking-eyebrow">CLASIFICACIÓN DE LA COMUNIDAD</div>
                     <h1 className="ranking-title">
-                        <Trophy size={24} style={{ color: isNovel ? '#f59e0b' : '#10b981' }} />
-                        <span>{isNovel ? 'Ranking de Novelas Ligeras' : 'Ranking de Manga & Manhwa'}</span>
+                        {isNovel ? 'Ranking de Novelas Ligeras' : 'Ranking de Manga & Manhwa'}
                     </h1>
                     <p className="ranking-subtitle">
                         {isNovel

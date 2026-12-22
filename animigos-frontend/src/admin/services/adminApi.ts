@@ -299,6 +299,12 @@ export interface AdminUserItem {
   timezone_name?: string;
   birth_year?: number | null;
   gender?: string;
+  last_name?: string;
+  experience_level?: 'beginner' | 'intermediate' | 'expert' | string;
+  preferred_duration?: string;
+  onboarding_completed?: boolean;
+  favorite_genres?: string[];
+  disliked_genres?: string[];
   joined_at: string;
   last_activity: string;
 }
@@ -718,15 +724,24 @@ export interface AdminUpdateUserPayload {
   status?: 'active' | 'warned' | 'suspended';
   email?: string;
   name?: string;
+  last_name?: string;
   username?: string;
   bio?: string;
   avatar_url?: string;
   reset_avatar?: boolean;
   country?: string;
+  region?: string;
   city?: string;
+  timezone_name?: string;
+  birth_year?: number | null;
+  gender?: string;
+  experience_level?: 'beginner' | 'intermediate' | 'expert';
+  preferred_duration?: string;
+  onboarding_completed?: boolean;
+  favorite_genres?: string[];
+  disliked_genres?: string[];
   warnings?: number;
   reason?: string;
-  password?: string;
 }
 
 export async function getAdminUserDetail(

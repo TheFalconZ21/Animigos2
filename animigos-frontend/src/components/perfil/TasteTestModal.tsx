@@ -264,6 +264,7 @@ export const TasteTestModal: React.FC<TasteTestModalProps> = ({
     )
 
     // Paso 2: Tropos y Géneros
+    const [tropeIndex, setTropeIndex] = useState(0)
     const [selectedTropes, setSelectedTropes] = useState<string[]>(
         initialAnswers?.tropes?.length ? initialAnswers.tropes : ['mastermind', 'dark_fantasy']
     )
@@ -875,43 +876,278 @@ export const TasteTestModal: React.FC<TasteTestModalProps> = ({
                    ========================================================= */}
                 {step === 2 && (
                     <div className="doki-wiz-panel">
-                        <div className="doki-wiz-section-title">
-                            <Flame size={17} />
-                            <span>
-                                2A. Tropos Narrativos Favoritos ({selectedTropes.length}/4)
+                        <div
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.75rem',
+                                marginBottom: '0.25rem',
+                            }}
+                        >
+                            <div className="doki-wiz-section-title" style={{ marginBottom: 0 }}>
+                                <Flame size={17} />
+                                <span>
+                                    2A. Tropos Narrativos Favoritos ({selectedTropes.length}/4)
+                                </span>
+                            </div>
+                            <span
+                                style={{
+                                    fontSize: '0.74rem',
+                                    fontWeight: 600,
+                                    color: '#a1a1aa',
+                                    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                                    padding: '2px 10px',
+                                    borderRadius: '999px',
+                                }}
+                            >
+                                {tropeIndex + 1} / {TROPE_OPTIONS.length}
                             </span>
                         </div>
                         <p className="doki-wiz-section-sub">
-                            Selecciona hasta 4 dinámicas de historia que te atrapen:
+                            Navega con las flechas y haz clic en la tarjeta para elegir hasta 4 dinámicas:
                         </p>
 
-                        <div className="row g-2 mb-4">
-                            {TROPE_OPTIONS.map((trope) => {
-                                const active = selectedTropes.includes(trope.id)
-                                return (
-                                    <div key={trope.id} className="col-12 col-md-6">
+                        {(() => {
+                            const currentTrope = TROPE_OPTIONS[tropeIndex] || TROPE_OPTIONS[0]
+                            const isActive = selectedTropes.includes(currentTrope.id)
+                            const limitReached = !isActive && selectedTropes.length >= 4
+                            const goPrev = () =>
+                                setTropeIndex(
+                                    (prev) =>
+                                        (prev - 1 + TROPE_OPTIONS.length) % TROPE_OPTIONS.length
+                                )
+                            const goNext = () =>
+                                setTropeIndex((prev) => (prev + 1) % TROPE_OPTIONS.length)
+
+                            return (
+                                <div style={{ marginBottom: '1.5rem' }}>
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '0.65rem',
+                                        }}
+                                    >
                                         <button
                                             type="button"
-                                            onClick={() => toggleTrope(trope.id)}
-                                            className={`doki-wiz-choice-card ${active ? 'active' : ''}`}
+                                            onClick={goPrev}
+                                            aria-label="Tropo anterior"
+                                            title="Anterior"
+                                            style={{
+                                                width: 38,
+                                                height: 38,
+                                                borderRadius: '50%',
+                                                backgroundColor: '#18181f',
+                                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                                                color: '#e4e4e7',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                flexShrink: 0,
+                                                cursor: 'pointer',
+                                                transition: 'background 0.15s ease, border-color 0.15s ease',
+                                            }}
                                         >
-                                            <div className="d-flex align-items-center justify-content-between mb-1">
-                                                <span className="fw-bold small text-white">
-                                                    {trope.label}
-                                                </span>
-                                                {active && <Check size={15} />}
+                                            <ChevronLeft size={18} />
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            disabled={limitReached}
+                                            onClick={() => toggleTrope(currentTrope.id)}
+                                            className={`doki-wiz-choice-card ${isActive ? 'active' : ''}`}
+                                            style={{
+                                                flex: 1,
+                                                height: 'auto',
+                                                padding: '1rem 1.2rem',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: '1rem',
+                                                textAlign: 'left',
+                                                cursor: limitReached ? 'not-allowed' : 'pointer',
+                                                opacity: limitReached ? 0.65 : 1,
+                                            }}
+                                        >
+                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                                <div
+                                                    style={{
+                                                        fontWeight: 700,
+                                                        fontSize: '0.96rem',
+                                                        color: '#ffffff',
+                                                        marginBottom: '0.25rem',
+                                                        lineHeight: 1.3,
+                                                    }}
+                                                >
+                                                    {currentTrope.label}
+                                                </div>
+                                                <p
+                                                    style={{
+                                                        margin: 0,
+                                                        fontSize: '0.8rem',
+                                                        color: '#a1a1aa',
+                                                        lineHeight: 1.4,
+                                                    }}
+                                                >
+                                                    {currentTrope.desc}
+                                                </p>
                                             </div>
-                                            <p
-                                                className="mb-0 text-secondary"
-                                                style={{ fontSize: '0.75rem' }}
+
+                                            <span
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '5px',
+                                                    padding: '0.4rem 0.85rem',
+                                                    borderRadius: '999px',
+                                                    fontSize: '0.76rem',
+                                                    fontWeight: 700,
+                                                    whiteSpace: 'nowrap',
+                                                    flexShrink: 0,
+                                                    backgroundColor: isActive
+                                                        ? 'var(--theme-acento, #e8508f)'
+                                                        : 'rgba(255, 255, 255, 0.06)',
+                                                    border: isActive
+                                                        ? '1px solid transparent'
+                                                        : '1px solid rgba(255, 255, 255, 0.14)',
+                                                    color: isActive ? '#0b0b10' : '#f4f4f5',
+                                                }}
                                             >
-                                                {trope.desc}
-                                            </p>
+                                                {isActive ? (
+                                                    <>
+                                                        <Check size={13} /> Elegido
+                                                    </>
+                                                ) : limitReached ? (
+                                                    'Límite 4/4'
+                                                ) : (
+                                                    <>
+                                                        <Plus size={13} /> Elegir
+                                                    </>
+                                                )}
+                                            </span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={goNext}
+                                            aria-label="Siguiente tropo"
+                                            title="Siguiente"
+                                            style={{
+                                                width: 38,
+                                                height: 38,
+                                                borderRadius: '50%',
+                                                backgroundColor: '#18181f',
+                                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                                                color: '#e4e4e7',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                flexShrink: 0,
+                                                cursor: 'pointer',
+                                                transition: 'background 0.15s ease, border-color 0.15s ease',
+                                            }}
+                                        >
+                                            <ChevronRight size={18} />
                                         </button>
                                     </div>
-                                )
-                            })}
-                        </div>
+
+                                    {/* Puntos de navegación */}
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            justifyContent: 'center',
+                                            alignItems: 'center',
+                                            gap: '6px',
+                                            marginTop: '0.85rem',
+                                        }}
+                                    >
+                                        {TROPE_OPTIONS.map((t, idx) => {
+                                            const isPicked = selectedTropes.includes(t.id)
+                                            const isCurrent = idx === tropeIndex
+                                            return (
+                                                <button
+                                                    key={t.id}
+                                                    type="button"
+                                                    onClick={() => setTropeIndex(idx)}
+                                                    title={t.label}
+                                                    aria-label={`Ver tropo ${idx + 1}: ${t.label}`}
+                                                    style={{
+                                                        width: isCurrent ? 22 : 7,
+                                                        height: 7,
+                                                        borderRadius: 999,
+                                                        border: 'none',
+                                                        padding: 0,
+                                                        cursor: 'pointer',
+                                                        transition: 'all 0.18s ease',
+                                                        backgroundColor: isPicked
+                                                            ? 'var(--theme-acento, #e8508f)'
+                                                            : isCurrent
+                                                              ? '#ffffff'
+                                                              : 'rgba(255, 255, 255, 0.18)',
+                                                    }}
+                                                />
+                                            )
+                                        })}
+                                    </div>
+
+                                    {/* Chips compactos de tropos elegidos */}
+                                    {selectedTropes.length > 0 && (
+                                        <div
+                                            style={{
+                                                display: 'flex',
+                                                flexWrap: 'wrap',
+                                                gap: '8px',
+                                                marginTop: '0.85rem',
+                                            }}
+                                        >
+                                            {selectedTropes.map((id) => {
+                                                const meta = TROPE_OPTIONS.find((t) => t.id === id)
+                                                if (!meta) return null
+                                                return (
+                                                    <span
+                                                        key={id}
+                                                        style={{
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: '6px',
+                                                            padding: '4px 10px',
+                                                            borderRadius: '999px',
+                                                            fontSize: '0.73rem',
+                                                            fontWeight: 600,
+                                                            backgroundColor: 'rgba(232, 80, 143, 0.12)',
+                                                            border: '1px solid rgba(232, 80, 143, 0.35)',
+                                                            color: '#fbcfe8',
+                                                        }}
+                                                    >
+                                                        <Check size={11} />
+                                                        <span>{meta.label}</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleTrope(id)}
+                                                            aria-label={`Quitar ${meta.label}`}
+                                                            style={{
+                                                                background: 'transparent',
+                                                                border: 'none',
+                                                                color: 'inherit',
+                                                                padding: 0,
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                cursor: 'pointer',
+                                                                opacity: 0.8,
+                                                            }}
+                                                        >
+                                                            <X size={12} />
+                                                        </button>
+                                                    </span>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            )
+                        })()}
 
                         <div className="doki-wiz-section-title">
                             <Compass size={17} />

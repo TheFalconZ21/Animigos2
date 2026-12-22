@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { navigate } from '../../utils/navigation'
-import { Compass, Ellipsis, Folder, FolderInput, Heart, MessageSquare, Send, Tag, Trash2, X, Play, ExternalLink } from 'lucide-react'
+import { Compass, Ellipsis, Folder, FolderInput, Heart, MessageSquare, Send, Trash2, X, Play, ExternalLink } from 'lucide-react'
 import { ESTADOS, medioDe, type Carpeta, type EntradaLista, type EstadoLista, type FilaLista, alFallarPoster } from './mi-lista-data'
 import { Menu, SelloNota } from './piezas'
 import { useAssociatedLinks } from '../../hooks/useAssociatedLinks'
@@ -32,8 +32,6 @@ export function AnimeFila({
 }: Props) {
     const { anime } = fila
     const { openAnimeLink, isEnabled: isLinksEnabled } = useAssociatedLinks()
-    const [agregandoTag, setAgregandoTag] = useState(false)
-    const [nuevoTag, setNuevoTag] = useState('')
     const [editandoComentario, setEditandoComentario] = useState(false)
     const [textoComentario, setTextoComentario] = useState(fila.comentario || '')
     const carpeta = carpetas.find((c) => c.id === fila.carpetaId)
@@ -74,13 +72,6 @@ export function AnimeFila({
         onActualizar({ comentario: '' })
         setTextoComentario('')
         setEditandoComentario(false)
-    }
-
-    const guardarTag = () => {
-        const tag = nuevoTag.trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-')
-        if (tag && !fila.tags.includes(tag)) onActualizar({ tags: [...fila.tags, tag] })
-        setNuevoTag('')
-        setAgregandoTag(false)
     }
 
     return (
@@ -162,42 +153,11 @@ export function AnimeFila({
                     <span>★ {anime.score} MAL</span>
                 </div>
 
-                {(carpeta || fila.tags.length > 0 || agregandoTag) && (
+                {carpeta && (
                     <div className="d-flex flex-wrap align-items-center gap-1 mt-2">
-                        {carpeta && (
-                            <span className="ml-tag ml-tag-carpeta">
-                                <Folder size={11} /> {carpeta.nombre}
-                            </span>
-                        )}
-                        {fila.tags.map((tag) => (
-                            <span key={tag} className="ml-tag">
-                                #{tag}
-                                <button
-                                    type="button"
-                                    className="ml-tag-quitar"
-                                    onClick={() => onActualizar({ tags: fila.tags.filter((t) => t !== tag) })}
-                                    aria-label={`Quitar tag ${tag}`}
-                                >
-                                    <X size={11} />
-                                </button>
-                            </span>
-                        ))}
-                        {agregandoTag && (
-                            // La <datalist id="ml-tags-existentes"> vive una sola vez en MiLista.tsx
-                            <input
-                                autoFocus
-                                className="ml-input ml-tag-input"
-                                placeholder="#nuevo-tag"
-                                list="ml-tags-existentes"
-                                value={nuevoTag}
-                                onChange={(e) => setNuevoTag(e.target.value)}
-                                onBlur={guardarTag}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') guardarTag()
-                                    if (e.key === 'Escape') setAgregandoTag(false)
-                                }}
-                            />
-                        )}
+                        <span className="ml-tag ml-tag-carpeta">
+                            <Folder size={11} /> {carpeta.nombre}
+                        </span>
                     </div>
                 )}
 
@@ -265,9 +225,6 @@ export function AnimeFila({
                             }}
                         >
                             <MessageSquare size={15} /> {fila.comentario ? 'Editar comentario' : 'Dejar comentario'}
-                        </button>
-                        <button type="button" className="ml-menu-item" onClick={() => { setAgregandoTag(true); cerrar() }}>
-                            <Tag size={15} /> Agregar tag
                         </button>
                         <button type="button" className="ml-menu-item" onClick={() => { onActualizar({ favorito: !fila.favorito }); cerrar() }}>
                             <Heart size={15} /> {fila.favorito ? 'Quitar de favoritos' : 'Marcar como favorito'}

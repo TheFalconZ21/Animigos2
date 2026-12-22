@@ -288,9 +288,18 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
     const handleSvgMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
         const svg = svgRef.current
         if (!svg) return
-        const rect = svg.getBoundingClientRect()
-        if (rect.width <= 0) return
-        const svgX = ((e.clientX - rect.left) / rect.width) * chart.width
+        let svgX: number
+        const ctm = svg.getScreenCTM()
+        if (ctm) {
+            const pt = svg.createSVGPoint()
+            pt.x = e.clientX
+            pt.y = e.clientY
+            svgX = pt.matrixTransform(ctm.inverse()).x
+        } else {
+            const rect = svg.getBoundingClientRect()
+            if (rect.width <= 0) return
+            svgX = ((e.clientX - rect.left) / rect.width) * chart.width
+        }
         if (svgX < chart.padLeft - 8 || svgX > chart.width - chart.padRight + 8) {
             setHoverValue(null)
             return

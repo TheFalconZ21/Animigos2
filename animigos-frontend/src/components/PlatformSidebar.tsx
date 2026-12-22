@@ -12,6 +12,7 @@ import {
     LogIn,
     Trophy,
     Music2,
+    BookMarked,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { AnimigosLogo } from './AnimigosLogo'
@@ -26,6 +27,7 @@ export type PlatformView =
     | 'temporadas'
     | 'agenda'
     | 'mi-lista'
+    | 'guias'
     | 'top-musical'
     | 'sala'
     | 'tablon'
@@ -162,6 +164,14 @@ export const PlatformSidebar: React.FC<PlatformSidebarProps> = ({
                               description: 'Seguimiento personal y notas de animes'
                           },
                           {
+                              id: 'guias' as PlatformView,
+                              label: 'Colecciones',
+                              icon: <BookMarked size={17} />,
+                              hash: 'colecciones',
+                              requiresAuth: true,
+                              description: 'Colecciones y guías de visualización con notas para amigos'
+                          },
+                          {
                               id: 'top-musical' as PlatformView,
                               label: 'Mi Top Musical',
                               icon: <Music2 size={17} />,
@@ -190,7 +200,7 @@ export const PlatformSidebar: React.FC<PlatformSidebarProps> = ({
             {/* Header: Idéntico al del Panel Admin */}
             <div className="admin-sidebar-header">
                 {!isCollapsed ? (
-                    <div className="d-flex align-items-center gap-2.5 overflow-hidden">
+                    <div className="d-flex align-items-center gap-2.5 overflow-visible py-1">
                         <a
                             href="/"
                             onClick={(e) => {

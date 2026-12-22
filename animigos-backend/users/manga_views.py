@@ -316,8 +316,10 @@ def user_manga_agenda_view(request):
         media_type,
     ).order_by('-updated_at')
 
+    is_novel_mode = (media_type == 'novel')
     items = []
     total_pending = 0
+    total_pending_volumes = 0
     for e in entries:
         m = e.manga
         known_total = None
@@ -326,8 +328,23 @@ def user_manga_agenda_view(request):
         elif m.chapters:
             known_total = int(m.chapters)
 
+        known_total_vols = int(m.volumes) if m.volumes and m.volumes > 0 else None
+        vols_read = int(e.volumes_read or 0)
+        pending_vols = max(0, known_total_vols - vols_read) if known_total_vols is not None else 0
+
         pending = max(0, known_total - (e.chapters_read or 0)) if known_total is not None else 0
         total_pending += pending
+        total_pending_volumes += pending_vols
+
+        if is_novel_mode:
+            est_h_min = round(pending_vols * 3.5, 1)
+            est_h_max = round(pending_vols * 5.0, 1)
+            est_min = int(round(pending_vols * 240))
+        else:
+            est_h_min = round((pending * 6) / 60.0, 1)
+            est_h_max = est_h_min
+            est_min = pending * 6
+
         items.append({
             'entry_id': str(e.id),
             'manga_id': m.id,
@@ -342,16 +359,34 @@ def user_manga_agenda_view(request):
             'latest_chapter': m.latest_chapter or (str(known_total) if known_total else ''),
             'known_total_chapters': known_total,
             'pending_chapters': pending,
-            'estimated_minutes': pending * 6,
+            'volumes_read': vols_read,
+            'known_total_volumes': known_total_vols,
+            'pending_volumes': pending_vols,
+            'estimated_hours_min': est_h_min,
+            'estimated_hours_max': est_h_max,
+            'estimated_minutes': est_min,
             'latest_chapter_at': m.latest_chapter_at.isoformat() if m.latest_chapter_at else None,
             'release_weekday': m.release_weekday,
         })
 
-    items.sort(key=lambda x: (-x['pending_chapters'], x['title']))
+    if is_novel_mode:
+        items.sort(key=lambda x: (-x['pending_volumes'], x['title']))
+        total_h_min = round(total_pending_volumes * 3.5, 1)
+        total_h_max = round(total_pending_volumes * 5.0, 1)
+        total_est_minutes = int(round(total_pending_volumes * 240))
+    else:
+        items.sort(key=lambda x: (-x['pending_chapters'], x['title']))
+        total_h_min = round((total_pending * 6) / 60.0, 1)
+        total_h_max = total_h_min
+        total_est_minutes = total_pending * 6
+
     return Response({
         'total_following': len(items),
         'total_pending_chapters': total_pending,
-        'estimated_catchup_minutes': total_pending * 6,
+        'total_pending_volumes': total_pending_volumes,
+        'estimated_hours_min': total_h_min,
+        'estimated_hours_max': total_h_max,
+        'estimated_catchup_minutes': total_est_minutes,
         'items': items,
     })
 

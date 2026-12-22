@@ -1,7 +1,8 @@
 import { useMemo, useState, useEffect, type CSSProperties } from 'react'
 import { navigate } from '../../utils/navigation'
-import { ArrowLeft, Eye, Folder, Hash, Image as ImageIcon, LayoutList, Loader2, Lock, Plus, Search, Send, SlidersHorizontal, Upload, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Ellipsis, Eye, Folder, FolderPlus, Image as ImageIcon, Loader2, Lock, Pencil, Plus, Search, Send, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react'
 import {
+    alFallarPoster,
     apiEntryToFila,
     ESCALA_NOTAS,
     ESTADOS,
@@ -18,8 +19,6 @@ import { useAuth } from '../../context/AuthContext'
 import { useMyList } from '../../hooks/useMyList'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import { AnimeFila } from './AnimeFila'
-import { PestanaCarpetas } from './PestanaCarpetas'
-import { PestanaTags } from './PestanaTags'
 import { AnimeDetalleDialog } from './AnimeDetalleDialog'
 import { RecomendarDialog, type Paquete } from './RecomendarDialog'
 import { AgregarDialog } from './AgregarDialog'
@@ -32,14 +31,13 @@ import {
 } from './LateralesAnime'
 import { API_BASE_URL } from '../../services/apiConfig'
 import { getAuthHeaders } from '../../services/authApi'
-import { SelloNota } from './piezas'
+import { Menu, SelloNota } from './piezas'
 import './mi-lista.css'
 
 // ============================================================
 // MI LISTA — Colección personal reactiva con TanStack Query y DRF
 // ============================================================
 
-type Pestana = 'animes' | 'carpetas' | 'tags'
 type FiltroEstado = 'todos' | EstadoLista | 'favoritos'
 type Orden = 'nota-desc' | 'nota-asc' | 'mal' | 'titulo' | 'anio' | 'agregado'
 
@@ -48,10 +46,9 @@ interface Filtros {
     estudio: string
     medio: string
     genero: string
-    tag: string
 }
 
-const FILTROS_VACIOS: Filtros = { anio: '', estudio: '', medio: '', genero: '', tag: '' }
+const FILTROS_VACIOS: Filtros = { anio: '', estudio: '', medio: '', genero: '' }
 
 const ORDENES: { id: Orden; label: string }[] = [
     { id: 'nota-desc', label: 'Tu nota (mayor)' },
@@ -85,7 +82,6 @@ export function MiLista({
     const {
         filas: ownFilas,
         carpetas: ownCarpetas,
-        tags: ownTags,
         cargando: ownCargando,
         errorCarga: ownErrorCarga,
         actualizar: ownActualizar,
@@ -94,8 +90,6 @@ export function MiLista({
         crearCarpeta: ownCrearCarpeta,
         renombrarCarpeta: ownRenombrarCarpeta,
         eliminarCarpeta: ownEliminarCarpeta,
-        crearTag: ownCrearTag,
-        eliminarTag: ownEliminarTag,
         refetch,
     } = useMyList()
 
@@ -145,12 +139,6 @@ export function MiLista({
         return (visitedProfile.folders || []).map((f) => ({ id: f.id, nombre: f.name }))
     }, [isReadOnlyVisit, ownCarpetas, visitedProfile])
 
-    const tags: string[] = useMemo(() => {
-        if (!isReadOnlyVisit) return ownTags
-        if (!visitedProfile || !visitedProfile.privacy?.isListPublic) return []
-        return (visitedProfile.tags || []).map((t) => t.tag)
-    }, [isReadOnlyVisit, ownTags, visitedProfile])
-
     const cargando = isReadOnlyVisit ? visitedLoading : ownCargando
     const errorCarga = isReadOnlyVisit ? visitedError : ownErrorCarga
     const actualizar = isReadOnlyVisit ? () => {} : ownActualizar
@@ -158,16 +146,18 @@ export function MiLista({
     const crearCarpeta = isReadOnlyVisit ? async () => {} : ownCrearCarpeta
     const renombrarCarpeta = isReadOnlyVisit ? async () => {} : ownRenombrarCarpeta
     const eliminarCarpeta = isReadOnlyVisit ? async () => {} : ownEliminarCarpeta
-    const crearTag = isReadOnlyVisit ? () => {} : ownCrearTag
-    const eliminarTag = isReadOnlyVisit ? () => {} : ownEliminarTag
 
     // --- Interfaz Local ---
-    const [pestana, setPestana] = useState<Pestana>('animes')
     const [busqueda, setBusqueda] = useState('')
     const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>('todos')
     const [orden, setOrden] = useState<Orden>('nota-desc')
     const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS)
     const [verFiltros, setVerFiltros] = useState(false)
+    const [carpetasAbiertas, setCarpetasAbiertas] = useState<Set<string>>(() => new Set())
+    const [creandoCarpeta, setCreandoCarpeta] = useState(false)
+    const [nombreNuevaCarpeta, setNombreNuevaCarpeta] = useState('')
+    const [renombrandoCarpetaId, setRenombrandoCarpetaId] = useState<string | null>(null)
+    const [nombreEditCarpeta, setNombreEditCarpeta] = useState('')
     const { acento, generoDominante } = useThemeAccent()
 
     // --- Diálogos ---
@@ -270,7 +260,6 @@ export function MiLista({
             console.error('Error al agregar anime a la lista:', err)
         } finally {
             setAgregarAbierto(false)
-            setPestana('animes')
         }
     }
 
@@ -336,10 +325,9 @@ export function MiLista({
             if (filtros.estudio && f.anime.studio !== filtros.estudio) return false
             if (filtros.medio && medioDe(f.anime) !== filtros.medio) return false
             if (filtros.genero && !f.anime.genres.includes(filtros.genero)) return false
-            if (filtros.tag && !f.tags.includes(filtros.tag)) return false
             if (q) {
                 const carpeta = carpetas.find((c) => c.id === f.carpetaId)?.nombre ?? ''
-                const texto = [f.anime.title, f.anime.titleJapanese, f.anime.studio, carpeta, ...f.tags].join(' ').toLowerCase()
+                const texto = [f.anime.title, f.anime.titleJapanese, f.anime.studio, carpeta].join(' ').toLowerCase()
                 if (!texto.includes(q)) return false
             }
             return true
@@ -365,7 +353,6 @@ export function MiLista({
             ['estudio', 'Estudio'],
             ['medio', 'Medio'],
             ['genero', 'Género'],
-            ['tag', 'Tag'],
         ] as [keyof Filtros, string][]
     ).filter(([clave]) => filtros[clave])
 
@@ -377,16 +364,101 @@ export function MiLista({
         setFiltroEstado('todos')
     }
 
+    const toggleCarpetaAbierta = (id: string) => {
+        setCarpetasAbiertas((prev) => {
+            const next = new Set(prev)
+            if (next.has(id)) next.delete(id)
+            else next.add(id)
+            return next
+        })
+    }
+
+    // Elementos unificados de la lista: carpetas de saga inline + animes sin carpeta
+    const itemsListaUnificada = useMemo(() => {
+        type ItemLista =
+            | {
+                  tipo: 'carpeta'
+                  carpeta: Carpeta
+                  filas: FilaLista[]
+                  notaMedia: number | null
+                  malMedia: number
+                  anioMax: number
+              }
+            | { tipo: 'anime'; fila: FilaLista }
+
+        const porCarpeta = new Map<string, FilaLista[]>()
+        const sueltos: FilaLista[] = []
+
+        for (const f of visibles) {
+            if (f.carpetaId && carpetas.some((c) => c.id === f.carpetaId)) {
+                const arr = porCarpeta.get(f.carpetaId) || []
+                arr.push(f)
+                porCarpeta.set(f.carpetaId, arr)
+            } else {
+                sueltos.push(f)
+            }
+        }
+
+        const items: ItemLista[] = []
+        for (const c of carpetas) {
+            const groupFilas = porCarpeta.get(c.id) || []
+            // Mostrar la carpeta si tiene animes coincidentes, o si está vacía y no hay filtros activos
+            if (groupFilas.length > 0 || !hayFiltros) {
+                const notas = groupFilas.map((x) => x.nota)
+                const malAvg =
+                    groupFilas.length > 0
+                        ? groupFilas.reduce((acc, x) => acc + (x.anime.score || 0), 0) / groupFilas.length
+                        : 0
+                const anioMax = groupFilas.reduce((acc, x) => Math.max(acc, x.anime.year || 0), 0)
+                items.push({
+                    tipo: 'carpeta',
+                    carpeta: c,
+                    filas: groupFilas,
+                    notaMedia: promedio(notas),
+                    malMedia: malAvg,
+                    anioMax,
+                })
+            }
+        }
+
+        for (const f of sueltos) {
+            items.push({ tipo: 'anime', fila: f })
+        }
+
+        const getNota = (it: ItemLista) =>
+            it.tipo === 'carpeta' ? (it.notaMedia ?? -1) : (it.fila.nota ?? -1)
+        const getMal = (it: ItemLista) =>
+            it.tipo === 'carpeta' ? it.malMedia : (it.fila.anime.score || 0)
+        const getTitulo = (it: ItemLista) =>
+            it.tipo === 'carpeta' ? it.carpeta.nombre : it.fila.anime.title
+        const getAnio = (it: ItemLista) =>
+            it.tipo === 'carpeta' ? it.anioMax : (it.fila.anime.year ?? 0)
+
+        items.sort((a, b) => {
+            if (orden === 'nota-desc') return getNota(b) - getNota(a) || getMal(b) - getMal(a)
+            if (orden === 'nota-asc') return getNota(a) - getNota(b)
+            if (orden === 'mal') return getMal(b) - getMal(a)
+            if (orden === 'titulo') return getTitulo(a).localeCompare(getTitulo(b))
+            if (orden === 'anio') return getAnio(b) - getAnio(a)
+            return 0
+        })
+
+        return items
+    }, [visibles, carpetas, hayFiltros, orden])
+
     const recomendarSeleccion = () => {
         const partes = [
             filtroEstado !== 'todos' && CHIPS_ESTADO.find((c) => c.id === filtroEstado)?.label,
-            ...activos.map(([clave]) => (clave === 'tag' ? `#${filtros.tag}` : filtros[clave])),
+            ...activos.map(([clave]) => filtros[clave]),
             busqueda.trim() && `“${busqueda.trim()}”`,
         ].filter(Boolean)
         setPaquete({
-            titulo: 'Tu selección',
-            criterio: partes.length ? `Filtrado por: ${partes.join(' · ')}` : 'Toda tu lista, sin filtros',
+            titulo: 'Recomendar animes',
+            criterio: partes.length
+                ? `Desde tu filtro actual (${partes.join(' · ')}) · elige uno, varios o todos`
+                : 'Selecciona uno, varios o todos los animes que quieras recomendar',
             filas: visibles,
+            seleccionable: true,
         })
     }
 
@@ -448,22 +520,12 @@ export function MiLista({
                                 <>
                                     <button
                                         type="button"
-                                        className="ml-btn ml-btn-acento"
-                                        onClick={() => {
-                                            if (!isAuthenticated) {
-                                                const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
-                                                dialog?.showModal()
-                                                return
-                                            }
-                                            setAgregarAbierto(true)
-                                        }}
-                                    >
-                                        <Plus size={16} /> Agregar anime
-                                    </button>
-                                    <button
-                                        type="button"
                                         className="ml-btn"
                                         style={{
+                                            width: 38,
+                                            height: 38,
+                                            padding: 0,
+                                            justifyContent: 'center',
                                             background: 'var(--cat-surface-2, #18181f)',
                                             border: '1px solid var(--cat-border, rgba(255, 255, 255, 0.1))',
                                             color: '#f4f4f5',
@@ -476,22 +538,53 @@ export function MiLista({
                                             }
                                             setImportarAbierto(true)
                                         }}
-                                        title="Importa tu lista oficial desde animelist.xml de MyAnimeList"
+                                        title="Importar lista desde MyAnimeList (.xml)"
+                                        aria-label="Importar lista desde MyAnimeList (.xml)"
                                     >
-                                        <Upload size={15} /> Importar MyAnimeList (.xml)
+                                        <Upload size={16} />
                                     </button>
                                     <button
                                         type="button"
                                         className="ml-btn"
                                         style={{
+                                            width: 38,
+                                            height: 38,
+                                            padding: 0,
+                                            justifyContent: 'center',
+                                            background: 'var(--cat-surface-2, #18181f)',
+                                            border: '1px solid var(--cat-border, rgba(255, 255, 255, 0.1))',
+                                            color: '#f4f4f5',
+                                        }}
+                                        onClick={() => {
+                                            if (!isAuthenticated) {
+                                                const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
+                                                dialog?.showModal()
+                                                return
+                                            }
+                                            setCreandoCarpeta((prev) => !prev)
+                                        }}
+                                        title="Nueva carpeta de saga"
+                                        aria-label="Nueva carpeta de saga"
+                                    >
+                                        <FolderPlus size={16} />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="ml-btn"
+                                        style={{
+                                            width: 38,
+                                            height: 38,
+                                            padding: 0,
+                                            justifyContent: 'center',
                                             background: 'var(--cat-surface-2, #18181f)',
                                             border: '1px solid var(--cat-border, rgba(255, 255, 255, 0.1))',
                                             color: '#f4f4f5',
                                         }}
                                         onClick={() => setLateralesAbierto(true)}
-                                        title="Personaliza los banners laterales con imágenes o GIFs animados"
+                                        title="Personalizar banners laterales"
+                                        aria-label="Personalizar banners laterales"
                                     >
-                                        <ImageIcon size={15} /> Personalizar laterales
+                                        <ImageIcon size={16} />
                                     </button>
                                 </>
                             )}
@@ -542,239 +635,395 @@ export function MiLista({
                         <span className="ml-lomo" lang="ja" aria-hidden="true">マイリスト</span>
                     </aside>
 
-                    {/* ---------- Pestañas (debajo del título, a la altura del final de la ficha) ---------- */}
-                    <div className="ml-header-tabs">
-                    <div className="ml-tabs" role="tablist" aria-label="Secciones de Mi Lista">
-                        {(
-                            [
-                                ['animes', 'Animes', filas.length, <LayoutList key="i" size={16} />],
-                                ['carpetas', 'Carpetas', carpetas.length, <Folder key="i" size={16} />],
-                                ['tags', 'Tags', tags.length, <Hash key="i" size={16} />],
-                            ] as const
-                        ).map(([id, label, num, icono]) => (
-                            <button
-                                key={id}
-                                type="button"
-                                role="tab"
-                                className="ml-tab"
-                                aria-selected={pestana === id}
-                                onClick={() => setPestana(id)}
-                            >
-                                {icono} {label} <span className="ml-tab-num">{num}</span>
-                            </button>
-                        ))}
-                    </div>
-                    </div>
+                    {/* Sin pestañas separadas: carpetas de saga y animes viven en la misma lista */}
                 </header>
             </div>
 
             <div className="container pb-5">
-                {/* ---------- Pestaña: Animes ---------- */}
-                {pestana === 'animes' && (
-                    <div className="ml-panel" role="tabpanel" key="animes">
-                        <div className="ml-toolbar">
-                            <div className="ml-buscador">
-                                <Search size={16} />
-                                <input
-                                    className="ml-input"
-                                    placeholder="Buscar por título, estudio, carpeta o #tag…"
-                                    value={busqueda}
-                                    onChange={(e) => setBusqueda(e.target.value)}
-                                    aria-label="Buscar en Mi Lista"
-                                />
-                            </div>
-                            <select className="ml-select" value={orden} onChange={(e) => setOrden(e.target.value as Orden)} aria-label="Ordenar por">
-                                {ORDENES.map((o) => <option key={o.id} value={o.id}>Orden: {o.label}</option>)}
-                            </select>
-                            <button type="button" className="ml-btn" aria-expanded={verFiltros} onClick={() => setVerFiltros(!verFiltros)}>
-                                <SlidersHorizontal size={15} /> Filtros
-                                {activos.length > 0 && <span className="ml-badge-contador">{activos.length}</span>}
+                <div className="ml-panel">
+                    {creandoCarpeta && !isReadOnlyVisit && (
+                        <form
+                            className="ml-nueva-carpeta-bar mb-3"
+                            onSubmit={async (e) => {
+                                e.preventDefault()
+                                const clean = nombreNuevaCarpeta.trim()
+                                if (!clean) return
+                                await handleCrearCarpeta(clean)
+                                setNombreNuevaCarpeta('')
+                                setCreandoCarpeta(false)
+                            }}
+                        >
+                            <Folder size={16} style={{ color: 'var(--ml-acento)' }} />
+                            <input
+                                autoFocus
+                                className="ml-input flex-grow-1"
+                                placeholder="Nombre de la saga o carpeta (ej: Saga Fate, Monogatari, Naruto...)"
+                                value={nombreNuevaCarpeta}
+                                onChange={(e) => setNombreNuevaCarpeta(e.target.value)}
+                                maxLength={80}
+                            />
+                            <button type="submit" className="ml-btn ml-btn-acento ml-btn-sm">
+                                Crear carpeta
                             </button>
                             <button
                                 type="button"
-                                className="ml-btn"
-                                onClick={recomendarSeleccion}
-                                disabled={visibles.length === 0}
-                                title="Envía a un amigo todo lo que estás viendo ahora"
+                                className="ml-btn ml-btn-sm"
+                                onClick={() => {
+                                    setCreandoCarpeta(false)
+                                    setNombreNuevaCarpeta('')
+                                }}
                             >
-                                <Send size={15} /> Recomendar lo que ves
+                                Cancelar
+                            </button>
+                        </form>
+                    )}
+
+                    <div className="ml-toolbar">
+                        <div className="ml-buscador">
+                            <Search size={16} />
+                            <input
+                                className="ml-input"
+                                placeholder="Buscar por título, estudio o carpeta de saga…"
+                                value={busqueda}
+                                onChange={(e) => setBusqueda(e.target.value)}
+                                aria-label="Buscar en Mi Lista"
+                            />
+                        </div>
+                        <select className="ml-select" value={orden} onChange={(e) => setOrden(e.target.value as Orden)} aria-label="Ordenar por">
+                            {ORDENES.map((o) => <option key={o.id} value={o.id}>Orden: {o.label}</option>)}
+                        </select>
+                        <button type="button" className="ml-btn" aria-expanded={verFiltros} onClick={() => setVerFiltros(!verFiltros)}>
+                            <SlidersHorizontal size={15} /> Filtros
+                            {activos.length > 0 && <span className="ml-badge-contador">{activos.length}</span>}
+                        </button>
+                        <button
+                            type="button"
+                            className="ml-btn"
+                            onClick={recomendarSeleccion}
+                            disabled={visibles.length === 0}
+                            title="Elige uno o varios animes de tu lista para recomendar"
+                        >
+                            <Send size={15} /> Recomendar animes
+                        </button>
+                    </div>
+
+                    {verFiltros && (
+                        <div className="ml-filtros">
+                            <SelectFiltro label="Año de estreno" valor={filtros.anio} opciones={opciones.anios} todos="Todos los años"
+                                onCambiar={(anio) => setFiltros({ ...filtros, anio })} />
+                            <SelectFiltro label="Estudio" valor={filtros.estudio} opciones={opciones.estudios} todos="Todos los estudios"
+                                onCambiar={(estudio) => setFiltros({ ...filtros, estudio })} />
+                            <SelectFiltro label="Medio / Formato" valor={filtros.medio} opciones={opciones.medios} todos="Todos los medios"
+                                onCambiar={(medio) => setFiltros({ ...filtros, medio })} />
+                            <SelectFiltro label="Género" valor={filtros.genero} opciones={opciones.generos} todos="Todos los géneros"
+                                onCambiar={(genero) => setFiltros({ ...filtros, genero })} />
+                        </div>
+                    )}
+
+                    <div className="ml-chips-fila">
+                        <div className="ml-chips" role="group" aria-label="Filtrar por estado">
+                            {CHIPS_ESTADO.map((c) => (
+                                <button
+                                    key={c.id}
+                                    type="button"
+                                    className="ml-chip"
+                                    aria-pressed={filtroEstado === c.id}
+                                    onClick={() => setFiltroEstado(c.id)}
+                                >
+                                    {c.id !== 'todos' && c.id !== 'favoritos' && <span className={`ml-punto ml-punto-${c.id}`} />}
+                                    {c.label} <span className="ml-chip-num">{conteoEstado(c.id)}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {activos.length > 0 && (
+                        <div className="ml-activos">
+                            {activos.map(([clave, nombre]) => (
+                                <button
+                                    key={clave}
+                                    type="button"
+                                    className="ml-pastilla"
+                                    onClick={() => setFiltros({ ...filtros, [clave]: '' })}
+                                    aria-label={`Quitar filtro ${nombre}`}
+                                >
+                                    {`${nombre}: ${filtros[clave]}`} <X size={13} />
+                                </button>
+                            ))}
+                            <button type="button" className="ml-link ms-1" onClick={() => setFiltros(FILTROS_VACIOS)}>
+                                Quitar todos
                             </button>
                         </div>
+                    )}
 
-                        {verFiltros && (
-                            <div className="ml-filtros">
-                                <SelectFiltro label="Año de estreno" valor={filtros.anio} opciones={opciones.anios} todos="Todos los años"
-                                    onCambiar={(anio) => setFiltros({ ...filtros, anio })} />
-                                <SelectFiltro label="Estudio" valor={filtros.estudio} opciones={opciones.estudios} todos="Todos los estudios"
-                                    onCambiar={(estudio) => setFiltros({ ...filtros, estudio })} />
-                                <SelectFiltro label="Medio / Formato" valor={filtros.medio} opciones={opciones.medios} todos="Todos los medios"
-                                    onCambiar={(medio) => setFiltros({ ...filtros, medio })} />
-                                <SelectFiltro label="Género" valor={filtros.genero} opciones={opciones.generos} todos="Todos los géneros"
-                                    onCambiar={(genero) => setFiltros({ ...filtros, genero })} />
-                                <SelectFiltro label="Tag" valor={filtros.tag} opciones={tags} todos="Todos los tags"
-                                    onCambiar={(tag) => setFiltros({ ...filtros, tag })} />
-                            </div>
-                        )}
-
-                        <div className="ml-chips-fila">
-                            <div className="ml-chips" role="group" aria-label="Filtrar por estado">
-                                {CHIPS_ESTADO.map((c) => (
-                                    <button
-                                        key={c.id}
-                                        type="button"
-                                        className="ml-chip"
-                                        aria-pressed={filtroEstado === c.id}
-                                        onClick={() => setFiltroEstado(c.id)}
-                                    >
-                                        {c.id !== 'todos' && c.id !== 'favoritos' && <span className={`ml-punto ml-punto-${c.id}`} />}
-                                        {c.label} <span className="ml-chip-num">{conteoEstado(c.id)}</span>
-                                    </button>
-                                ))}
-                            </div>
+                    {errorCarga && (
+                        <div className="alert alert-danger py-2 px-3 mb-3 text-start d-flex align-items-center gap-2" role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', borderColor: 'rgba(239, 68, 68, 0.4)', color: '#fca5a5' }}>
+                            <span>⚠️ {errorCarga}</span>
                         </div>
+                    )}
 
-                        {activos.length > 0 && (
-                            <div className="ml-activos">
-                                {activos.map(([clave, nombre]) => (
-                                    <button
-                                        key={clave}
-                                        type="button"
-                                        className="ml-pastilla"
-                                        onClick={() => setFiltros({ ...filtros, [clave]: '' })}
-                                        aria-label={`Quitar filtro ${nombre}`}
-                                    >
-                                        {clave === 'tag' ? `#${filtros.tag}` : `${nombre}: ${filtros[clave]}`} <X size={13} />
-                                    </button>
-                                ))}
-                                <button type="button" className="ml-link ms-1" onClick={() => setFiltros(FILTROS_VACIOS)}>
-                                    Quitar todos
-                                </button>
-                            </div>
-                        )}
-
-                        {errorCarga && (
-                            <div className="alert alert-danger py-2 px-3 mb-3 text-start d-flex align-items-center gap-2" role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', borderColor: 'rgba(239, 68, 68, 0.4)', color: '#fca5a5' }}>
-                                <span>⚠️ {errorCarga}</span>
-                            </div>
-                        )}
-
-                        {isReadOnlyVisit && visitedProfile && !visitedProfile.privacy?.isListPublic ? (
-                            <div className="ml-vacio py-5 text-center">
-                                <Lock size={32} className="text-secondary mx-auto mb-2" />
-                                <p className="mb-3">
-                                    La lista de animes de <strong>@{visitedProfile.user.username}</strong> es privada.
-                                </p>
-                                <button
-                                    type="button"
-                                    className="ml-btn ml-btn-acento"
-                                    onClick={() => {
-                                        navigate(`/perfil/${encodeURIComponent(visitedProfile.user.username)}`)
-                                    }}
-                                >
-                                    <ArrowLeft size={16} /> Volver al perfil
-                                </button>
-                            </div>
-                        ) : cargando ? (
-                            <div className="ml-vacio py-5 text-center">
-                                <Loader2 size={32} className="text-secondary mx-auto mb-3" style={{ animation: 'spin 1s linear infinite' }} />
-                                <p className="text-secondary mb-0">Cargando colección de animes desde la base de datos...</p>
-                            </div>
-                        ) : visibles.length > 0 ? (
-                            <div className="ml-lista" style={isReadOnlyVisit ? { pointerEvents: 'auto' } : undefined}>
-                                {visibles.map((fila, i) => (
-                                    <AnimeFila
-                                        key={fila.id || fila.malId}
-                                        fila={fila}
-                                        posicion={i + 1}
-                                        carpetas={carpetas}
-                                        isSelected={selectedFilaId === fila.malId}
-                                        onHover={(hovered) => setHoveredFila(hovered ? fila : null)}
-                                        onSelect={() => setSelectedFilaId((prev) => (prev === fila.malId ? null : fila.malId))}
-                                        onActualizar={(cambios) => {
-                                            if (isReadOnlyVisit) return
-                                            actualizar(fila.malId, cambios)
-                                        }}
-                                        onQuitar={() => {
-                                            if (isReadOnlyVisit) return
-                                            quitar(fila.malId)
-                                        }}
-                                        onVerDetalle={() => setDetalleId(fila.malId)}
-                                        onRecomendar={() => recomendarUno(fila)}
-                                    />
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="ml-vacio">
-                                <div className="ml-kaomoji">(・・;)ゞ</div>
-                                {filas.length === 0 ? (
-                                    isReadOnlyVisit ? (
-                                        <p>Este usuario aún no ha agregado animes a su lista.</p>
-                                    ) : (
-                                        <>
-                                            <p>Tu lista está vacía. ¡Hora de empezar una nueva aventura!</p>
-                                            <button type="button" className="ml-btn ml-btn-acento" onClick={() => setAgregarAbierto(true)}>
-                                                <Plus size={16} /> Agregar mi primer anime
-                                            </button>
-                                        </>
+                    {isReadOnlyVisit && visitedProfile && !visitedProfile.privacy?.isListPublic ? (
+                        <div className="ml-vacio py-5 text-center">
+                            <Lock size={32} className="text-secondary mx-auto mb-2" />
+                            <p className="mb-3">
+                                La lista de animes de <strong>@{visitedProfile.user.username}</strong> es privada.
+                            </p>
+                            <button
+                                type="button"
+                                className="ml-btn ml-btn-acento"
+                                onClick={() => {
+                                    navigate(`/perfil/${encodeURIComponent(visitedProfile.user.username)}`)
+                                }}
+                            >
+                                <ArrowLeft size={16} /> Volver al perfil
+                            </button>
+                        </div>
+                    ) : cargando ? (
+                        <div className="ml-vacio py-5 text-center">
+                            <Loader2 size={32} className="text-secondary mx-auto mb-3" style={{ animation: 'spin 1s linear infinite' }} />
+                            <p className="text-secondary mb-0">Cargando colección de animes desde la base de datos...</p>
+                        </div>
+                    ) : itemsListaUnificada.length > 0 ? (
+                        <div className="ml-lista" style={isReadOnlyVisit ? { pointerEvents: 'auto' } : undefined}>
+                            {itemsListaUnificada.map((item, idx) => {
+                                if (item.tipo === 'anime') {
+                                    const fila = item.fila
+                                    return (
+                                        <AnimeFila
+                                            key={fila.id || fila.malId}
+                                            fila={fila}
+                                            posicion={idx + 1}
+                                            carpetas={carpetas}
+                                            isSelected={selectedFilaId === fila.malId}
+                                            onHover={(hovered) => setHoveredFila(hovered ? fila : null)}
+                                            onSelect={() => setSelectedFilaId((prev) => (prev === fila.malId ? null : fila.malId))}
+                                            onActualizar={(cambios) => {
+                                                if (isReadOnlyVisit) return
+                                                actualizar(fila.malId, cambios)
+                                            }}
+                                            onQuitar={() => {
+                                                if (isReadOnlyVisit) return
+                                                quitar(fila.malId)
+                                            }}
+                                            onVerDetalle={() => setDetalleId(fila.malId)}
+                                            onRecomendar={() => recomendarUno(fila)}
+                                        />
                                     )
+                                }
+
+                                const { carpeta, filas: filasCarpeta, notaMedia: notaSaga } = item
+                                const abierta = carpetasAbiertas.has(carpeta.id)
+                                const vistosSaga = filasCarpeta.filter((f) => f.estado === 'visto').length
+                                const portadas = filasCarpeta.slice(0, 3).map((f) => f.anime.imageUrl)
+
+                                return (
+                                    <div key={`carpeta-${carpeta.id}`} className={`ml-carpeta-inline ${abierta ? 'is-open' : ''}`}>
+                                        <div
+                                            className="ml-carpeta-inline-head"
+                                            onClick={(e) => {
+                                                const target = e.target as HTMLElement
+                                                if (target.closest('button, input, .ml-menu, .ml-sello')) return
+                                                toggleCarpetaAbierta(carpeta.id)
+                                            }}
+                                        >
+                                            <span className="ml-posicion">{String(idx + 1).padStart(2, '0')}</span>
+
+                                            <button
+                                                type="button"
+                                                className="ml-carpeta-inline-collage"
+                                                onClick={() => toggleCarpetaAbierta(carpeta.id)}
+                                                aria-expanded={abierta}
+                                                aria-label={`Desplegar saga ${carpeta.nombre}`}
+                                            >
+                                                {portadas.length > 0 ? (
+                                                    portadas.map((url, pIdx) => (
+                                                        <img
+                                                            key={pIdx}
+                                                            src={url}
+                                                            alt=""
+                                                            loading="lazy"
+                                                            onError={alFallarPoster}
+                                                            className={`ml-collage-img img-${pIdx}`}
+                                                        />
+                                                    ))
+                                                ) : (
+                                                    <div className="ml-collage-empty">
+                                                        <Folder size={20} />
+                                                    </div>
+                                                )}
+                                            </button>
+
+                                            <div className="ml-fila-info" style={{ minWidth: 0 }}>
+                                                <div className="d-flex align-items-center gap-2 mb-1">
+                                                    <span className="ml-tag ml-tag-carpeta">
+                                                        <Folder size={11} /> Saga / Carpeta
+                                                    </span>
+                                                    <span className="small text-secondary">
+                                                        {filasCarpeta.length} {filasCarpeta.length === 1 ? 'anime' : 'animes'} · {vistosSaga} {vistosSaga === 1 ? 'visto' : 'vistos'}
+                                                    </span>
+                                                </div>
+
+                                                {renombrandoCarpetaId === carpeta.id ? (
+                                                    <form
+                                                        className="d-flex align-items-center gap-2 mt-1"
+                                                        onSubmit={async (e) => {
+                                                            e.preventDefault()
+                                                            const clean = nombreEditCarpeta.trim()
+                                                            if (clean) await handleRenombrarCarpeta(carpeta.id, clean)
+                                                            setRenombrandoCarpetaId(null)
+                                                        }}
+                                                    >
+                                                        <input
+                                                            autoFocus
+                                                            className="ml-input"
+                                                            style={{ maxWidth: 280, padding: '0.25rem 0.6rem', fontSize: '0.86rem' }}
+                                                            value={nombreEditCarpeta}
+                                                            onChange={(e) => setNombreEditCarpeta(e.target.value)}
+                                                        />
+                                                        <button type="submit" className="ml-btn ml-btn-acento ml-btn-sm">Guardar</button>
+                                                        <button type="button" className="ml-btn ml-btn-sm" onClick={() => setRenombrandoCarpetaId(null)}>Cancelar</button>
+                                                    </form>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        className="ml-fila-titulo d-inline-flex align-items-center gap-1.5"
+                                                        onClick={() => toggleCarpetaAbierta(carpeta.id)}
+                                                    >
+                                                        {abierta ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                                        <span>{carpeta.nombre}</span>
+                                                    </button>
+                                                )}
+
+                                                <div className="ml-meta">
+                                                    <span>
+                                                        Nota media de la saga:{' '}
+                                                        <strong className="text-white">
+                                                            {notaSaga !== null ? `${notaSaga.toFixed(1)} · ${ESCALA_NOTAS[Math.round(notaSaga)]}` : 'Sin notas aún'}
+                                                        </strong>
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <SelloNota nota={notaSaga} conEtiqueta={false} />
+
+                                            <Menu etiqueta={`Acciones de carpeta ${carpeta.nombre}`} boton={<Ellipsis size={18} />}>
+                                                {(cerrar) => (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="ml-menu-item"
+                                                            onClick={() => {
+                                                                toggleCarpetaAbierta(carpeta.id)
+                                                                cerrar()
+                                                            }}
+                                                        >
+                                                            {abierta ? <ChevronDown size={15} /> : <ChevronRight size={15} />} {abierta ? 'Contraer saga' : 'Ver animes de la saga'}
+                                                        </button>
+                                                        {filasCarpeta.length > 0 && (
+                                                            <button
+                                                                type="button"
+                                                                className="ml-menu-item"
+                                                                onClick={() => {
+                                                                    setPaquete({
+                                                                        titulo: carpeta.nombre,
+                                                                        criterio: 'Saga completa de tu lista',
+                                                                        filas: filasCarpeta,
+                                                                    })
+                                                                    cerrar()
+                                                                }}
+                                                            >
+                                                                <Send size={15} /> Recomendar saga completa
+                                                            </button>
+                                                        )}
+                                                        {!isReadOnlyVisit && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    className="ml-menu-item"
+                                                                    onClick={() => {
+                                                                        setRenombrandoCarpetaId(carpeta.id)
+                                                                        setNombreEditCarpeta(carpeta.nombre)
+                                                                        cerrar()
+                                                                    }}
+                                                                >
+                                                                    <Pencil size={15} /> Renombrar carpeta
+                                                                </button>
+                                                                <div className="ml-menu-sep" />
+                                                                <button
+                                                                    type="button"
+                                                                    className="ml-menu-item ml-peligro"
+                                                                    onClick={() => {
+                                                                        handleEliminarCarpeta(carpeta.id)
+                                                                        cerrar()
+                                                                    }}
+                                                                >
+                                                                    <Trash2 size={15} /> Eliminar carpeta
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </Menu>
+                                        </div>
+
+                                        {abierta && (
+                                            <div className="ml-carpeta-inline-hijos">
+                                                {filasCarpeta.length === 0 ? (
+                                                    <div className="small text-secondary py-2 px-3">
+                                                        Esta carpeta aún no tiene animes. Usa el menú “⋯ → Mover a carpeta” en cualquier anime para agregarlo a esta saga.
+                                                    </div>
+                                                ) : (
+                                                    filasCarpeta.map((fila, subIdx) => (
+                                                        <AnimeFila
+                                                            key={fila.id || fila.malId}
+                                                            fila={fila}
+                                                            posicion={subIdx + 1}
+                                                            carpetas={carpetas}
+                                                            isSelected={selectedFilaId === fila.malId}
+                                                            onHover={(hovered) => setHoveredFila(hovered ? fila : null)}
+                                                            onSelect={() => setSelectedFilaId((prev) => (prev === fila.malId ? null : fila.malId))}
+                                                            onActualizar={(cambios) => {
+                                                                if (isReadOnlyVisit) return
+                                                                actualizar(fila.malId, cambios)
+                                                            }}
+                                                            onQuitar={() => {
+                                                                if (isReadOnlyVisit) return
+                                                                quitar(fila.malId)
+                                                            }}
+                                                            onVerDetalle={() => setDetalleId(fila.malId)}
+                                                            onRecomendar={() => recomendarUno(fila)}
+                                                        />
+                                                    ))
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    ) : (
+                        <div className="ml-vacio">
+                            <div className="ml-kaomoji">(・・;)ゞ</div>
+                            {filas.length === 0 ? (
+                                isReadOnlyVisit ? (
+                                    <p>Este usuario aún no ha agregado animes a su lista.</p>
                                 ) : (
                                     <>
-                                        <p>Ningún anime coincide con esto.</p>
-                                        {hayFiltros && <button type="button" className="ml-btn" onClick={limpiarFiltros}>Limpiar búsqueda y filtros</button>}
+                                        <p>Tu lista está vacía. ¡Hora de empezar una nueva aventura!</p>
+                                        <button type="button" className="ml-btn ml-btn-acento" onClick={() => setAgregarAbierto(true)}>
+                                            <Plus size={16} /> Agregar mi primer anime
+                                        </button>
                                     </>
-                                )}
-                            </div>
-                        )}
-
-                        {/* Sugerencias para el input de tags de cada fila */}
-                        <datalist id="ml-tags-existentes">
-                            {tags.map((t) => <option key={t} value={t} />)}
-                        </datalist>
-                    </div>
-                )}
-
-                {/* ---------- Pestaña: Carpetas ---------- */}
-                {pestana === 'carpetas' && (
-                    <div className="ml-panel" role="tabpanel" key="carpetas">
-                        <PestanaCarpetas
-                            carpetas={carpetas}
-                            filas={filas}
-                            onCrear={handleCrearCarpeta}
-                            onRenombrar={handleRenombrarCarpeta}
-                            onEliminar={handleEliminarCarpeta}
-                            onMover={(malId, carpetaId) => {
-                                if (isReadOnlyVisit) return
-                                actualizar(malId, { carpetaId })
-                            }}
-                            onRecomendar={(c) =>
-                                setPaquete({
-                                    titulo: c.nombre,
-                                    criterio: 'Carpeta completa',
-                                    filas: filas.filter((f) => f.carpetaId === c.id),
-                                })
-                            }
-                            onVerDetalle={setDetalleId}
-                        />
-                    </div>
-                )}
-
-                {/* ---------- Pestaña: Tags ---------- */}
-                {pestana === 'tags' && (
-                    <div className="ml-panel" role="tabpanel" key="tags">
-                        <PestanaTags
-                            tags={tags}
-                            filas={filas}
-                            onCrear={crearTag}
-                            onEliminar={eliminarTag}
-                            onFiltrar={(tag) => {
-                                setFiltros({ ...FILTROS_VACIOS, tag })
-                                setFiltroEstado('todos')
-                                setBusqueda('')
-                                setPestana('animes')
-                            }}
-                        />
-                    </div>
-                )}
+                                )
+                            ) : (
+                                <>
+                                    <p>Ningún anime coincide con esto.</p>
+                                    {hayFiltros && <button type="button" className="ml-btn" onClick={limpiarFiltros}>Limpiar búsqueda y filtros</button>}
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* ---------- Diálogos ---------- */}
