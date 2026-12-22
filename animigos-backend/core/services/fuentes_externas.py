@@ -884,26 +884,66 @@ def _translate_description_es(text: str) -> str:
 
 
 def _google_translate_es_chunk(text: str) -> str:
-    """Traduce un fragmento de texto al español usando el endpoint público de Google Translate (solo stdlib)."""
+    """
+    Traduce un fragmento de texto al español usando Google Translate (POST, solo stdlib)
+    con respaldo automático a MyMemory si Google responde 429 (rate-limit temporal).
+    """
     import urllib.parse
 
     if not text or not text.strip():
         return ''
-    params = urllib.parse.urlencode({
-        'client': 'gtx',
-        'sl': 'auto',
-        'tl': 'es',
-        'dt': 't',
-        'q': text[:4200],
-    })
-    url = f'https://translate.googleapis.com/translate_a/single?{params}'
-    req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
-    with urllib.request.urlopen(req, timeout=8) as resp:
-        data = json.loads(resp.read().decode('utf-8'))
-    if not isinstance(data, list) or not data or not isinstance(data[0], list):
+    sample = text[:4200]
+    try:
+        url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=es&dt=t'
+        body = urllib.parse.urlencode({'q': sample}).encode('utf-8')
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={
+                'User-Agent': USER_AGENT,
+                'Accept': 'application/json',
+                'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+        if isinstance(data, list) and data and isinstance(data[0], list):
+            parts = [seg[0] for seg in data[0] if isinstance(seg, list) and seg and isinstance(seg[0], str)]
+            out = ''.join(parts).strip()
+            if out:
+                return out
+    except Exception:
+        pass
+
+    # Respaldo gratuito: MyMemory (en fragmentos de 480 chars)
+    try:
+        sentences = re.split(r'(?<=[.!?])\s+', sample)
+        out_parts: list[str] = []
+        buf = ''
+        for s in sentences:
+            if len(buf) + len(s) + 1 > 460:
+                if buf:
+                    out_parts.append(buf)
+                buf = s[:460]
+            else:
+                buf = f'{buf} {s}'.strip() if buf else s
+        if buf:
+            out_parts.append(buf)
+
+        translated_parts: list[str] = []
+        for part in out_parts:
+            mm_params = urllib.parse.urlencode({'q': part, 'langpair': 'en|es'})
+            mm_url = f'https://api.mymemory.translated.net/get?{mm_params}'
+            mm_req = urllib.request.Request(mm_url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
+            with urllib.request.urlopen(mm_req, timeout=8) as mm_resp:
+                mm_data = json.loads(mm_resp.read().decode('utf-8'))
+            tr = str((mm_data.get('responseData') or {}).get('translatedText') or '').strip()
+            if tr and 'MYMEMORY WARNING' not in tr.upper():
+                translated_parts.append(html.unescape(tr))
+        return ' '.join(translated_parts).strip()
+    except Exception:
         return ''
-    parts = [seg[0] for seg in data[0] if isinstance(seg, list) and seg and isinstance(seg[0], str)]
-    return ''.join(parts).strip()
 
 
 def traducir_sinopsis_es(text: str) -> str:
