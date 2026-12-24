@@ -119,22 +119,40 @@ SPINOFF_TITLE_REGEX = re.compile(
 ANIME_RELATION_FORMATS: Set[str] = {'TV', 'TV_SHORT', 'MOVIE', 'OVA', 'ONA', 'SPECIAL', ''}
 
 
-def is_spinoff_or_derivative_anime(anime: Anime, allow_special_or_ova: bool = False) -> bool:
-    """Detecta spin-offs, side-stories, precuelas/OVAs derivadas y especiales usando relations_data de AniList + regex."""
+def is_spinoff_or_derivative_anime(
+    anime: Anime,
+    seen_ids: Optional[Set[int]] = None,
+    allow_special_or_ova: bool = False,
+) -> bool:
+    """
+    Detecta spin-offs, side-stories, películas recopilatorias/alternativas de una serie TV,
+    precuelas/OVAs derivadas y cualquier entrega vinculada a una franquicia que el usuario ya vio.
+    """
     rels = getattr(anime, 'relations_data', None)
+    atype = str(getattr(anime, 'type', '') or '').upper().strip()
     if isinstance(rels, list):
         for rel in rels:
             if not isinstance(rel, dict):
                 continue
             rtype = str(rel.get('relation_type') or rel.get('relationType') or '').upper().strip()
             rfmt = str(rel.get('format') or rel.get('type') or '').upper().strip()
-            # PARENT = esta obra es spin-off / side-story / especial de una obra padre
-            # PREQUEL = existe una entrega previa (secuela o continuación)
-            if rtype in ('PARENT', 'PREQUEL') and rfmt in ANIME_RELATION_FORMATS:
+            # 1. Si el usuario ya vio/tiene en lista CUALQUIER obra conectada en la cronología de esta franquicia -> excluir
+            if seen_ids and rfmt in ANIME_RELATION_FORMATS:
+                try:
+                    rel_mid = int(rel.get('mal_id') or 0)
+                    if rel_mid > 0 and rel_mid in seen_ids:
+                        return True
+                except (TypeError, ValueError):
+                    pass
+            # 2. PARENT = spin-off / side-story / especial derivado de una obra padre
+            #    PREQUEL = continuación/secuela; SUMMARY / COMPILATION = recopilatorio
+            if rtype in ('PARENT', 'PREQUEL', 'SUMMARY', 'COMPILATION') and rfmt in ANIME_RELATION_FORMATS:
+                return True
+            # 3. Película / OVA / Especial que es versión ALTERNATIVE de una serie TV (película recopilatoria o remake)
+            if rtype == 'ALTERNATIVE' and atype in ('MOVIE', 'OVA', 'SPECIAL') and rfmt == 'TV':
                 return True
 
     if not allow_special_or_ova:
-        atype = str(getattr(anime, 'type', '') or '').upper().strip()
         if atype in ('SPECIAL', 'MUSIC'):
             return True
         if anime.title and SPINOFF_TITLE_REGEX.search(anime.title):
@@ -1103,11 +1121,12 @@ def calibrate_and_recommend(
     }
 
     liked_years = [a.season_year for a in liked_animes if a.season_year]
+    # Incluir títulos de TODA la lista del usuario (seen_ids) para evitar recomendar recaps/películas de franquicias ya vistas
     seen_title_prefixes = [
-        a.title.lower().strip()
-        for a in liked_animes
-        if a.title and len(a.title.strip()) >= 5
-    ]
+        t.lower().strip()
+        for t in Anime.objects.filter(mal_id__in=seen_ids).values_list('title', flat=True)
+        if t and len(t.strip()) >= 5
+    ] if seen_ids else []
 
     # Tags estructurales ultra-genéricos: se atenúan para que no saturen la afinidad temática
     LOW_SIGNAL_PROFILE_TAGS: Set[str] = {
@@ -1486,7 +1505,11 @@ def calibrate_and_recommend(
     for anime in candidates_list:
         # Filtro estricto anti-secuelas y anti-spin-offs (si la opción está marcada)
         if exclude_sequels_and_spinoffs:
-            if is_sequel_anime(anime) or is_spinoff_or_derivative_anime(anime, allow_special_or_ova=allow_special_or_ova):
+            if is_sequel_anime(anime) or is_spinoff_or_derivative_anime(
+                anime,
+                seen_ids=seen_ids,
+                allow_special_or_ova=allow_special_or_ova,
+            ):
                 continue
 
             # Evitar spin-offs o películas de una franquicia que el usuario ya vio
