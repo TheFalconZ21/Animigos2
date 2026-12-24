@@ -390,9 +390,11 @@ def _run_ffmpeg(cmd: list[str], timeout: int = 300) -> None:
         raise RuntimeError(f'FFmpeg falló (código {proc.returncode}): {tail[-360:]}')
 
 
-def _probe_clip_info(ffmpeg_bin: str, clip_path: str) -> tuple[float | None, bool]:
-    """Obtiene la duración real (segundos) y si existe pista de audio usando `ffmpeg -i`."""
+def _probe_clip_info(ffmpeg_bin: str, clip_path: str) -> tuple[float | None, bool, bool]:
+    """Obtiene duración real (segundos), si tiene video y si tiene audio usando `ffmpeg -i`."""
     try:
+        if not os.path.exists(clip_path) or os.path.getsize(clip_path) < 15000:
+            return None, False, False
         proc = subprocess.run(
             [ffmpeg_bin, '-hide_banner', '-i', clip_path],
             stdout=subprocess.PIPE,
@@ -401,14 +403,15 @@ def _probe_clip_info(ffmpeg_bin: str, clip_path: str) -> tuple[float | None, boo
             check=False,
         )
         txt = proc.stderr.decode('utf-8', errors='replace')
+        has_video = bool(re.search(r'Stream\s+#\d+:\d+.*Video:', txt))
         has_audio = bool(re.search(r'Stream\s+#\d+:\d+.*Audio:', txt))
         m = re.search(r'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)', txt)
         dur = None
         if m:
             dur = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
-        return dur, has_audio
+        return dur, has_video, has_audio
     except Exception:
-        return None, True
+        return None, False, False
 
 
 def _update_job(job_id: str, **patch) -> None:
@@ -613,17 +616,22 @@ def _render_worker(
 
                 clip_ok = False
                 last_exc: Exception | None = None
+                real_dur: float | None = None
+                has_video = False
+                has_audio = False
                 for attempt in range(2):
                     try:
                         _run_ffmpeg(cmd, timeout=120)
-                        clip_ok = True
-                        break
+                        real_dur, has_video, has_audio = _probe_clip_info(ffmpeg_bin, clip_out)
+                        if has_video and (real_dur is None or real_dur >= 1.0):
+                            clip_ok = True
+                            break
                     except Exception as exc:
                         last_exc = exc
-                        if attempt == 0:
-                            time.sleep(1.5)
+                    if attempt == 0:
+                        time.sleep(1.5)
 
-                # Respaldo automático por clip: si v.animethemes.moe cortó el .webm, usar audio .ogg + overlay
+                # Respaldo automático por clip: si v.animethemes.moe cortó o dejó vacío el .webm, usar audio .ogg + overlay
                 if not clip_ok and audio_url:
                     if not os.path.exists(overlay_png):
                         _create_overlay_png(
@@ -637,8 +645,11 @@ def _render_worker(
                         )
                     fallback_cmd = [
                         ffmpeg_bin, '-y',
-                        *net_flags,
+                        '-hide_banner', '-loglevel', 'error',
                         '-loop', '1', '-t', f'{length_sec:.2f}', '-i', overlay_png,
+                        '-user_agent', CHROME_USER_AGENT,
+                        '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '3',
+                        '-rw_timeout', '15000000',
                         '-ss', f'{start_sec:.2f}', '-t', f'{length_sec:.2f}', '-i', audio_url,
                         '-map', '0:v:0', '-map', '1:a:0',
                         '-vf', 'fps=30,format=yuv420p',
@@ -649,21 +660,22 @@ def _render_worker(
                         clip_out,
                     ]
                     _run_ffmpeg(fallback_cmd, timeout=90)
+                    real_dur, has_video, has_audio = _probe_clip_info(ffmpeg_bin, clip_out)
                 elif not clip_ok and last_exc is not None:
                     raise last_exc
-                real_dur, has_audio = _probe_clip_info(ffmpeg_bin, clip_out)
-                if not has_audio:
+
+                if has_video and not has_audio:
                     # Inyectar pista de audio silenciosa para que acrossfade/concat nunca falle por falta de stream :a
                     fixed_out = os.path.join(work_dir, f'clip_{i:02d}_a.mp4')
                     dur_sil = real_dur or length_sec
                     _run_ffmpeg(
                         [
-                            ffmpeg_bin, '-y',
+                            ffmpeg_bin, '-y', '-hide_banner', '-loglevel', 'error',
                             '-i', clip_out,
                             '-f', 'lavfi', '-t', f'{dur_sil:.2f}', '-i', 'anullsrc=r=48000:cl=stereo',
                             '-map', '0:v:0', '-map', '1:a:0',
                             '-c:v', 'copy',
-                            '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+                            '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
                             '-shortest',
                             fixed_out,
                         ],
