@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { Download, Film, Loader2, Music2, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
 import {
     fetchMusicalTopRenderStatus,
@@ -546,7 +547,7 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
 
     const downloadHref = mp4Url ? `${mp4Url}${mp4Url.includes('?') ? '&' : '?'}download=1` : null
 
-    return (
+    return createPortal(
         <div className="tm-show" ref={showContainerRef}>
             {/* Barra superior de estado / cambio de modo */}
             <div className="tm-show-topbar">
@@ -738,6 +739,7 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
                     )}
                 </>
             )}
-        </div>
+        </div>,
+        document.body
     )
 }

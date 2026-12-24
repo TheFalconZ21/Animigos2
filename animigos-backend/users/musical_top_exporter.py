@@ -9,6 +9,7 @@ Motor de exportación a MP4 para Mi Top Musical usando FFmpeg + Pillow.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -17,11 +18,12 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.request
 import uuid
 from urllib.parse import urlparse
 
 from django.conf import settings
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 CHROME_USER_AGENT = (
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
@@ -55,6 +57,7 @@ def _get_persistent_dir() -> str:
 
 def compute_top_render_signature(title: str, items: list[dict], fade_seconds: int) -> str:
     payload = {
+        'v': 2,
         't': str(title or '').strip(),
         'f': int(fade_seconds or 0),
         'i': [
@@ -375,6 +378,99 @@ def _create_overlay_png(
     img.save(output_path, 'PNG')
 
 
+def _download_url_to_file(url: str, dest_path: str, timeout: int = 90) -> bool:
+    """Descarga una URL a disco por chunks (0 impacto en RAM) con reintentos ante 5XX/429."""
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    'User-Agent': CHROME_USER_AGENT,
+                    'Accept': '*/*',
+                },
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if resp.status >= 400:
+                    raise RuntimeError(f'HTTP {resp.status}')
+                with open(dest_path, 'wb') as fh:
+                    while True:
+                        chunk = resp.read(131072)
+                        if not chunk:
+                            break
+                        fh.write(chunk)
+            if os.path.exists(dest_path) and os.path.getsize(dest_path) > 32768:
+                return True
+        except Exception:
+            if os.path.exists(dest_path):
+                try:
+                    os.remove(dest_path)
+                except OSError:
+                    pass
+            if attempt == 0:
+                time.sleep(5.0)
+    return False
+
+
+def _create_fallback_frame_png(
+    output_path: str,
+    overlay_png: str,
+    poster_url: str,
+    width: int = 1280,
+    height: int = 720,
+) -> None:
+    """Crea un cuadro HD (póster difuminado + póster centrado + overlay) para el respaldo .ogg."""
+    canvas = Image.new('RGBA', (width, height), (12, 12, 22, 255))
+
+    poster_img: Image.Image | None = None
+    if poster_url and poster_url.startswith(('http://', 'https://')):
+        try:
+            req = urllib.request.Request(poster_url, headers={'User-Agent': CHROME_USER_AGENT})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = resp.read(5 * 1024 * 1024)
+            poster_img = Image.open(io.BytesIO(data)).convert('RGBA')
+        except Exception:
+            poster_img = None
+
+    if poster_img is not None:
+        # Fondo difuminado cubriendo todo el lienzo 16:9
+        scale_bg = max(width / poster_img.width, height / poster_img.height)
+        bg_w = int(poster_img.width * scale_bg)
+        bg_h = int(poster_img.height * scale_bg)
+        bg = poster_img.resize((bg_w, bg_h), Image.Resampling.LANCZOS)
+        left = (bg_w - width) // 2
+        top = (bg_h - height) // 2
+        bg = bg.crop((left, top, left + width, top + height))
+        bg = bg.filter(ImageFilter.GaussianBlur(radius=28))
+        bg = ImageEnhance.Brightness(bg).enhance(0.32)
+        canvas.alpha_composite(bg)
+
+        # Póster nítido centrado arriba de la barra de texto
+        target_h = 410
+        target_w = max(160, int(poster_img.width * (target_h / poster_img.height)))
+        if target_w > 460:
+            target_w = 460
+            target_h = max(160, int(poster_img.height * (target_w / poster_img.width)))
+        fg = poster_img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+        px = (width - target_w) // 2
+        py = 62
+        # Borde sutil detrás del póster
+        draw_bg = ImageDraw.Draw(canvas)
+        draw_bg.rounded_rectangle(
+            [(px - 4, py - 4), (px + target_w + 4, py + target_h + 4)],
+            radius=14,
+            fill=(255, 255, 255, 45),
+        )
+        canvas.paste(fg, (px, py), fg)
+
+    if os.path.exists(overlay_png):
+        ov = Image.open(overlay_png).convert('RGBA')
+        if ov.size != (width, height):
+            ov = ov.resize((width, height), Image.Resampling.LANCZOS)
+        canvas.alpha_composite(ov)
+
+    canvas.convert('RGB').save(output_path, 'PNG')
+
+
 def _run_ffmpeg(cmd: list[str], timeout: int = 300) -> None:
     proc = subprocess.run(
         cmd,
@@ -581,31 +677,32 @@ def _render_worker(
                     '-rw_timeout', '15000000',
                 ]
 
-                if include_overlay:
-                    cmd = [
+                def _build_clip_cmd(src_path: str, is_remote: bool) -> list[str]:
+                    prefix = net_flags if is_remote else ['-hide_banner', '-loglevel', 'error']
+                    if include_overlay:
+                        return [
+                            ffmpeg_bin, '-y',
+                            *prefix,
+                            '-ss', f'{start_sec:.2f}',
+                            '-t', f'{length_sec:.2f}',
+                            '-i', src_path,
+                            '-loop', '1', '-t', f'{length_sec:.2f}', '-i', overlay_png,
+                            '-filter_complex',
+                            f'[0:v]{base_vf}[bg];[bg][1:v]overlay=0:0:shortest=1,format=yuv420p[vout]',
+                            '-map', '[vout]',
+                            '-map', '0:a?',
+                            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2',
+                            '-video_track_timescale', '30000',
+                            '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
+                            '-t', f'{length_sec:.2f}',
+                            clip_out,
+                        ]
+                    return [
                         ffmpeg_bin, '-y',
-                        *net_flags,
+                        *prefix,
                         '-ss', f'{start_sec:.2f}',
                         '-t', f'{length_sec:.2f}',
-                        '-i', video_url,
-                        '-loop', '1', '-t', f'{length_sec:.2f}', '-i', overlay_png,
-                        '-filter_complex',
-                        f'[0:v]{base_vf}[bg];[bg][1:v]overlay=0:0:shortest=1,format=yuv420p[vout]',
-                        '-map', '[vout]',
-                        '-map', '0:a?',
-                        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2',
-                        '-video_track_timescale', '30000',
-                        '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
-                        '-t', f'{length_sec:.2f}',
-                        clip_out,
-                    ]
-                else:
-                    cmd = [
-                        ffmpeg_bin, '-y',
-                        *net_flags,
-                        '-ss', f'{start_sec:.2f}',
-                        '-t', f'{length_sec:.2f}',
-                        '-i', video_url,
+                        '-i', src_path,
                         '-vf', f'{base_vf},format=yuv420p',
                         '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2',
                         '-video_track_timescale', '30000',
@@ -614,24 +711,45 @@ def _render_worker(
                         clip_out,
                     ]
 
+                # Pausa breve entre clips para evitar rate-limit 503 de v.animethemes.moe
+                if i > 0:
+                    time.sleep(2.5)
+
                 clip_ok = False
                 last_exc: Exception | None = None
                 real_dur: float | None = None
                 has_video = False
                 has_audio = False
-                for attempt in range(2):
+
+                # Intento 1: recorte remoto directo (más rápido cuando v.animethemes.moe no limita Range)
+                try:
+                    _run_ffmpeg(_build_clip_cmd(video_url, is_remote=True), timeout=90)
+                    real_dur, has_video, has_audio = _probe_clip_info(ffmpeg_bin, clip_out)
+                    if has_video and (real_dur is None or real_dur >= max(2.0, length_sec * 0.5)):
+                        clip_ok = True
+                except Exception as exc:
+                    last_exc = exc
+
+                # Intento 2: descarga secuencial 1-request a disco (evita ráfagas Range 503) + corte local exacto
+                if not clip_ok:
+                    time.sleep(3.5)
+                    raw_webm = os.path.join(work_dir, f'raw_{i:02d}.webm')
                     try:
-                        _run_ffmpeg(cmd, timeout=120)
-                        real_dur, has_video, has_audio = _probe_clip_info(ffmpeg_bin, clip_out)
-                        if has_video and (real_dur is None or real_dur >= 1.0):
-                            clip_ok = True
-                            break
+                        if _download_url_to_file(video_url, raw_webm, timeout=110):
+                            _run_ffmpeg(_build_clip_cmd(raw_webm, is_remote=False), timeout=90)
+                            real_dur, has_video, has_audio = _probe_clip_info(ffmpeg_bin, clip_out)
+                            if has_video and (real_dur is None or real_dur >= 1.0):
+                                clip_ok = True
                     except Exception as exc:
                         last_exc = exc
-                    if attempt == 0:
-                        time.sleep(1.5)
+                    finally:
+                        if os.path.exists(raw_webm):
+                            try:
+                                os.remove(raw_webm)
+                            except OSError:
+                                pass
 
-                # Respaldo automático por clip: si v.animethemes.moe cortó o dejó vacío el .webm, usar audio .ogg + overlay
+                # Respaldo final por clip: audio .ogg + cuadro HD con póster del anime (nunca pantalla negra)
                 if not clip_ok and audio_url:
                     if not os.path.exists(overlay_png):
                         _create_overlay_png(
@@ -643,10 +761,16 @@ def _render_worker(
                             slug=str(it.get('slug') or f"{it.get('theme_type', 'OP')}{it.get('sequence', 1)}"),
                             top_title=title,
                         )
+                    fallback_frame = os.path.join(work_dir, f'fb_{i:02d}.png')
+                    _create_fallback_frame_png(
+                        output_path=fallback_frame,
+                        overlay_png=overlay_png,
+                        poster_url=str(it.get('anime_image') or ''),
+                    )
                     fallback_cmd = [
                         ffmpeg_bin, '-y',
                         '-hide_banner', '-loglevel', 'error',
-                        '-loop', '1', '-t', f'{length_sec:.2f}', '-i', overlay_png,
+                        '-loop', '1', '-t', f'{length_sec:.2f}', '-i', fallback_frame,
                         '-user_agent', CHROME_USER_AGENT,
                         '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '3',
                         '-rw_timeout', '15000000',

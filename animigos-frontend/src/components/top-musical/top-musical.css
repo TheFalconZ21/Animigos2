@@ -324,56 +324,33 @@
     pointer-events: none;
 }
 
-/* MODO SHOW PANTALLA COMPLETA (Doble video + Crossfade) */
-.tm-show-overlay {
+/* MODO SHOW PANTALLA COMPLETA (Portal sobre document.body) */
+.tm-show {
     position: fixed;
     inset: 0;
-    z-index: 2000;
-    background: #000000;
+    z-index: 9999;
+    background: #06060b;
     overflow: hidden;
 }
 
-.tm-show-layer {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    transition: opacity 3s ease-in-out;
-    pointer-events: none;
-}
-
-.tm-show-layer.on {
-    opacity: 1;
-}
-
-.tm-show-layer video {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    background: #000;
-}
-
-.tm-show-info {
+.tm-show-overlay {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
+    z-index: 8;
     display: flex;
     align-items: flex-end;
     gap: 1.5rem;
     padding: 2.2rem 4vw 2.4rem;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.86) 58%);
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.88) 58%);
     pointer-events: none;
+    opacity: 0;
+    transform: translateY(14px);
     transition: opacity 0.35s ease, transform 0.35s ease;
 }
 
-.tm-show-info.out {
-    opacity: 0;
-    transform: translateY(16px);
-}
-
-.tm-show-info.in {
+.tm-show-overlay.visible {
     opacity: 1;
     transform: none;
 }
@@ -393,25 +370,48 @@
     color: #ffffff;
 }
 
+.tm-show-artist {
+    font-weight: 700;
+    font-size: clamp(0.95rem, 1.7vw, 1.35rem);
+    color: #f0f0fa;
+    margin-top: 0.2rem;
+}
+
 .tm-show-meta {
-    color: #d4d4e4;
-    font-size: clamp(0.9rem, 1.5vw, 1.25rem);
+    color: #c8c8dc;
+    font-size: clamp(0.85rem, 1.35vw, 1.1rem);
     margin-top: 0.2rem;
 }
 
 .tm-show-controls {
     position: absolute;
-    top: 16px;
-    right: 16px;
+    right: 1.5rem;
+    bottom: 1.6rem;
     display: flex;
-    gap: 0.45rem;
-    opacity: 0.32;
-    transition: opacity 0.25s ease;
-    z-index: 5;
+    gap: 0.5rem;
+    z-index: 12;
 }
 
-.tm-show-controls:hover {
-    opacity: 1;
+.tm-show-ctrl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.42rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(16, 16, 26, 0.82);
+    color: #f4f4fa;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.tm-show-ctrl-btn:hover {
+    background: rgba(34, 34, 52, 0.94);
+    border-color: rgba(255, 77, 125, 0.55);
+    color: #ffffff;
 }
 
 .tm-show-fin {
@@ -425,15 +425,9 @@
     font-weight: 900;
     font-size: clamp(2.8rem, 8vw, 5.5rem);
     color: var(--theme-acento, #ff4d7d);
-    background: rgba(0, 0, 0, 0.55);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 1.2s ease;
-    z-index: 4;
-}
-
-.tm-show-fin.on {
-    opacity: 1;
+    background: rgba(6, 6, 12, 0.82);
+    z-index: 11;
+    animation: tmFadeIn 0.4s ease-out;
 }
 
 .tm-badge {
