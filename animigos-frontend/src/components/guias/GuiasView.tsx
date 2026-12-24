@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
     ArrowLeft,
     Bookmark,
@@ -110,6 +111,7 @@ export const GuiasView: React.FC<GuiasViewProps> = ({
     onOpenAnimeDetail,
 }) => {
     const { user, isAuthenticated } = useAuth()
+    const queryClient = useQueryClient()
     const { filas, agregarAnime, actualizar } = useMyList()
     const { acento } = useThemeAccent()
 
@@ -647,11 +649,17 @@ export const GuiasView: React.FC<GuiasViewProps> = ({
                 prev && prev.id === g.id ? { ...prev, is_saved: res.saved, is_active: res.is_active } : prev
             )
             if (res.saved) {
+                queryClient.invalidateQueries({ queryKey: ['my-list'] })
+                queryClient.invalidateQueries({ queryKey: ['agenda'] })
+            }
+            if (res.saved) {
                 setAddedMalIds((prev) => {
                     const next = new Set(prev)
                     ;(g.items || []).forEach((it) => next.add(it.mal_id))
                     return next
                 })
+                queryClient.invalidateQueries({ queryKey: ['my-list'] })
+                queryClient.invalidateQueries({ queryKey: ['agenda'] })
                 if (activeGuide && activeGuide.id === g.id) {
                     fetchWatchGuideById(g.id)
                         .then((fresh) => setActiveGuide(fresh))
@@ -705,6 +713,10 @@ export const GuiasView: React.FC<GuiasViewProps> = ({
             setActiveGuide((prev) =>
                 prev && prev.id === g.id ? { ...prev, is_saved: res.saved, is_active: res.is_active } : prev
             )
+            if (res.saved) {
+                queryClient.invalidateQueries({ queryKey: ['my-list'] })
+                queryClient.invalidateQueries({ queryKey: ['agenda'] })
+            }
             showToast(
                 res.is_active
                     ? 'Guía activada: ahora aparecerá en tu Agenda.'

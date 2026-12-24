@@ -725,18 +725,20 @@ def _add_guide_animes_to_user_list(user, guide: UserWatchGuide) -> tuple[int, in
     if not missing_mal_ids:
         return 0, len(existing_mal_ids)
 
-    animes_to_add = list(Anime.objects.filter(mal_id__in=missing_mal_ids).only('id', 'mal_id'))
-    if not animes_to_add:
+    valid_mal_ids = list(
+        Anime.objects.filter(mal_id__in=missing_mal_ids).values_list('mal_id', flat=True)
+    )
+    if not valid_mal_ids:
         return 0, len(existing_mal_ids)
 
     new_entries = [
         UserAnimeEntry(
             user=user,
-            anime=anime_obj,
+            anime_id=mid,
             status='pendiente',
             episodes_watched=0,
         )
-        for anime_obj in animes_to_add
+        for mid in valid_mal_ids
     ]
     UserAnimeEntry.objects.bulk_create(new_entries, ignore_conflicts=True)
     return len(new_entries), len(existing_mal_ids)
