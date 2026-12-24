@@ -491,10 +491,10 @@ def recommend_mangas(
     pool_limit = 650 if exclude_sequels_and_spinoffs else 450
     if ref_prof:
         ref_q = Q()
-        for anc in list((ref_prof.get('anchor_tags') or {}).keys())[:10]:
-            ref_q |= Q(tags_cache__icontains=f'|{anc}|') | Q(genres__icontains=anc)
-        for st in list((ref_prof.get('specific_tags') or {}).keys())[:12]:
-            ref_q |= Q(tags_cache__icontains=f'|{st}|')
+        for anc, anc_disp in list((ref_prof.get('anchor_tags') or {}).items())[:10]:
+            ref_q |= Q(tags_data__icontains=anc_disp or anc) | Q(genres__icontains=anc_disp or anc)
+        for st, st_disp in list((ref_prof.get('specific_tags') or {}).items())[:12]:
+            ref_q |= Q(tags_data__icontains=st_disp or st)
         for rg in list(ref_prof.get('genres') or [])[:4]:
             ref_q |= Q(genres__icontains=rg)
         ref_candidates = list(qs.filter(ref_q).order_by(*pool_ordering)[:pool_limit]) if ref_q else []
