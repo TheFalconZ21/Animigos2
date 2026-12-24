@@ -126,6 +126,7 @@ export const RecomendadorView: React.FC = () => {
         preferredYearMin,
         preferredYearMax,
         popularityLevel,
+        excludeSequelsAndSpinoffs,
         referenceWork,
         recommendations,
         isLoadingRecs,
@@ -133,6 +134,7 @@ export const RecomendadorView: React.FC = () => {
         handleSelectGenre,
         handleSelectYearRange,
         handleSelectPopularityLevel,
+        handleToggleExcludeSequelsAndSpinoffs,
         handleSelectReferenceWork,
         handleSurpriseMeReset,
         rotateNextFive,
@@ -1230,6 +1232,18 @@ export const RecomendadorView: React.FC = () => {
                                     </button>
                                 </div>
                             </div>
+
+                            <label
+                                className={`rec-spinoff-check ${excludeSequelsAndSpinoffs ? 'is-checked' : ''}`}
+                                style={{ ['--pop-accent' as string]: acento }}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={excludeSequelsAndSpinoffs}
+                                    onChange={(e) => handleToggleExcludeSequelsAndSpinoffs(e.target.checked)}
+                                />
+                                <span>Excluir secuelas y spin-offs</span>
+                            </label>
                         </div>
                     </section>
 

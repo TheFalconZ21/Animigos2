@@ -1343,3 +1343,39 @@
 .rec-pop-scale button:hover {
     color: #ffffff;
 }
+
+.rec-spinoff-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.42rem 0.78rem;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    color: #c6c6dc;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.rec-spinoff-check:hover {
+    border-color: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+}
+
+.rec-spinoff-check.is-checked {
+    border-color: var(--pop-accent, #a78bfa);
+    background: rgba(167, 139, 250, 0.1);
+    color: #ffffff;
+}
+
+.rec-spinoff-check input[type='checkbox'] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--pop-accent, #a78bfa);
+    cursor: pointer;
+    margin: 0;
+}

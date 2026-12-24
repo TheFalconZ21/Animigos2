@@ -1126,6 +1126,12 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             popularity_level = max(0, min(100, int(data.get('popularity_level', 50))))
         except (ValueError, TypeError):
             popularity_level = 50
+        raw_excl_sp = data.get('exclude_sequels_and_spinoffs', True)
+        exclude_sequels_and_spinoffs = (
+            raw_excl_sp.lower() not in ('false', '0', 'no')
+            if isinstance(raw_excl_sp, str)
+            else bool(raw_excl_sp)
+        )
 
         recommendations = calibrate_and_recommend(
             user=request.user if request.user.is_authenticated else None,
@@ -1140,6 +1146,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             preferred_year_min=preferred_year_min,
             preferred_year_max=preferred_year_max,
             popularity_level=popularity_level,
+            exclude_sequels_and_spinoffs=exclude_sequels_and_spinoffs,
             reference_work=reference_work,
             reference_works=reference_works,
             netflix_mode=netflix_mode,

@@ -71,6 +71,7 @@ export interface CalibrationPayload {
     preferred_year_min?: number | null
     preferred_year_max?: number | null
     popularity_level?: number
+    exclude_sequels_and_spinoffs?: boolean
     reference_work?: ReferenceWorkQuery | null
     netflix_mode?: boolean
     exclude_ids?: number[]

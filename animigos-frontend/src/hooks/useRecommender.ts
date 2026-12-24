@@ -48,6 +48,7 @@ export function useRecommender() {
     const [preferredYearMin, setPreferredYearMin] = useState<number | null>(null)
     const [preferredYearMax, setPreferredYearMax] = useState<number | null>(null)
     const [popularityLevel, setPopularityLevel] = useState<number>(50)
+    const [excludeSequelsAndSpinoffs, setExcludeSequelsAndSpinoffs] = useState<boolean>(true)
     const [referenceWork, setReferenceWork] = useState<ReferenceWorkQuery | null>(null)
     const [excludedBatchIds, setExcludedBatchIds] = useState<number[]>([])
 
@@ -114,7 +115,8 @@ export function useRecommender() {
             yearMaxOverride?: number | null,
             refOverride?: ReferenceWorkQuery | null,
             excludeOverride?: number[],
-            popularityOverride?: number
+            popularityOverride?: number,
+            excludeSpinoffsOverride?: boolean
         ) => {
             const activeAnswers = answersOverride ?? tasteAnswers
             const activeFmt = formatOverride ?? preferredFormat
@@ -124,6 +126,8 @@ export function useRecommender() {
             const activeRef = refOverride !== undefined ? refOverride : referenceWork
             const activeExclude = excludeOverride ?? excludedBatchIds
             const activePop = popularityOverride !== undefined ? popularityOverride : popularityLevel
+            const activeExcludeSpinoffs =
+                excludeSpinoffsOverride !== undefined ? excludeSpinoffsOverride : excludeSequelsAndSpinoffs
 
             setIsLoadingRecs(true)
             try {
@@ -139,6 +143,7 @@ export function useRecommender() {
                     preferred_year_min: activeYearMin,
                     preferred_year_max: activeYearMax,
                     popularity_level: activePop,
+                    exclude_sequels_and_spinoffs: activeExcludeSpinoffs,
                     reference_work: activeRef,
                     exclude_ids: activeExclude,
                     limit: 5,
@@ -155,6 +160,7 @@ export function useRecommender() {
             preferredYearMin,
             preferredYearMax,
             popularityLevel,
+            excludeSequelsAndSpinoffs,
             referenceWork,
             excludedBatchIds,
         ]
@@ -234,9 +240,19 @@ export function useRecommender() {
             preferredYearMax,
             referenceWork,
             [],
-            popularityLevel
+            popularityLevel,
+            excludeSequelsAndSpinoffs
         )
-    }, [isCalibrated, preferredFormat, preferredGenre, preferredYearMin, preferredYearMax, popularityLevel, referenceWork])
+    }, [
+        isCalibrated,
+        preferredFormat,
+        preferredGenre,
+        preferredYearMin,
+        preferredYearMax,
+        popularityLevel,
+        excludeSequelsAndSpinoffs,
+        referenceWork,
+    ])
 
     // Nota: la fila secundaria estilo Netflix se eliminó para mostrar una sola fila unificada de 5 resultados
     // (perfil + referencia puntual), por lo que evitamos disparar llamadas duplicadas al backend.
@@ -282,6 +298,11 @@ export function useRecommender() {
         setPopularityLevel(clamped)
     }, [])
 
+    const handleToggleExcludeSequelsAndSpinoffs = useCallback((exclude: boolean) => {
+        setExcludedBatchIds([])
+        setExcludeSequelsAndSpinoffs(exclude)
+    }, [])
+
     const handleSelectReferenceWork = useCallback((refWork: ReferenceWorkQuery | null) => {
         setExcludedBatchIds([])
         setReferenceWork(refWork)
@@ -295,6 +316,7 @@ export function useRecommender() {
         setPreferredYearMin(null)
         setPreferredYearMax(null)
         setPopularityLevel(50)
+        setExcludeSequelsAndSpinoffs(true)
     }, [])
 
     const rotateNextFive = useCallback(async () => {
@@ -390,6 +412,7 @@ export function useRecommender() {
         preferredYearMin,
         preferredYearMax,
         popularityLevel,
+        excludeSequelsAndSpinoffs,
         referenceWork,
         recommendations,
         netflixRecommendations,
@@ -404,6 +427,7 @@ export function useRecommender() {
         handleSelectYearMax,
         handleSelectYearRange,
         handleSelectPopularityLevel,
+        handleToggleExcludeSequelsAndSpinoffs,
         handleSelectReferenceWork,
         setSelectedNetflixMovieIndex,
         handleSurpriseMeReset,

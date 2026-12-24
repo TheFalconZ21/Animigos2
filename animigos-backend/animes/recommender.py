@@ -106,6 +106,44 @@ SEQUEL_TITLE_REGEX = re.compile(
     re.IGNORECASE
 )
 
+SPINOFF_TITLE_REGEX = re.compile(
+    r'\b(?:'
+    r'Specials?|Recap|Summary|Picture\s+Drama|Soushuuhen|'
+    r'Memorial\s+Edition|Gaiden|Side\s+Story|Spin-?off|'
+    r'Mini\s+Anime|Chibi|Prologue|Epilogue|All\s+Stars|'
+    r'OVA|OAD|The\s+Origin|Thunderbolt'
+    r')\b',
+    re.IGNORECASE
+)
+
+ANIME_RELATION_FORMATS: Set[str] = {'TV', 'TV_SHORT', 'MOVIE', 'OVA', 'ONA', 'SPECIAL', ''}
+
+
+def is_spinoff_or_derivative_anime(anime: Anime, allow_special_or_ova: bool = False) -> bool:
+    """Detecta spin-offs, side-stories, precuelas/OVAs derivadas y especiales usando relations_data de AniList + regex."""
+    rels = getattr(anime, 'relations_data', None)
+    if isinstance(rels, list):
+        for rel in rels:
+            if not isinstance(rel, dict):
+                continue
+            rtype = str(rel.get('relation_type') or rel.get('relationType') or '').upper().strip()
+            rfmt = str(rel.get('format') or rel.get('type') or '').upper().strip()
+            # PARENT = esta obra es spin-off / side-story / especial de una obra padre
+            # PREQUEL = existe una entrega previa (secuela o continuación)
+            if rtype in ('PARENT', 'PREQUEL') and rfmt in ANIME_RELATION_FORMATS:
+                return True
+
+    if not allow_special_or_ova:
+        atype = str(getattr(anime, 'type', '') or '').upper().strip()
+        if atype in ('SPECIAL', 'MUSIC'):
+            return True
+        if anime.title and SPINOFF_TITLE_REGEX.search(anime.title):
+            return True
+        if anime.title_english and SPINOFF_TITLE_REGEX.search(anime.title_english):
+            return True
+
+    return False
+
 # Equivalencias semánticas entre Tropos del Test y Tags oficiales de AniList
 TROPE_TO_ANILIST_TAGS: Dict[str, List[str]] = {
     'power_scaling': ['Shounen', 'Super Power', 'Martial Arts', 'Cultivation', 'Tournament', 'Swordplay'],
@@ -947,6 +985,7 @@ def calibrate_and_recommend(
     preferred_year_min: Optional[int] = None,
     preferred_year_max: Optional[int] = None,
     popularity_level: int = 50,
+    exclude_sequels_and_spinoffs: bool = True,
     reference_work: Optional[Dict[str, Any]] = None,
     reference_works: Optional[List[Dict[str, Any]]] = None,
     netflix_mode: bool = False,
@@ -1276,8 +1315,9 @@ def calibrate_and_recommend(
     candidates_qs = (
         Anime.objects.filter(score__isnull=False, score__gte=6.8, scored_by__gte=min_scored_floor)
         .exclude(mal_id__in=seen_ids)
-        .exclude(tags_cache__contains='|_is_sequel_|')
     )
+    if exclude_sequels_and_spinoffs:
+        candidates_qs = candidates_qs.exclude(tags_cache__contains='|_is_sequel_|')
 
     # Aplicar filtro de Formato si no es 'sorprendeme'
     fmt_clean = (preferred_format or '').strip()
@@ -1343,6 +1383,7 @@ def calibrate_and_recommend(
 
     # ETAPA 1 (Pool de candidatos orientado a Referencias cuando existen):
     # Prioridad: 1A) Tags Ancla + Co-recs, 1B) Tags específicos, 1C) Respaldo amplio.
+    pool_limit = 650 if exclude_sequels_and_spinoffs else 450
     if active_refs:
         union_anchor_tags: List[str] = []
         union_specific_tags: List[str] = []
@@ -1401,11 +1442,11 @@ def calibrate_and_recommend(
                         candidates_map[a.mal_id] = a
 
         candidates_list = list(candidates_map.values()) if candidates_map else list(
-            candidates_qs.order_by(*pool_ordering)[:450]
+            candidates_qs.order_by(*pool_ordering)[:pool_limit]
         )
     else:
         candidates_list = list(
-            candidates_qs.order_by(*pool_ordering)[:450]
+            candidates_qs.order_by(*pool_ordering)[:pool_limit]
         )
 
     w = get_recommender_weights()
@@ -1440,15 +1481,18 @@ def calibrate_and_recommend(
 
     scored_candidates = []
 
-    for anime in candidates_list:
-        # Filtro estricto anti-secuelas por título + relación
-        if is_sequel_anime(anime):
-            continue
+    allow_special_or_ova = fmt_clean.lower() in ('ova', 'special', 'especial')
 
-        # Evitar spin-offs o películas de una franquicia que el usuario ya vio
-        cand_title_lower = (anime.title or '').lower().strip()
-        if any(cand_title_lower.startswith(pref + ':') or cand_title_lower.startswith(pref + ' ') for pref in seen_title_prefixes):
-            continue
+    for anime in candidates_list:
+        # Filtro estricto anti-secuelas y anti-spin-offs (si la opción está marcada)
+        if exclude_sequels_and_spinoffs:
+            if is_sequel_anime(anime) or is_spinoff_or_derivative_anime(anime, allow_special_or_ova=allow_special_or_ova):
+                continue
+
+            # Evitar spin-offs o películas de una franquicia que el usuario ya vio
+            cand_title_lower = (anime.title or '').lower().strip()
+            if any(cand_title_lower.startswith(pref + ':') or cand_title_lower.startswith(pref + ' ') for pref in seen_title_prefixes):
+                continue
 
         anime_genres = set(anime.genres) if isinstance(anime.genres, list) else set()
 
