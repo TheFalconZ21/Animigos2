@@ -1122,6 +1122,10 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         reference_work = data.get('reference_work')
         reference_works = data.get('reference_works')
         netflix_mode = bool(data.get('netflix_mode', False))
+        try:
+            popularity_level = max(0, min(100, int(data.get('popularity_level', 50))))
+        except (ValueError, TypeError):
+            popularity_level = 50
 
         recommendations = calibrate_and_recommend(
             user=request.user if request.user.is_authenticated else None,
@@ -1135,6 +1139,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             preferred_genre=preferred_genre,
             preferred_year_min=preferred_year_min,
             preferred_year_max=preferred_year_max,
+            popularity_level=popularity_level,
             reference_work=reference_work,
             reference_works=reference_works,
             netflix_mode=netflix_mode,

@@ -125,12 +125,14 @@ export const RecomendadorView: React.FC = () => {
         preferredGenre,
         preferredYearMin,
         preferredYearMax,
+        popularityLevel,
         referenceWork,
         recommendations,
         isLoadingRecs,
         handleSelectFormat,
         handleSelectGenre,
         handleSelectYearRange,
+        handleSelectPopularityLevel,
         handleSelectReferenceWork,
         handleSurpriseMeReset,
         rotateNextFive,
@@ -220,11 +222,35 @@ export const RecomendadorView: React.FC = () => {
 
     const myListIds = useMemo(() => new Set(filas.map((f) => f.malId)), [filas])
 
+    const [sliderPop, setSliderPop] = useState<number>(popularityLevel)
+
+    useEffect(() => {
+        setSliderPop(popularityLevel)
+    }, [popularityLevel])
+
+    useEffect(() => {
+        if (sliderPop === popularityLevel) return
+        const t = window.setTimeout(() => {
+            handleSelectPopularityLevel(sliderPop)
+        }, 260)
+        return () => window.clearTimeout(t)
+    }, [sliderPop, popularityLevel, handleSelectPopularityLevel])
+
+    const activePopMeta = useMemo(() => {
+        if (sliderPop <= 19) return { label: '💎 Joyas ocultas', short: 'Joyas ocultas' }
+        if (sliderPop <= 39) return { label: '🌙 De nicho', short: 'De nicho' }
+        if (sliderPop <= 60) return { label: '✨ Equilibrado', short: 'Equilibrado' }
+        if (sliderPop <= 80) return { label: '🔥 Populares', short: 'Populares' }
+        return { label: '🚀 Muy populares', short: 'Muy populares' }
+    }, [sliderPop])
+
     const isSurpriseMode =
         preferredFormat === 'sorprendeme' &&
         preferredGenre === 'sorprendeme' &&
         !preferredYearMin &&
         !preferredYearMax &&
+        popularityLevel >= 40 &&
+        popularityLevel <= 60 &&
         !referenceWork
 
     // Debounce para el buscador unificado de referencia (Película/Serie TMDb + Anime)
@@ -1171,6 +1197,40 @@ export const RecomendadorView: React.FC = () => {
                                 )}
                             </div>
                         </div>
+
+                        {/* Barra deslizante de Popularidad (De nicho <-> Muy populares) */}
+                        <div className="rec-pop-row">
+                            <div className="rec-pop-header">
+                                <span className="rec-pop-title">POPULARIDAD</span>
+                                <span className="rec-pop-badge" style={{ borderColor: acento, color: acento }}>
+                                    {activePopMeta.label}
+                                </span>
+                            </div>
+                            <div className="rec-pop-slider-wrap">
+                                <input
+                                    type="range"
+                                    min={0}
+                                    max={100}
+                                    step={5}
+                                    value={sliderPop}
+                                    onChange={(e) => setSliderPop(Number(e.target.value))}
+                                    aria-label="Nivel de popularidad de las recomendaciones"
+                                    className="rec-pop-slider"
+                                    style={{ ['--pop-pct' as string]: `${sliderPop}%`, ['--pop-accent' as string]: acento }}
+                                />
+                                <div className="rec-pop-scale">
+                                    <button type="button" onClick={() => setSliderPop(10)}>
+                                        De nicho
+                                    </button>
+                                    <button type="button" onClick={() => setSliderPop(50)}>
+                                        Equilibrado
+                                    </button>
+                                    <button type="button" onClick={() => setSliderPop(95)}>
+                                        Muy populares
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </section>
 
                     {/* Resultados unificados (solo 5 animes: perfil + referencia opcional) */}
@@ -1193,6 +1253,9 @@ export const RecomendadorView: React.FC = () => {
                                               : preferredYearMax
                                                 ? ` · Hasta ${preferredYearMax}`
                                                 : ''}
+                                        {popularityLevel < 40 || popularityLevel > 60
+                                            ? ` · ${activePopMeta.short}`
+                                            : ''}
                                     </span>
                                 )}
                             </h2>

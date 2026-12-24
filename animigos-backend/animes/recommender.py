@@ -946,6 +946,7 @@ def calibrate_and_recommend(
     preferred_genre: str = '',
     preferred_year_min: Optional[int] = None,
     preferred_year_max: Optional[int] = None,
+    popularity_level: int = 50,
     reference_work: Optional[Dict[str, Any]] = None,
     reference_works: Optional[List[Dict[str, Any]]] = None,
     netflix_mode: bool = False,
@@ -1139,8 +1140,15 @@ def calibrate_and_recommend(
                 active_refs.append(prof)
 
     # 5. Filtrado de Universo de Candidatos en Base de Datos
+    try:
+        pop_level = max(0, min(100, int(popularity_level)))
+    except (ValueError, TypeError):
+        pop_level = 50
+    pop_bias = (pop_level - 50.0) / 50.0  # -1.0 (muy de nicho) .. 0.0 (equilibrado) .. +1.0 (muy popular)
+
+    min_scored_floor = 250 if pop_level < 40 else 500
     candidates_qs = (
-        Anime.objects.filter(score__isnull=False, score__gte=6.8, scored_by__gte=500)
+        Anime.objects.filter(score__isnull=False, score__gte=6.8, scored_by__gte=min_scored_floor)
         .exclude(mal_id__in=seen_ids)
         .exclude(tags_cache__contains='|_is_sequel_|')
     )
@@ -1188,6 +1196,24 @@ def calibrate_and_recommend(
                 candidates_qs = candidates_qs.filter(season_year__lte=y_max)
         except (ValueError, TypeError):
             pass
+
+    # Ajuste suave del pool por barra de popularidad (con respaldo automático si hay pocos candidatos)
+    if pop_level <= 35:
+        max_members_cap = 75000 if pop_level <= 15 else 180000
+        niche_qs = candidates_qs.filter(scored_by__lte=max_members_cap)
+        if niche_qs.count() >= max(20, limit * 4):
+            candidates_qs = niche_qs
+    elif pop_level >= 65:
+        min_members_cap = 180000 if pop_level >= 85 else 60000
+        pop_qs = candidates_qs.filter(scored_by__gte=min_members_cap)
+        if pop_qs.count() >= max(20, limit * 4):
+            candidates_qs = pop_qs
+
+    pool_ordering = (
+        (F('score').desc(nulls_last=True), 'scored_by')
+        if pop_level < 40
+        else (('-scored_by', F('score').desc(nulls_last=True)) if pop_level > 60 else (F('score').desc(nulls_last=True), '-scored_by'))
+    )
 
     # ETAPA 1 (Pool de candidatos orientado a Referencias cuando existen):
     # Prioridad: 1A) Tags Ancla + Co-recs, 1B) Tags específicos, 1C) Respaldo amplio.
@@ -1249,11 +1275,11 @@ def calibrate_and_recommend(
                         candidates_map[a.mal_id] = a
 
         candidates_list = list(candidates_map.values()) if candidates_map else list(
-            candidates_qs.order_by(F('score').desc(nulls_last=True), '-scored_by')[:450]
+            candidates_qs.order_by(*pool_ordering)[:450]
         )
     else:
         candidates_list = list(
-            candidates_qs.order_by(F('score').desc(nulls_last=True), '-scored_by')[:450]
+            candidates_qs.order_by(*pool_ordering)[:450]
         )
 
     w = get_recommender_weights()
@@ -1499,12 +1525,21 @@ def calibrate_and_recommend(
             elif pacing == 'movies' and (anime.type or '').lower() == 'movie':
                 user_profile_pts += w_pacing
 
-        # F) Calidad objetiva y Consenso (Score + Miembros)
+        # F) Calidad objetiva y Popularidad dinámica según la barra del usuario (0 = Nicho .. 100 = Muy popular)
         score_val = float(anime.score) if anime.score else 7.2
         score_scale = (w_score / 14.0) if w_score > 0 else 0.0
         pop_scale = (w_pop / 6.0) if w_pop > 0 else 0.0
         score_pts = max(0.0, min(w_score, (score_val - 6.5) * 5.2 * score_scale))
-        members_pts = min(w_pop, math.log10(max(10, anime.scored_by)) * 1.1 * pop_scale)
+        if abs(pop_bias) < 0.05:
+            members_pts = min(w_pop, math.log10(max(10, anime.scored_by)) * 1.1 * pop_scale)
+        else:
+            # norm_pop: ~300 votos -> 0.0 (muy nicho), ~20k -> 0.5, ~1M+ -> 1.0 (mainstream)
+            norm_pop = max(0.0, min(1.0, (math.log10(max(100, anime.scored_by)) - 2.5) / 3.5))
+            if pop_bias > 0:
+                members_pts = (14.0 * pop_bias * norm_pop) - (6.0 * pop_bias * (1.0 - norm_pop))
+            else:
+                niche_strength = abs(pop_bias)
+                members_pts = (14.0 * niche_strength * (1.0 - norm_pop)) - (8.0 * niche_strength * norm_pop)
         user_profile_pts += score_pts + members_pts
 
         # Proximidad temporal suave

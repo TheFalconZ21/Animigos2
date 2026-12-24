@@ -47,6 +47,7 @@ export function useRecommender() {
     const [preferredGenre, setPreferredGenre] = useState<string>('sorprendeme')
     const [preferredYearMin, setPreferredYearMin] = useState<number | null>(null)
     const [preferredYearMax, setPreferredYearMax] = useState<number | null>(null)
+    const [popularityLevel, setPopularityLevel] = useState<number>(50)
     const [referenceWork, setReferenceWork] = useState<ReferenceWorkQuery | null>(null)
     const [excludedBatchIds, setExcludedBatchIds] = useState<number[]>([])
 
@@ -112,7 +113,8 @@ export function useRecommender() {
             yearMinOverride?: number | null,
             yearMaxOverride?: number | null,
             refOverride?: ReferenceWorkQuery | null,
-            excludeOverride?: number[]
+            excludeOverride?: number[],
+            popularityOverride?: number
         ) => {
             const activeAnswers = answersOverride ?? tasteAnswers
             const activeFmt = formatOverride ?? preferredFormat
@@ -121,6 +123,7 @@ export function useRecommender() {
             const activeYearMax = yearMaxOverride !== undefined ? yearMaxOverride : preferredYearMax
             const activeRef = refOverride !== undefined ? refOverride : referenceWork
             const activeExclude = excludeOverride ?? excludedBatchIds
+            const activePop = popularityOverride !== undefined ? popularityOverride : popularityLevel
 
             setIsLoadingRecs(true)
             try {
@@ -135,6 +138,7 @@ export function useRecommender() {
                     preferred_genre: activeGenre,
                     preferred_year_min: activeYearMin,
                     preferred_year_max: activeYearMax,
+                    popularity_level: activePop,
                     reference_work: activeRef,
                     exclude_ids: activeExclude,
                     limit: 5,
@@ -150,6 +154,7 @@ export function useRecommender() {
             preferredGenre,
             preferredYearMin,
             preferredYearMax,
+            popularityLevel,
             referenceWork,
             excludedBatchIds,
         ]
@@ -228,9 +233,10 @@ export function useRecommender() {
             preferredYearMin,
             preferredYearMax,
             referenceWork,
-            []
+            [],
+            popularityLevel
         )
-    }, [isCalibrated, preferredFormat, preferredGenre, preferredYearMin, preferredYearMax, referenceWork])
+    }, [isCalibrated, preferredFormat, preferredGenre, preferredYearMin, preferredYearMax, popularityLevel, referenceWork])
 
     // Nota: la fila secundaria estilo Netflix se eliminó para mostrar una sola fila unificada de 5 resultados
     // (perfil + referencia puntual), por lo que evitamos disparar llamadas duplicadas al backend.
@@ -270,6 +276,12 @@ export function useRecommender() {
         setPreferredYearMax(maxYear)
     }, [])
 
+    const handleSelectPopularityLevel = useCallback((level: number) => {
+        const clamped = Math.max(0, Math.min(100, Math.round(level)))
+        setExcludedBatchIds([])
+        setPopularityLevel(clamped)
+    }, [])
+
     const handleSelectReferenceWork = useCallback((refWork: ReferenceWorkQuery | null) => {
         setExcludedBatchIds([])
         setReferenceWork(refWork)
@@ -282,6 +294,7 @@ export function useRecommender() {
         setPreferredGenre('sorprendeme')
         setPreferredYearMin(null)
         setPreferredYearMax(null)
+        setPopularityLevel(50)
     }, [])
 
     const rotateNextFive = useCallback(async () => {
@@ -376,6 +389,7 @@ export function useRecommender() {
         preferredGenre,
         preferredYearMin,
         preferredYearMax,
+        popularityLevel,
         referenceWork,
         recommendations,
         netflixRecommendations,
@@ -389,6 +403,7 @@ export function useRecommender() {
         handleSelectYearMin,
         handleSelectYearMax,
         handleSelectYearRange,
+        handleSelectPopularityLevel,
         handleSelectReferenceWork,
         setSelectedNetflixMovieIndex,
         handleSurpriseMeReset,

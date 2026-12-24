@@ -70,6 +70,7 @@ export interface CalibrationPayload {
     preferred_genre?: string
     preferred_year_min?: number | null
     preferred_year_max?: number | null
+    popularity_level?: number
     reference_work?: ReferenceWorkQuery | null
     netflix_mode?: boolean
     exclude_ids?: number[]
