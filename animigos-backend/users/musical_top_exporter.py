@@ -383,8 +383,11 @@ def _run_ffmpeg(cmd: list[str], timeout: int = 300) -> None:
         timeout=timeout,
     )
     if proc.returncode != 0:
-        err_tail = proc.stderr.decode('utf-8', errors='replace')[-1400:]
-        raise RuntimeError(f'FFmpeg falló (código {proc.returncode}): {err_tail}')
+        raw_err = proc.stderr.decode('utf-8', errors='replace').strip()
+        # Quedarse con las últimas líneas reales de error (nunca el banner de compilación)
+        lines = [ln.strip() for ln in raw_err.splitlines() if ln.strip() and not ln.strip().startswith('configuration:')]
+        tail = ' | '.join(lines[-5:]) if lines else raw_err[-400:]
+        raise RuntimeError(f'FFmpeg falló (código {proc.returncode}): {tail[-360:]}')
 
 
 def _probe_clip_info(ffmpeg_bin: str, clip_path: str) -> tuple[float | None, bool]:
@@ -538,6 +541,16 @@ def _render_worker(
                 start_sec = max(0.0, float(it.get('start_sec') or 0.0))
                 length_sec = float(max(5, min(90, int(round(float(it.get('length_sec') or 15))))))
                 video_url = str(it.get('video_url')).strip()
+                audio_url = str(it.get('audio_url') or '').strip()
+                if not audio_url and 'v.animethemes.moe/' in video_url:
+                    audio_url = (
+                        video_url
+                        .replace('https://v.animethemes.moe/', 'https://a.animethemes.moe/')
+                        .replace('http://v.animethemes.moe/', 'https://a.animethemes.moe/')
+                    )
+                    if audio_url.lower().endswith('.webm'):
+                        audio_url = audio_url[:-5] + '.ogg'
+
                 clip_out = os.path.join(work_dir, f'clip_{i:02d}.mp4')
 
                 base_vf = (
@@ -546,8 +559,8 @@ def _render_worker(
                     'fps=30,setsar=1,settb=1/30,setpts=PTS-STARTPTS'
                 )
 
+                overlay_png = os.path.join(work_dir, f'ov_{i:02d}.png')
                 if include_overlay:
-                    overlay_png = os.path.join(work_dir, f'ov_{i:02d}.png')
                     _create_overlay_png(
                         output_path=overlay_png,
                         rank=rank,
@@ -557,9 +570,18 @@ def _render_worker(
                         slug=str(it.get('slug') or f"{it.get('theme_type', 'OP')}{it.get('sequence', 1)}"),
                         top_title=title,
                     )
+
+                net_flags = [
+                    '-hide_banner', '-loglevel', 'error',
+                    '-user_agent', CHROME_USER_AGENT,
+                    '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '3',
+                    '-rw_timeout', '15000000',
+                ]
+
+                if include_overlay:
                     cmd = [
                         ffmpeg_bin, '-y',
-                        '-user_agent', CHROME_USER_AGENT,
+                        *net_flags,
                         '-ss', f'{start_sec:.2f}',
                         '-t', f'{length_sec:.2f}',
                         '-i', video_url,
@@ -568,28 +590,67 @@ def _render_worker(
                         f'[0:v]{base_vf}[bg];[bg][1:v]overlay=0:0:shortest=1,format=yuv420p[vout]',
                         '-map', '[vout]',
                         '-map', '0:a?',
-                        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '22',
+                        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2',
                         '-video_track_timescale', '30000',
-                        '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+                        '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
                         '-t', f'{length_sec:.2f}',
                         clip_out,
                     ]
                 else:
                     cmd = [
                         ffmpeg_bin, '-y',
-                        '-user_agent', CHROME_USER_AGENT,
+                        *net_flags,
                         '-ss', f'{start_sec:.2f}',
                         '-t', f'{length_sec:.2f}',
                         '-i', video_url,
                         '-vf', f'{base_vf},format=yuv420p',
-                        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '22',
+                        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2',
                         '-video_track_timescale', '30000',
-                        '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+                        '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
                         '-t', f'{length_sec:.2f}',
                         clip_out,
                     ]
 
-                _run_ffmpeg(cmd, timeout=180)
+                clip_ok = False
+                last_exc: Exception | None = None
+                for attempt in range(2):
+                    try:
+                        _run_ffmpeg(cmd, timeout=120)
+                        clip_ok = True
+                        break
+                    except Exception as exc:
+                        last_exc = exc
+                        if attempt == 0:
+                            time.sleep(1.5)
+
+                # Respaldo automático por clip: si v.animethemes.moe cortó el .webm, usar audio .ogg + overlay
+                if not clip_ok and audio_url:
+                    if not os.path.exists(overlay_png):
+                        _create_overlay_png(
+                            output_path=overlay_png,
+                            rank=rank,
+                            song_title=song_name,
+                            artists_display=str(it.get('artists_display') or ''),
+                            anime_title=str(it.get('anime_title') or ''),
+                            slug=str(it.get('slug') or f"{it.get('theme_type', 'OP')}{it.get('sequence', 1)}"),
+                            top_title=title,
+                        )
+                    fallback_cmd = [
+                        ffmpeg_bin, '-y',
+                        *net_flags,
+                        '-loop', '1', '-t', f'{length_sec:.2f}', '-i', overlay_png,
+                        '-ss', f'{start_sec:.2f}', '-t', f'{length_sec:.2f}', '-i', audio_url,
+                        '-map', '0:v:0', '-map', '1:a:0',
+                        '-vf', 'fps=30,format=yuv420p',
+                        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2',
+                        '-video_track_timescale', '30000',
+                        '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
+                        '-shortest',
+                        clip_out,
+                    ]
+                    _run_ffmpeg(fallback_cmd, timeout=90)
+                elif not clip_ok and last_exc is not None:
+                    raise last_exc
                 real_dur, has_audio = _probe_clip_info(ffmpeg_bin, clip_out)
                 if not has_audio:
                     # Inyectar pista de audio silenciosa para que acrossfade/concat nunca falle por falta de stream :a
@@ -630,13 +691,13 @@ def _render_worker(
                 fg_c = ';'.join(prep_c) + f';{"".join(concat_in)}concat=n={len(clip_paths)}:v=1:a=1[vfinal][afinal]'
                 _run_ffmpeg(
                     [
-                        ffmpeg_bin, '-y',
+                        ffmpeg_bin, '-y', '-hide_banner', '-loglevel', 'error',
                         *inputs_c,
                         '-filter_complex', fg_c,
                         '-map', '[vfinal]',
                         '-map', '[afinal]',
-                        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
-                        '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+                        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2', '-pix_fmt', 'yuv420p',
+                        '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
                         '-movflags', '+faststart',
                         final_path,
                     ],
@@ -697,13 +758,13 @@ def _render_worker(
                 filter_graph = ';'.join(prep_filters + v_filters + a_filters)
 
                 cmd_final = [
-                    ffmpeg_bin, '-y',
+                    ffmpeg_bin, '-y', '-hide_banner', '-loglevel', 'error',
                     *inputs,
                     '-filter_complex', filter_graph,
                     '-map', '[vfinal]',
                     '-map', '[afinal]',
-                    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
-                    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+                    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2',
+                    '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
                     '-movflags', '+faststart',
                     final_path,
                 ]
