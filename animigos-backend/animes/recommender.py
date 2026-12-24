@@ -968,21 +968,48 @@ def calibrate_and_recommend(
     tropes = list(tropes or [])
     extra_exclude = {int(x) for x in (exclude_ids or []) if str(x).isdigit()}
 
-    # 1. Si el usuario está autenticado, enriquecer con sus preferencias persistidas y su lista
+    # 1. Si el usuario está autenticado, enriquecer con sus preferencias persistidas y su lista real (notas, favoritos, dropeados)
     seen_ids: Set[int] = set(liked_anime_ids) | extra_exclude
+    positive_weight_by_id: Dict[int, float] = {mid: 1.2 for mid in liked_anime_ids}
+    negative_weight_by_id: Dict[int, float] = {}
+
     if user and getattr(user, 'is_authenticated', False):
         try:
             from users.models import UserAnimeEntry, UserPreferences
-            user_entries = UserAnimeEntry.objects.filter(user=user)
-            seen_ids.update(user_entries.values_list('anime_id', flat=True))
+            user_entries = list(
+                UserAnimeEntry.objects.filter(user=user).values('anime_id', 'score', 'is_favorite', 'status')
+            )
+            for ue in user_entries:
+                aid = ue['anime_id']
+                seen_ids.add(aid)
+                sc = ue['score']
+                is_fav = bool(ue['is_favorite'])
+                st = str(ue['status'] or '').lower()
 
-            # Animes con nota >= 8 o marcados como favoritos nutren el perfil positivo
-            fav_user_ids = user_entries.filter(
-                Q(score__gte=8) | Q(is_favorite=True)
-            ).values_list('anime_id', flat=True)
-            for fid in fav_user_ids:
-                if fid not in liked_anime_ids:
-                    liked_anime_ids.append(fid)
+                if is_fav or (sc is not None and sc >= 10):
+                    w_entry = 2.0
+                    positive_weight_by_id[aid] = max(positive_weight_by_id.get(aid, 0.0), w_entry)
+                    if aid not in liked_anime_ids:
+                        liked_anime_ids.append(aid)
+                elif sc is not None and sc == 9:
+                    positive_weight_by_id[aid] = max(positive_weight_by_id.get(aid, 0.0), 1.45)
+                    if aid not in liked_anime_ids:
+                        liked_anime_ids.append(aid)
+                elif sc is not None and sc == 8:
+                    positive_weight_by_id[aid] = max(positive_weight_by_id.get(aid, 0.0), 1.0)
+                    if aid not in liked_anime_ids:
+                        liked_anime_ids.append(aid)
+                elif st == 'dropeado' or (sc is not None and sc <= 5):
+                    neg_w = 1.4 if (st == 'dropeado' or (sc is not None and sc <= 4)) else 0.9
+                    negative_weight_by_id[aid] = max(negative_weight_by_id.get(aid, 0.0), neg_w)
+
+            # Si el usuario tiene pocos animes con nota >= 8, incluir también sus notas 7 con peso moderado
+            if len(liked_anime_ids) < 8:
+                for ue in user_entries:
+                    aid = ue['anime_id']
+                    if ue['score'] == 7 and aid not in positive_weight_by_id:
+                        positive_weight_by_id[aid] = 0.45
+                        liked_anime_ids.append(aid)
 
             # Cargar preferencias guardadas si el payload viene vacío
             if hasattr(user, 'profile'):
@@ -1003,6 +1030,7 @@ def calibrate_and_recommend(
                         try:
                             sid = int(saved_id)
                             seen_ids.add(sid)
+                            positive_weight_by_id.setdefault(sid, 1.1)
                             if sid not in liked_anime_ids:
                                 liked_anime_ids.append(sid)
                         except (ValueError, TypeError):
@@ -1010,13 +1038,31 @@ def calibrate_and_recommend(
         except Exception as e:
             logger.warning(f"Error cargando datos de usuario en recomendador: {e}")
 
-    # 2. Construir el vector de pesos de Tags y Géneros del usuario
+    # 2. Construir el vector NORMALIZADO de pesos de Tags, Géneros y Estudios del usuario
     liked_animes = list(
         Anime.objects.filter(mal_id__in=liked_anime_ids).only(
             'mal_id', 'title', 'studio', 'season_year', 'genres', 'tags_data'
         )
     )
-    liked_studios = {a.studio for a in liked_animes if a.studio}
+    disliked_animes = list(
+        Anime.objects.filter(mal_id__in=list(negative_weight_by_id.keys())).only(
+            'mal_id', 'genres', 'tags_data'
+        )
+    ) if negative_weight_by_id else []
+
+    # Conteo ponderado por estudio: evitar que 1 solo anime de un mega-estudio (ej. Toei) sesgue todo
+    studio_weight_map: Dict[str, float] = {}
+    studio_count_map: Dict[str, int] = {}
+    for a in liked_animes:
+        if a.studio:
+            w_a = positive_weight_by_id.get(a.mal_id, 1.0)
+            studio_weight_map[a.studio] = studio_weight_map.get(a.studio, 0.0) + w_a
+            studio_count_map[a.studio] = studio_count_map.get(a.studio, 0) + 1
+    liked_studios = {
+        st for st, cnt in studio_count_map.items()
+        if cnt >= 2 and studio_weight_map.get(st, 0.0) >= 2.2
+    }
+
     liked_years = [a.season_year for a in liked_animes if a.season_year]
     seen_title_prefixes = [
         a.title.lower().strip()
@@ -1024,33 +1070,95 @@ def calibrate_and_recommend(
         if a.title and len(a.title.strip()) >= 5
     ]
 
-    # Mapa de afinidad por género
-    genre_weights: Dict[str, float] = {g: 10.0 for g in favorite_genres}
-    # Mapa de afinidad por Tag de AniList (nombre_lower -> peso acumulado)
+    # Tags estructurales ultra-genéricos: se atenúan para que no saturen la afinidad temática
+    LOW_SIGNAL_PROFILE_TAGS: Set[str] = {
+        'male protagonist',
+        'female protagonist',
+        'primarily male cast',
+        'primarily female cast',
+        'primarily teen cast',
+        'primarily adult cast',
+        'primarily child cast',
+        'ensemble cast',
+        'shounen',
+        'seinen',
+        'shoujo',
+        'josei',
+        'heterosexual',
+        'full cgi',
+        'cgi',
+    }
+
+    # Tags fuertemente identitarios de nicho/demografía: si el candidato los tiene muy altos (>=75%)
+    # y el usuario prácticamente no los tiene en su perfil, penalizar para evitar recomendaciones fuera de lugar (ej. Precure)
+    DISTINCTIVE_IDENTITY_TAGS: Set[str] = {
+        'mahou shoujo',
+        'henshin',
+        'crossover',
+        'kids',
+        'idol',
+        'cute girls doing cute things',
+        "boys' love",
+        "girls' love",
+        'ecchi',
+        'harem',
+        'reverse harem',
+        'card battle',
+        'vtuber',
+        'chibi',
+        'yuri',
+        'yaoi',
+    }
+
+    # Mapa de afinidad por género (ponderado por nota del usuario)
+    genre_weights: Dict[str, float] = {g: 6.0 for g in favorite_genres}
+    # Mapa de afinidad por Tag de AniList (nombre_lower -> peso acumulado ponderado)
     user_tag_weights: Dict[str, float] = {}
     user_tag_display: Dict[str, str] = {}
 
     for a in liked_animes:
+        w_a = positive_weight_by_id.get(a.mal_id, 1.0)
         if isinstance(a.genres, list):
             for g in a.genres:
-                genre_weights[g] = genre_weights.get(g, 0.0) + 6.0
+                genre_weights[g] = genre_weights.get(g, 0.0) + (3.0 * w_a)
         if isinstance(a.tags_data, list):
             for t in a.tags_data:
                 if t.get('spoiler'):
                     continue
                 t_name = t.get('name', '').strip()
                 t_rank = float(t.get('rank') or 60)
-                if t_name:
+                if t_name and t_rank >= 45:
                     tl = t_name.lower()
                     user_tag_display[tl] = t_name
-                    user_tag_weights[tl] = user_tag_weights.get(tl, 0.0) + (t_rank / 10.0)
+                    sig_mult = 0.25 if tl in LOW_SIGNAL_PROFILE_TAGS else 1.0
+                    user_tag_weights[tl] = user_tag_weights.get(tl, 0.0) + ((t_rank / 100.0) * w_a * sig_mult)
+
+    # Perfil negativo aprendido de animes dropeados o con nota <= 5 en la lista del usuario
+    disliked_tag_weights: Dict[str, float] = {}
+    disliked_genre_weights: Dict[str, float] = {}
+    for a in disliked_animes:
+        w_neg = negative_weight_by_id.get(a.mal_id, 1.0)
+        if isinstance(a.genres, list):
+            for g in a.genres:
+                disliked_genre_weights[g] = disliked_genre_weights.get(g, 0.0) + w_neg
+        if isinstance(a.tags_data, list):
+            for t in a.tags_data:
+                if t.get('spoiler'):
+                    continue
+                t_name = t.get('name', '').strip()
+                t_rank = float(t.get('rank') or 60)
+                if t_name and t_rank >= 65:
+                    tl = t_name.lower()
+                    if tl not in LOW_SIGNAL_PROFILE_TAGS:
+                        disliked_tag_weights[tl] = disliked_tag_weights.get(tl, 0.0) + ((t_rank / 100.0) * w_neg)
 
     # Añadir tags derivados de los tropos elegidos en el cuestionario
+    trope_unit = max(1.5, (max(user_tag_weights.values()) * 0.35) if user_tag_weights else 2.5)
     for tr in tropes:
         for mapped_tag in TROPE_TO_ANILIST_TAGS.get(tr, []):
             tl = mapped_tag.lower()
             user_tag_display[tl] = mapped_tag
-            user_tag_weights[tl] = user_tag_weights.get(tl, 0.0) + 12.0
+            user_tag_weights[tl] = user_tag_weights.get(tl, 0.0) + trope_unit
 
     # 3. Mapear películas y series Live-Action (TMDb) a géneros y tags granulares de AniList
     tmdb_movie_titles: List[str] = []
@@ -1102,12 +1210,30 @@ def calibrate_and_recommend(
                         break
 
             if is_matched:
+                tmdb_unit = max(1.2, (max(user_tag_weights.values()) * 0.25) if user_tag_weights else 2.0)
                 for mt in mapped_tags:
                     mtl = mt.lower()
                     tmdb_target_tags.add(mtl)
                     user_tag_display[mtl] = mt
-                    w_boost = 16.0 if mtl == 'superhero' else 9.5
+                    w_boost = (tmdb_unit * 1.5) if mtl == 'superhero' else tmdb_unit
                     user_tag_weights[mtl] = user_tag_weights.get(mtl, 0.0) + w_boost
+
+    # Normalizar vectores del perfil del usuario a [0.0, 1.0] (evita saturación en usuarios con listas grandes)
+    max_user_tag_w = max(user_tag_weights.values()) if user_tag_weights else 1.0
+    norm_user_tags: Dict[str, float] = {
+        k: min(1.0, v / max_user_tag_w) for k, v in user_tag_weights.items() if v > 0
+    }
+    max_user_genre_w = max(genre_weights.values()) if genre_weights else 1.0
+    norm_user_genres: Dict[str, float] = {
+        k: min(1.0, v / max_user_genre_w) for k, v in genre_weights.items() if v > 0
+    }
+    max_disliked_tag_w = max(disliked_tag_weights.values()) if disliked_tag_weights else 1.0
+    norm_disliked_tags: Dict[str, float] = {
+        k: min(1.0, v / max_disliked_tag_w)
+        for k, v in disliked_tag_weights.items()
+        if v > 0 and norm_user_tags.get(k, 0.0) < 0.25
+    }
+    has_rich_user_profile = len(liked_animes) >= 3 or len(norm_user_tags) >= 6
 
     # 4. Grafo de co-recomendaciones comunitarias
     co_rec_scores: Dict[int, int] = {}
@@ -1337,18 +1463,22 @@ def calibrate_and_recommend(
             g.lower(): (g, 0.90) for g in anime_genres if isinstance(g, str) and g.strip()
         }
 
-        # A) Extraer tags del candidato y calcular afinidad con el perfil del usuario
-        tag_score_acc = 0.0
-        top_matched_tag_names: List[str] = []
+        # A) Extraer tags del candidato y calcular afinidad NORMALIZADA con el perfil del usuario
+        matched_tag_contributions: List[tuple[float, str]] = []
         tmdb_matched_tag_names: List[str] = []
+        cand_total_tag_weight = 0.0
+        cand_matched_tag_weight = 0.0
+        niche_mismatch_count = 0
+        disliked_tag_penalty = 0.0
 
         if isinstance(anime.tags_data, list):
             for t in anime.tags_data:
                 if t.get('spoiler'):
                     continue
-                t_name = t.get('name', '')
+                t_name = t.get('name', '').strip()
                 tl = t_name.lower()
-                t_rank = float(t.get('rank') or 60) / 100.0  # 0.45 a 1.0
+                t_rank_raw = int(t.get('rank') or 60)
+                t_rank = float(t_rank_raw) / 100.0  # 0.45 a 1.0
                 if tl:
                     anime_tag_ranks[tl] = (t_name, t_rank)
 
@@ -1356,16 +1486,53 @@ def calibrate_and_recommend(
                     matched_tags_for_card.append({
                         'name': t_name,
                         'category': t.get('category', 'Theme'),
-                        'rank': int(t.get('rank') or 60),
+                        'rank': t_rank_raw,
                     })
 
-                if tl in user_tag_weights:
-                    contribution = user_tag_weights[tl] * t_rank * 0.55
-                    tag_score_acc += contribution
-                    if len(top_matched_tag_names) < 3:
-                        top_matched_tag_names.append(t_name)
+                if not tl:
+                    continue
+
+                is_low_sig = tl in LOW_SIGNAL_PROFILE_TAGS
+                cand_w = t_rank * (0.25 if is_low_sig else 1.0)
+                if t_rank_raw >= 55:
+                    cand_total_tag_weight += cand_w
+
+                u_norm = norm_user_tags.get(tl, 0.0)
+                if u_norm > 0.0:
+                    contrib = u_norm * cand_w
+                    cand_matched_tag_weight += contrib
+                    if not is_low_sig and u_norm >= 0.14 and t_rank_raw >= 55:
+                        matched_tag_contributions.append((contrib, t_name))
                     if tl in tmdb_target_tags and len(tmdb_matched_tag_names) < 2:
                         tmdb_matched_tag_names.append(t_name)
+
+                # Penalizar tags rechazados explícitamente en la lista (dropeados / nota <= 5)
+                d_norm = norm_disliked_tags.get(tl, 0.0)
+                if d_norm > 0.25 and t_rank_raw >= 65:
+                    disliked_tag_penalty += d_norm * t_rank * 4.5
+
+                # Compuerta de identidad de nicho: evitar recomendar Mahou Shoujo / Crossover / Kids / Idol
+                # a un usuario que no tiene ese nicho en su lista (salvo si lo pidió explícitamente)
+                if (
+                    has_rich_user_profile
+                    and not active_refs
+                    and tl in DISTINCTIVE_IDENTITY_TAGS
+                    and t_rank_raw >= 75
+                    and u_norm < 0.12
+                    and (not genre_clean or genre_clean.lower() != tl)
+                ):
+                    niche_mismatch_count += 1
+
+        matched_tag_contributions.sort(key=lambda x: x[0], reverse=True)
+        top_matched_tag_names = [name for _, name in matched_tag_contributions[:3]]
+        top_tag_strength = sum(val for val, _ in matched_tag_contributions[:5]) / 3.2
+        tag_precision = (
+            cand_matched_tag_weight / max(1.2, cand_total_tag_weight)
+            if cand_total_tag_weight > 0
+            else 0.0
+        )
+        # Combinación balanceada: precisión sobre lo que ES el candidato + fuerza de sus top tags coincidentes
+        tag_affinity_ratio = min(1.0, (0.58 * tag_precision * 1.65) + (0.42 * min(1.0, top_tag_strength)))
 
         # Evaluar similitud directa contra cada referencia dada (Etapa 1: Gate de Referencia)
         best_ref_sim = 0.0
@@ -1474,47 +1641,65 @@ def calibrate_and_recommend(
                 feat_txt = ', '.join(best_ref_features[:3]) if best_ref_features else 'temática y narrativa'
                 reasons.append(f"Parecido a '{best_ref_title}' ({feat_txt})")
 
-        # ETAPA 2: Calcular puntaje del perfil del usuario (para variar y ordenar según gustos personales)
+        # ETAPA 2: Calcular puntaje del perfil del usuario (normalizado, sin saturación ni sesgo por estudio)
         user_profile_pts = 0.0
 
-        tag_scale = (w_tags / 38.0) if w_tags > 0 else 0.0
-        user_profile_pts += min(w_tags, tag_score_acc * tag_scale)
+        tag_pts = w_tags * tag_affinity_ratio
+        user_profile_pts += tag_pts
 
-        # B) Similitud por Géneros y Preferencia Activa (hasta w_genres pts)
-        genre_pts = sum(genre_weights.get(g, 0.0) for g in anime_genres) * 0.65
+        # B) Similitud normalizada por Géneros y Preferencia Activa (hasta w_genres pts)
+        if anime_genres and norm_user_genres:
+            g_sum = sum(norm_user_genres.get(g, 0.0) for g in anime_genres)
+            genre_affinity_ratio = min(1.0, g_sum / max(1.5, min(3.0, float(len(anime_genres)))))
+        else:
+            genre_affinity_ratio = 0.0
+        genre_pts = w_genres * genre_affinity_ratio
         if genre_clean and genre_clean.lower() not in ('sorprendeme', 'sorpréndeme', ''):
-            genre_pts += 8.0
-        genre_scale = (w_genres / 20.0) if w_genres > 0 else 0.0
-        user_profile_pts += min(w_genres, genre_pts * genre_scale)
+            genre_pts = min(w_genres, genre_pts + 6.0)
+        user_profile_pts += genre_pts
 
-        # C) Co-recomendaciones comunitarias y Estudio (hasta w_corec + w_studio pts)
+        # Afinidad temática real del candidato (0.0 .. 1.0)
+        content_affinity = (0.68 * tag_affinity_ratio) + (0.32 * genre_affinity_ratio)
+
+        # C) Co-recomendaciones comunitarias y Estudio (subordinados a afinidad temática real)
         if anime.mal_id in co_rec_scores and co_rec_scores[anime.mal_id] > 0:
             corec_scale = (w_corec / 14.0) if w_corec > 0 else 0.0
-            co_pts = min(w_corec, math.log2(co_rec_scores[anime.mal_id] + 1) * 3.8 * corec_scale)
+            # Atenuar co-recomendaciones si el anime no encaja con los tags/géneros del usuario
+            corec_gate = 1.0 if (not has_rich_user_profile or content_affinity >= 0.28) else 0.35
+            co_pts = min(w_corec, math.log2(co_rec_scores[anime.mal_id] + 1) * 3.6 * corec_scale) * corec_gate
             user_profile_pts += co_pts
-            if not netflix_mode:
-                reasons.append("Altamente co-recomendado por quienes vieron tus favoritos")
+            if not netflix_mode and corec_gate >= 0.9:
+                reasons.append("Co-recomendado por quienes vieron tus favoritos")
 
-        if anime.studio and anime.studio in liked_studios:
-            user_profile_pts += w_studio
-            if not netflix_mode:
-                reasons.append(f"Producido por {anime.studio}, estudio de tus obras favoritas")
+        if anime.studio and anime.studio in liked_studios and (not has_rich_user_profile or content_affinity >= 0.32):
+            studio_bonus_capped = min(w_studio, 4.5)
+            user_profile_pts += studio_bonus_capped
+            if not netflix_mode and len(reasons) < 2 and top_matched_tag_names:
+                reasons.append(f"Estudio {anime.studio}")
 
-        # D) Explicación por cruce de Películas TMDb (Estilo Netflix) y Tags
+        # D) Explicación priorizando gustos reales de la lista (tags específicos + películas TMDb)
         if netflix_mode and tmdb_movie_titles and not active_refs:
             chosen_movie = tmdb_movie_titles[anime.mal_id % len(tmdb_movie_titles)]
             shared_movie_feats = tmdb_matched_tag_names + list(tmdb_target_genres.intersection(anime_genres))
             feat_str = ', '.join(shared_movie_feats[:3]) if shared_movie_feats else 'su atmósfera y ritmo'
             reasons.insert(0, f"Porque te gustó '{chosen_movie}': comparte {feat_str}")
+        elif top_matched_tag_names and not active_refs:
+            reasons.insert(
+                0,
+                f"Afín a tus gustos en {', '.join(top_matched_tag_names[:3])}"
+            )
         elif tmdb_matched_tag_names and tmdb_movie_titles and not active_refs:
             chosen_movie = tmdb_movie_titles[anime.mal_id % len(tmdb_movie_titles)]
-            reasons.append(
+            reasons.insert(
+                0,
                 f"Conecta con tu gusto por '{chosen_movie}' a través de {', '.join(tmdb_matched_tag_names)}"
             )
-        elif top_matched_tag_names:
-            reasons.append(
-                f"Encaja con tu perfil por sus tropos: {', '.join(top_matched_tag_names[:3])}"
-            )
+
+        # Penalización por rechazo aprendido (dropeados / notas bajas) y desajuste fuerte de nicho
+        if disliked_tag_penalty > 0:
+            user_profile_pts = max(0.0, user_profile_pts - min(14.0, disliked_tag_penalty))
+        if niche_mismatch_count > 0:
+            user_profile_pts *= (0.50 ** min(2, niche_mismatch_count))
 
         # E) Ritmo / Duración (Pacing)
         if pacing and w_pacing > 0:
