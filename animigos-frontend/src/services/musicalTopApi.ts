@@ -378,3 +378,35 @@ export async function fetchMusicalTopVideoExportStatus(jobId: string): Promise<V
 export function getMusicalTopVideoDownloadUrl(jobId: string): string {
     return `${API_BASE_URL}/users/musical-tops/exports/${encodeURIComponent(jobId)}/download/`
 }
+
+const WATCHED_TOPS_STORAGE_KEY = 'animigos_watched_musical_tops_v1'
+
+function readWatchedMap(): Record<string, string> {
+    try {
+        const raw = window.localStorage.getItem(WATCHED_TOPS_STORAGE_KEY)
+        if (!raw) return {}
+        const parsed = JSON.parse(raw)
+        return parsed && typeof parsed === 'object' ? parsed : {}
+    } catch {
+        return {}
+    }
+}
+
+export function hasWatchedMusicalTop(topId: string, updatedAt?: string): boolean {
+    if (!topId) return false
+    const map = readWatchedMap()
+    const saved = map[topId]
+    if (!saved) return false
+    return updatedAt ? saved === updatedAt : true
+}
+
+export function markMusicalTopWatched(topId: string, updatedAt?: string): void {
+    if (!topId) return
+    try {
+        const map = readWatchedMap()
+        map[topId] = updatedAt || '1'
+        window.localStorage.setItem(WATCHED_TOPS_STORAGE_KEY, JSON.stringify(map))
+    } catch {
+        // noop
+    }
+}

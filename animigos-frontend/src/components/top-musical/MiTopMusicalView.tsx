@@ -47,6 +47,8 @@ import {
     triggerMusicalTopRender,
     getMusicalTopVideoDownloadUrl,
     resolveThemeAudioUrl,
+    hasWatchedMusicalTop,
+    markMusicalTopWatched,
     type AnimeThemeItem,
     type MusicalTopCategory,
     type MusicalTopEntryItem,
@@ -126,6 +128,20 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
 
     // Reproductor Modo Show (reutilizable)
     const [activeShow, setActiveShow] = useState<MusicalTopShowPayload | null>(null)
+    const [watchedVersion, setWatchedVersion] = useState(0)
+
+    const openTopInShow = useCallback((top: UserMusicalTopItem) => {
+        markMusicalTopWatched(top.id, top.updated_at)
+        setWatchedVersion((v) => v + 1)
+        setActiveShow({
+            topId: top.id,
+            title: top.title,
+            items: top.items,
+            fadeSeconds: top.fade_seconds,
+            renderStatus: top.render_status,
+            renderedVideoUrl: top.render_video_url,
+        })
+    }, [])
 
     // Modales: Nuevo Top & Compartir
     const [showNewTopModal, setShowNewTopModal] = useState(false)
@@ -971,200 +987,209 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                             </button>
                         </div>
                     ) : (
-                        <div className="tm-tops-grid">
-                            {myTops.map((top) => (
-                                <div key={top.id} className="tm-card tm-top-card">
-                                    <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                        <div style={{ minWidth: 0 }}>
-                                            <div className="d-flex align-items-center gap-2 mb-1">
-                                                <span
-                                                    className={`tm-badge ${
-                                                        top.category === 'ED'
-                                                            ? 'tm-badge-ed'
-                                                            : top.category === 'MIX'
-                                                            ? 'tm-badge-mix'
-                                                            : 'tm-badge-op'
-                                                    }`}
-                                                >
-                                                    {top.category}
-                                                </span>
-                                                <span style={{ fontSize: '0.73rem', color: '#9a9ab0' }}>
-                                                    {top.is_public ? (
-                                                        <>
-                                                            <Globe size={11} style={{ marginRight: 3 }} /> Público
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <Lock size={11} style={{ marginRight: 3 }} /> Privado
-                                                        </>
+                        <div className="tm-tops-grid" data-watched-v={watchedVersion}>
+                            {myTops.map((top) => {
+                                const totalSec = top.items.reduce((acc, it) => acc + (it.length_sec || 15), 0)
+                                const isRevealed = hasWatchedMusicalTop(top.id, top.updated_at)
+                                return (
+                                    <div key={top.id} className="tm-card tm-top-card">
+                                        <div>
+                                            <div className="tm-top-card-header">
+                                                <div className="d-flex align-items-center gap-2 flex-wrap">
+                                                    <span
+                                                        className={`tm-badge ${
+                                                            top.category === 'ED'
+                                                                ? 'tm-badge-ed'
+                                                                : top.category === 'MIX'
+                                                                ? 'tm-badge-mix'
+                                                                : 'tm-badge-op'
+                                                        }`}
+                                                    >
+                                                        {top.category}
+                                                    </span>
+                                                    <span className="tm-top-vis-pill">
+                                                        {top.is_public ? (
+                                                            <>
+                                                                <Globe size={11} /> Público
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <Lock size={11} /> Privado
+                                                            </>
+                                                        )}
+                                                    </span>
+                                                    {totalSec > 0 && (
+                                                        <span className="tm-top-vis-pill">
+                                                            <Clock size={11} /> {formatSec(totalSec)}
+                                                        </span>
                                                     )}
-                                                </span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    className="tm-icon-danger-btn"
+                                                    title="Eliminar Top"
+                                                    onClick={() => handleDeleteTop(top)}
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
                                             </div>
-                                            <h3
-                                                style={{
-                                                    fontSize: '1.08rem',
-                                                    fontWeight: 800,
-                                                    margin: 0,
-                                                    cursor: 'pointer',
-                                                }}
-                                                onClick={() => hydrateEditorFromTop(top)}
-                                            >
+
+                                            <h3 className="tm-top-title" onClick={() => hydrateEditorFromTop(top)}>
                                                 {top.title}
                                             </h3>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            className="tm-btn tm-btn-danger"
-                                            style={{ padding: '0.32rem 0.5rem' }}
-                                            title="Eliminar Top"
-                                            onClick={() => handleDeleteTop(top)}
-                                        >
-                                            <Trash2 size={14} />
-                                        </button>
-                                    </div>
+                                            {top.description && <p className="tm-top-desc">{top.description}</p>}
 
-                                    {top.items.length === 0 ? (
-                                        <div
-                                            style={{
-                                                fontSize: '0.82rem',
-                                                color: '#8f8fa8',
-                                                padding: '0.75rem 0',
-                                                fontStyle: 'italic',
-                                            }}
-                                        >
-                                            Top vacío — entra a editar para añadir Openings o Endings.
-                                        </div>
-                                    ) : (
-                                        <div className="d-flex flex-column gap-1 my-2">
-                                            {top.items.slice(0, 3).map((it, i) => (
-                                                <div
-                                                    key={i}
-                                                    style={{
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        gap: '0.5rem',
-                                                        fontSize: '0.82rem',
-                                                        color: '#d8d8ea',
-                                                    }}
+                                            {top.items.length === 0 ? (
+                                                <div className="tm-top-empty-hint">
+                                                    Top vacío — entra a editar para añadir Openings o Endings.
+                                                </div>
+                                            ) : !isRevealed ? (
+                                                <button
+                                                    type="button"
+                                                    className="tm-spoiler-box"
+                                                    onClick={() => openTopInShow(top)}
                                                 >
-                                                    <span style={{ fontWeight: 800, color: 'var(--theme-acento, #ff4d7d)', minWidth: 24 }}>
-                                                        #{i + 1}
-                                                    </span>
-                                                    {it.anime_image && (
-                                                        <img
-                                                            src={it.anime_image}
-                                                            alt=""
-                                                            style={{ width: 24, height: 32, objectFit: 'cover', borderRadius: 4 }}
-                                                        />
+                                                    <div className="tm-spoiler-rows" aria-hidden="true">
+                                                        <div className="tm-spoiler-row">
+                                                            <span className="tm-spoiler-rank">#1</span>
+                                                            <span className="tm-spoiler-bar" style={{ width: '68%' }} />
+                                                        </div>
+                                                        <div className="tm-spoiler-row">
+                                                            <span className="tm-spoiler-rank">#2</span>
+                                                            <span className="tm-spoiler-bar" style={{ width: '54%' }} />
+                                                        </div>
+                                                        <div className="tm-spoiler-row">
+                                                            <span className="tm-spoiler-rank">#3</span>
+                                                            <span className="tm-spoiler-bar" style={{ width: '60%' }} />
+                                                        </div>
+                                                    </div>
+                                                    <div className="tm-spoiler-overlay">
+                                                        <span className="tm-spoiler-pill">
+                                                            <Sparkles size={13} /> Contenido sorpresa
+                                                        </span>
+                                                        <span className="tm-spoiler-hint">
+                                                            Reproduce el Show para descubrir los {top.items_count} temas
+                                                        </span>
+                                                    </div>
+                                                </button>
+                                            ) : (
+                                                <div className="tm-podium-list">
+                                                    {top.items.slice(0, 3).map((it, i) => (
+                                                        <div key={i} className="tm-podium-row">
+                                                            <span className={`tm-podium-rank rank-${i + 1}`}>#{i + 1}</span>
+                                                            {it.anime_image && (
+                                                                <img
+                                                                    src={it.anime_image}
+                                                                    alt=""
+                                                                    className="tm-podium-thumb"
+                                                                />
+                                                            )}
+                                                            <div className="tm-podium-text">
+                                                                <div className="tm-podium-song">{it.song_title}</div>
+                                                                <div className="tm-podium-anime">{it.anime_title}</div>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                    {top.items.length > 3 && (
+                                                        <div className="tm-podium-more">
+                                                            +{top.items.length - 3} temas más en el ranking
+                                                        </div>
                                                     )}
-                                                    <span
-                                                        style={{
-                                                            whiteSpace: 'nowrap',
-                                                            overflow: 'hidden',
-                                                            textOverflow: 'ellipsis',
-                                                        }}
-                                                    >
-                                                        {it.song_title}{' '}
-                                                        <span style={{ color: '#8f8fa8' }}>({it.anime_title})</span>
+                                                </div>
+                                            )}
+
+                                            {top.items.length > 0 &&
+                                                (top.render_status === 'queued' || top.render_status === 'rendering') && (
+                                                    <div className="tm-render-box">
+                                                        <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                                            <span className="tm-render-label">
+                                                                <Loader2
+                                                                    size={12}
+                                                                    style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }}
+                                                                />
+                                                                <span>{top.render_stage || 'Renderizando video MP4...'}</span>
+                                                            </span>
+                                                            <span className="tm-render-pct">{top.render_progress || 0}%</span>
+                                                        </div>
+                                                        <div className="tm-render-bar-track">
+                                                            <div
+                                                                className="tm-render-bar-fill"
+                                                                style={{
+                                                                    width: `${Math.max(4, Math.min(100, top.render_progress || 0))}%`,
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                            {top.items.length > 0 && top.render_status === 'ready' && (
+                                                <div className="tm-render-ready-pill">
+                                                    <Film size={12} />
+                                                    <span>
+                                                        Video MP4 listo
+                                                        {top.render_file_size
+                                                            ? ` · ${(top.render_file_size / (1024 * 1024)).toFixed(1)} MB`
+                                                            : ''}
                                                     </span>
                                                 </div>
-                                            ))}
-                                            {top.items.length > 3 && (
-                                                <div style={{ fontSize: '0.75rem', color: '#8f8fa8', paddingLeft: '1.9rem' }}>
-                                                    +{top.items.length - 3} temas más en el ranking
+                                            )}
+
+                                            {top.items.length > 0 && top.render_status === 'error' && (
+                                                <div className="tm-render-err-pill">
+                                                    <span>Error al generar MP4</span>
+                                                    <button
+                                                        type="button"
+                                                        className="tm-render-retry-btn"
+                                                        onClick={async () => {
+                                                            const st = await triggerMusicalTopRender(top.id)
+                                                            setMyTops((prev) =>
+                                                                prev.map((x) =>
+                                                                    x.id === top.id
+                                                                        ? {
+                                                                              ...x,
+                                                                              render_status: st.render_status,
+                                                                              render_progress: st.render_progress,
+                                                                              render_stage: st.render_stage,
+                                                                              render_error: st.render_error,
+                                                                          }
+                                                                        : x
+                                                                )
+                                                            )
+                                                        }}
+                                                    >
+                                                        Reintentar
+                                                    </button>
                                                 </div>
                                             )}
                                         </div>
-                                    )}
 
-                                    {top.items.length > 0 && (top.render_status === 'queued' || top.render_status === 'rendering') && (
-                                        <div className="tm-render-box">
-                                            <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
-                                                <span className="tm-render-label">
-                                                    <Loader2 size={12} style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />
-                                                    <span>{top.render_stage || 'Renderizando video MP4...'}</span>
+                                        <div className="tm-top-footer">
+                                            <div className="tm-top-metrics">
+                                                <span>
+                                                    <Music2 size={12} /> {top.items_count} temas
                                                 </span>
-                                                <span className="tm-render-pct">{top.render_progress || 0}%</span>
+                                                <span>·</span>
+                                                <span>
+                                                    <Heart size={12} color="#ff4d7d" fill="#ff4d7d" /> {top.likes_count}
+                                                </span>
+                                                <span>·</span>
+                                                <span>👁 {top.views_count}</span>
                                             </div>
-                                            <div className="tm-render-bar-track">
-                                                <div
-                                                    className="tm-render-bar-fill"
-                                                    style={{ width: `${Math.max(4, Math.min(100, top.render_progress || 0))}%` }}
-                                                />
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {top.items.length > 0 && top.render_status === 'ready' && (
-                                        <div className="tm-render-ready-pill">
-                                            <Film size={12} />
-                                            <span>
-                                                Video MP4 listo
-                                                {top.render_file_size ? ` · ${(top.render_file_size / (1024 * 1024)).toFixed(1)} MB` : ''}
-                                            </span>
-                                        </div>
-                                    )}
-
-                                    {top.items.length > 0 && top.render_status === 'error' && (
-                                        <div className="tm-render-err-pill">
-                                            <span>Error al generar MP4</span>
-                                            <button
-                                                type="button"
-                                                className="tm-render-retry-btn"
-                                                onClick={async () => {
-                                                    const st = await triggerMusicalTopRender(top.id)
-                                                    setMyTops((prev) =>
-                                                        prev.map((x) =>
-                                                            x.id === top.id
-                                                                ? {
-                                                                      ...x,
-                                                                      render_status: st.render_status,
-                                                                      render_progress: st.render_progress,
-                                                                      render_stage: st.render_stage,
-                                                                      render_error: st.render_error,
-                                                                  }
-                                                                : x
-                                                        )
-                                                    )
-                                                }}
-                                            >
-                                                Reintentar
-                                            </button>
-                                        </div>
-                                    )}
-
-                                    <div
-                                        className="d-flex justify-content-between align-items-center mt-3 pt-2"
-                                        style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}
-                                    >
-                                        <span style={{ fontSize: '0.76rem', color: '#9a9ab0' }}>
-                                            {top.items_count} temas · ❤️ {top.likes_count} · 👁 {top.views_count}
-                                        </span>
-                                        <div className="d-flex gap-1">
-                                            {top.items.length > 0 && (
-                                                <>
+                                            <div className="tm-top-actions">
+                                                {top.items.length > 0 && (
                                                     <button
                                                         type="button"
-                                                        className="tm-btn"
-                                                        style={{ padding: '0.36rem 0.65rem' }}
+                                                        className="tm-btn tm-btn-accent tm-top-play-btn"
                                                         title="Reproducir en Modo Show"
-                                                        onClick={() =>
-                                                            setActiveShow({
-                                                                topId: top.id,
-                                                                title: top.title,
-                                                                items: top.items,
-                                                                fadeSeconds: top.fade_seconds,
-                                                                renderStatus: top.render_status,
-                                                                renderedVideoUrl: top.render_video_url,
-                                                            })
-                                                        }
+                                                        onClick={() => openTopInShow(top)}
                                                     >
-                                                        <Play size={13} /> Show
+                                                        <Play size={14} /> {isRevealed ? 'Ver Show' : 'Reproducir Show'}
                                                     </button>
+                                                )}
+                                                {top.items.length > 0 && (
                                                     <button
                                                         type="button"
-                                                        className="tm-btn"
-                                                        style={{ padding: '0.36rem 0.6rem' }}
+                                                        className="tm-btn tm-top-icon-btn"
                                                         title="Descargar video MP4"
                                                         onClick={() =>
                                                             setExportTarget({
@@ -1175,30 +1200,30 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                                                             })
                                                         }
                                                     >
-                                                        <Film size={13} />
+                                                        <Download size={14} />
                                                     </button>
-                                                </>
-                                            )}
-                                            <button
-                                                type="button"
-                                                className="tm-btn"
-                                                style={{ padding: '0.36rem 0.65rem' }}
-                                                onClick={() => setShareTargetTop(top)}
-                                            >
-                                                <Share2 size={13} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="tm-btn tm-btn-accent"
-                                                style={{ padding: '0.36rem 0.72rem' }}
-                                                onClick={() => hydrateEditorFromTop(top)}
-                                            >
-                                                <Edit3 size={13} /> Editar
-                                            </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    className="tm-btn tm-top-icon-btn"
+                                                    title="Compartir Top"
+                                                    onClick={() => setShareTargetTop(top)}
+                                                >
+                                                    <Share2 size={14} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="tm-btn tm-top-icon-btn"
+                                                    title="Editar Top"
+                                                    onClick={() => hydrateEditorFromTop(top)}
+                                                >
+                                                    <Edit3 size={14} />
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                            ))}
+                                )
+                            })}
                         </div>
                     )}
                 </>

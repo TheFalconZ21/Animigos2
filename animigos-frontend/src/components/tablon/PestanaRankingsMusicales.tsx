@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react'
-import { Copy, ExternalLink, Heart, Music2, Play, Plus, Search, Users } from 'lucide-react'
+import { Copy, ExternalLink, Heart, Music2, Play, Plus, Search, Sparkles, Users } from 'lucide-react'
 import {
     createMusicalTop,
     fetchCommunityMusicalTops,
+    hasWatchedMusicalTop,
+    markMusicalTopWatched,
     toggleMusicalTopLike,
     type UserMusicalTopItem,
 } from '../../services/musicalTopApi'
@@ -20,7 +22,21 @@ export const PestanaRankingsMusicales: React.FC = () => {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [activeShow, setActiveShow] = useState<MusicalTopShowPayload | null>(null)
+    const [watchedVersion, setWatchedVersion] = useState(0)
     const [toastMsg, setToastMsg] = useState<string | null>(null)
+
+    const openTopInShow = useCallback((top: UserMusicalTopItem) => {
+        markMusicalTopWatched(top.id, top.updated_at)
+        setWatchedVersion((v) => v + 1)
+        setActiveShow({
+            topId: top.id,
+            title: top.title,
+            items: top.items,
+            fadeSeconds: top.fade_seconds,
+            renderStatus: top.render_status,
+            renderedVideoUrl: top.render_video_url,
+        })
+    }, [])
 
     const triggerToast = useCallback((msg: string) => {
         setToastMsg(msg)
@@ -184,162 +200,153 @@ export const PestanaRankingsMusicales: React.FC = () => {
                     </button>
                 </div>
             ) : (
-                <div className="tm-tops-grid">
-                    {tops.map((top) => (
-                        <div key={top.id} className="tm-card tm-top-card">
-                            <div>
-                                <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                    <div style={{ minWidth: 0 }}>
-                                        <span
-                                            className={`tm-badge ${
-                                                top.category === 'ED'
-                                                    ? 'tm-badge-ed'
-                                                    : top.category === 'MIX'
-                                                    ? 'tm-badge-mix'
-                                                    : 'tm-badge-op'
-                                            }`}
-                                        >
-                                            {top.category}
-                                        </span>
-                                        <h3
-                                            style={{
-                                                fontSize: '1.04rem',
-                                                fontWeight: 800,
-                                                margin: '0.35rem 0 0.15rem',
-                                                cursor: 'pointer',
-                                            }}
-                                            onClick={() => navigate(`/top-musical/ver/${top.share_slug}`)}
-                                        >
-                                            {top.title}
-                                        </h3>
-                                        <div style={{ fontSize: '0.78rem', color: '#9a9ab0' }}>
-                                            por{' '}
-                                            <strong
-                                                style={{ color: '#e4e4f4', cursor: 'pointer' }}
+                <div className="tm-tops-grid" data-watched-v={watchedVersion}>
+                    {tops.map((top) => {
+                        const isRevealed = hasWatchedMusicalTop(top.id, top.updated_at)
+                        return (
+                            <div key={top.id} className="tm-card tm-top-card">
+                                <div>
+                                    <div className="tm-top-card-header">
+                                        <div className="d-flex align-items-center gap-2 flex-wrap">
+                                            <span
+                                                className={`tm-badge ${
+                                                    top.category === 'ED'
+                                                        ? 'tm-badge-ed'
+                                                        : top.category === 'MIX'
+                                                        ? 'tm-badge-mix'
+                                                        : 'tm-badge-op'
+                                                }`}
+                                            >
+                                                {top.category}
+                                            </span>
+                                            <span
+                                                className="tm-top-vis-pill"
+                                                style={{ cursor: 'pointer' }}
                                                 onClick={() => navigate(`/perfil/${top.author.username}`)}
                                             >
                                                 @{top.author.username}
-                                            </strong>{' '}
-                                            · {top.items_count} temas · 👁 {top.views_count}
+                                            </span>
                                         </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className="tm-btn"
-                                        style={{ padding: '0.35rem 0.6rem', flexShrink: 0 }}
-                                        onClick={() => handleLike(top)}
-                                        title="Me gusta"
-                                    >
-                                        <Heart
-                                            size={14}
-                                            fill={top.liked_by_me ? '#ff4d7d' : 'none'}
-                                            color={top.liked_by_me ? '#ff4d7d' : 'currentColor'}
-                                        />{' '}
-                                        {top.likes_count}
-                                    </button>
-                                </div>
-
-                                {top.description && (
-                                    <p style={{ fontSize: '0.8rem', color: '#b4b4ca', marginBottom: '0.6rem' }}>
-                                        {top.description}
-                                    </p>
-                                )}
-
-                                <div className="d-flex flex-column gap-1 my-2">
-                                    {top.items.slice(0, 3).map((it, i) => (
-                                        <div
-                                            key={i}
-                                            style={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '0.5rem',
-                                                fontSize: '0.82rem',
-                                                color: '#d8d8ea',
-                                            }}
+                                        <button
+                                            type="button"
+                                            className="tm-btn"
+                                            style={{ padding: '0.28rem 0.58rem', flexShrink: 0, fontSize: '0.76rem' }}
+                                            onClick={() => handleLike(top)}
+                                            title="Me gusta"
                                         >
-                                            <span
-                                                style={{
-                                                    fontWeight: 800,
-                                                    color: 'var(--theme-acento, #ff4d7d)',
-                                                    minWidth: 24,
-                                                }}
-                                            >
-                                                #{i + 1}
-                                            </span>
-                                            {it.anime_image && (
-                                                <img
-                                                    src={it.anime_image}
-                                                    alt=""
-                                                    style={{
-                                                        width: 24,
-                                                        height: 32,
-                                                        objectFit: 'cover',
-                                                        borderRadius: 4,
-                                                    }}
-                                                />
+                                            <Heart
+                                                size={13}
+                                                fill={top.liked_by_me ? '#ff4d7d' : 'none'}
+                                                color={top.liked_by_me ? '#ff4d7d' : 'currentColor'}
+                                            />{' '}
+                                            {top.likes_count}
+                                        </button>
+                                    </div>
+
+                                    <h3
+                                        className="tm-top-title"
+                                        onClick={() => navigate(`/top-musical/ver/${top.share_slug}`)}
+                                    >
+                                        {top.title}
+                                    </h3>
+
+                                    {top.description && <p className="tm-top-desc">{top.description}</p>}
+
+                                    {!isRevealed ? (
+                                        <button
+                                            type="button"
+                                            className="tm-spoiler-box"
+                                            onClick={() => openTopInShow(top)}
+                                        >
+                                            <div className="tm-spoiler-rows" aria-hidden="true">
+                                                <div className="tm-spoiler-row">
+                                                    <span className="tm-spoiler-rank">#1</span>
+                                                    <span className="tm-spoiler-bar" style={{ width: '68%' }} />
+                                                </div>
+                                                <div className="tm-spoiler-row">
+                                                    <span className="tm-spoiler-rank">#2</span>
+                                                    <span className="tm-spoiler-bar" style={{ width: '54%' }} />
+                                                </div>
+                                                <div className="tm-spoiler-row">
+                                                    <span className="tm-spoiler-rank">#3</span>
+                                                    <span className="tm-spoiler-bar" style={{ width: '60%' }} />
+                                                </div>
+                                            </div>
+                                            <div className="tm-spoiler-overlay">
+                                                <span className="tm-spoiler-pill">
+                                                    <Sparkles size={13} /> Contenido sorpresa
+                                                </span>
+                                                <span className="tm-spoiler-hint">
+                                                    Reproduce el Show para descubrir los {top.items_count} temas
+                                                </span>
+                                            </div>
+                                        </button>
+                                    ) : (
+                                        <div className="tm-podium-list">
+                                            {top.items.slice(0, 3).map((it, i) => (
+                                                <div key={i} className="tm-podium-row">
+                                                    <span className={`tm-podium-rank rank-${i + 1}`}>#{i + 1}</span>
+                                                    {it.anime_image && (
+                                                        <img
+                                                            src={it.anime_image}
+                                                            alt=""
+                                                            className="tm-podium-thumb"
+                                                        />
+                                                    )}
+                                                    <div className="tm-podium-text">
+                                                        <div className="tm-podium-song">{it.song_title}</div>
+                                                        <div className="tm-podium-anime">{it.anime_title}</div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            {top.items.length > 3 && (
+                                                <div className="tm-podium-more">
+                                                    +{top.items.length - 3} temas más en el ranking
+                                                </div>
                                             )}
-                                            <span
-                                                style={{
-                                                    whiteSpace: 'nowrap',
-                                                    overflow: 'hidden',
-                                                    textOverflow: 'ellipsis',
-                                                }}
-                                            >
-                                                {it.song_title}{' '}
-                                                <span style={{ color: '#8f8fa8' }}>({it.anime_title})</span>
-                                            </span>
-                                        </div>
-                                    ))}
-                                    {top.items.length > 3 && (
-                                        <div style={{ fontSize: '0.75rem', color: '#8f8fa8', paddingLeft: '1.9rem' }}>
-                                            +{top.items.length - 3} temas más en el ranking
                                         </div>
                                     )}
                                 </div>
-                            </div>
 
-                            <div
-                                className="d-flex flex-wrap gap-2 mt-3 pt-2"
-                                style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}
-                            >
-                                <button
-                                    type="button"
-                                    className="tm-btn tm-btn-accent"
-                                    style={{ flex: 1, justifyContent: 'center' }}
-                                    onClick={() =>
-                                        setActiveShow({
-                                            topId: top.id,
-                                            title: top.title,
-                                            items: top.items,
-                                            fadeSeconds: top.fade_seconds,
-                                            renderStatus: top.render_status,
-                                            renderedVideoUrl: top.render_video_url,
-                                        })
-                                    }
-                                >
-                                    <Play size={14} /> Reproducir Show
-                                </button>
-                                <button
-                                    type="button"
-                                    className="tm-btn"
-                                    onClick={() => navigate(`/top-musical/ver/${top.share_slug}`)}
-                                    title="Ver ranking completo"
-                                >
-                                    <ExternalLink size={14} />
-                                </button>
-                                {isAuthenticated && (
-                                    <button
-                                        type="button"
-                                        className="tm-btn"
-                                        onClick={() => handleClone(top)}
-                                        title="Clonar a Mis Tops"
-                                    >
-                                        <Copy size={14} />
-                                    </button>
-                                )}
+                                <div className="tm-top-footer">
+                                    <div className="tm-top-metrics">
+                                        <span>
+                                            <Music2 size={12} /> {top.items_count} temas
+                                        </span>
+                                        <span>·</span>
+                                        <span>👁 {top.views_count}</span>
+                                    </div>
+                                    <div className="tm-top-actions">
+                                        <button
+                                            type="button"
+                                            className="tm-btn tm-btn-accent tm-top-play-btn"
+                                            onClick={() => openTopInShow(top)}
+                                        >
+                                            <Play size={14} /> {isRevealed ? 'Ver Show' : 'Reproducir Show'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="tm-btn tm-top-icon-btn"
+                                            onClick={() => navigate(`/top-musical/ver/${top.share_slug}`)}
+                                            title="Ver ranking completo"
+                                        >
+                                            <ExternalLink size={14} />
+                                        </button>
+                                        {isAuthenticated && (
+                                            <button
+                                                type="button"
+                                                className="tm-btn tm-top-icon-btn"
+                                                onClick={() => handleClone(top)}
+                                                title="Clonar a Mis Tops"
+                                            >
+                                                <Copy size={14} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
-                        </div>
-                    ))}
+                        )
+                    })}
                 </div>
             )}
 
