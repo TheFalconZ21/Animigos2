@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from animes.models import AnimeTheme
 from .models import Friendship, Profile, SocialPost, UserAnimeEntry, UserMusicalTop, UserPreferences
 from .musical_top_exporter import (
+    delete_persistent_top_video,
     ensure_top_rendered,
     get_export_job,
     get_persistent_top_video_path,
@@ -428,6 +429,7 @@ def user_musical_top_detail_view(request, top_id):
         return Response({'error': 'No tienes permiso para modificar este Top.'}, status=status.HTTP_403_FORBIDDEN)
 
     if request.method == 'DELETE':
+        delete_persistent_top_video(str(top.id))
         top.delete()
         return Response({'status': 'deleted', 'message': 'Top musical eliminado correctamente.'})
 
@@ -457,6 +459,8 @@ def user_musical_top_detail_view(request, top_id):
     top.save()
     if isinstance(top.items, list) and len(top.items) > 0:
         ensure_top_rendered(str(top.id), top.title, top.items, top.fade_seconds, owner_id=request.user.id)
+    else:
+        delete_persistent_top_video(str(top.id))
     return Response(_serialize_top(top, request.user))
 
 

@@ -40,8 +40,8 @@ ALLOWED_VIDEO_HOSTS = {
 MAX_CLIPS_EXPORT = 20
 MAX_TOTAL_SECONDS = 360
 JOB_TTL_SECONDS = 20 * 60  # 20 minutos
-PERSISTENT_MAX_FILES = 25
-PERSISTENT_MAX_BYTES = 280 * 1024 * 1024  # 280 MB tope seguro en EC2
+PERSISTENT_MAX_FILES = 60
+PERSISTENT_MAX_BYTES = 2 * 1024 * 1024 * 1024  # 2 GB tope seguro en EC2 (16 GB libres)
 
 _RENDER_SEMAPHORE = threading.Semaphore(1)
 _JOBS_LOCK = threading.Lock()
@@ -112,6 +112,17 @@ def _cleanup_persistent_renders() -> None:
                     pass
     except Exception:
         pass
+
+
+def delete_persistent_top_video(top_id: str) -> None:
+    """Elimina de inmediato el MP4 y metadatos guardados de un Top (al editarlo o borrarlo)."""
+    mp4_path, meta_path = _persistent_paths(top_id)
+    for path in (mp4_path, meta_path):
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
 
 def get_persistent_top_video_path(top_id: str) -> tuple[str | None, str]:
@@ -208,11 +219,17 @@ def ensure_top_rendered(
         return state
 
     valid_items = [it for it in (items or []) if _is_allowed_video_url(str(it.get('video_url') or ''))]
-    if not valid_items or len(valid_items) > MAX_CLIPS_EXPORT:
+    if not valid_items:
+        delete_persistent_top_video(top_id)
+        return state
+    if len(valid_items) > MAX_CLIPS_EXPORT:
         return state
     total_sec = sum(max(5, min(90, int(round(float(it.get('length_sec') or 15))))) for it in valid_items)
     if total_sec > MAX_TOTAL_SECONDS or not get_ffmpeg_binary():
         return state
+
+    # Si había un MP4 antiguo de una versión previa de este mismo Top, eliminarlo de inmediato para liberar espacio
+    delete_persistent_top_video(top_id)
 
     sig = compute_top_render_signature(title, valid_items, fade_seconds)
     try:
@@ -832,8 +849,8 @@ def _render_worker(
                         '-filter_complex', fg_c,
                         '-map', '[vfinal]',
                         '-map', '[afinal]',
-                        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2', '-pix_fmt', 'yuv420p',
-                        '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
+                        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27', '-maxrate', '1600k', '-bufsize', '3200k', '-threads', '2', '-pix_fmt', 'yuv420p',
+                        '-c:a', 'aac', '-b:a', '112k', '-ar', '48000', '-ac', '2',
                         '-movflags', '+faststart',
                         final_path,
                     ],
@@ -848,8 +865,8 @@ def _render_worker(
                     '-i', clip_paths[0],
                     '-vf', f'fade=t=in:st=0:d=0.6,fade=t=out:st={fout_start:.2f}:d=1.0',
                     '-af', f'afade=t=in:st=0:d=0.5,afade=t=out:st={fout_start:.2f}:d=1.0',
-                    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
-                    '-c:a', 'aac', '-b:a', '160k',
+                    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27', '-maxrate', '1600k', '-bufsize', '3200k', '-threads', '2', '-pix_fmt', 'yuv420p',
+                    '-c:a', 'aac', '-b:a', '112k',
                     '-movflags', '+faststart',
                     final_path,
                 ]
@@ -899,8 +916,8 @@ def _render_worker(
                     '-filter_complex', filter_graph,
                     '-map', '[vfinal]',
                     '-map', '[afinal]',
-                    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-threads', '2',
-                    '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
+                    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27', '-maxrate', '1600k', '-bufsize', '3200k', '-threads', '2',
+                    '-c:a', 'aac', '-b:a', '112k', '-ar', '48000', '-ac', '2',
                     '-movflags', '+faststart',
                     final_path,
                 ]

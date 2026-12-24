@@ -876,3 +876,92 @@
     0% { transform: scaleY(0.35); }
     100% { transform: scaleY(1); }
 }
+
+/* Barra de progreso de renderizado MP4 en tarjetas de Mi Top Musical */
+.tm-render-box {
+    margin-top: 0.65rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 10px;
+    background: rgba(255, 77, 125, 0.08);
+    border: 1px solid rgba(255, 77, 125, 0.25);
+}
+
+.tm-render-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.73rem;
+    font-weight: 600;
+    color: #fbcfe8;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.tm-render-label span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tm-render-pct {
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: var(--theme-acento, #ff4d7d);
+    flex-shrink: 0;
+}
+
+.tm-render-bar-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+}
+
+.tm-render-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--theme-acento, #ff4d7d), #a855f7);
+    transition: width 0.45s ease;
+}
+
+.tm-render-ready-pill {
+    margin-top: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(34, 197, 94, 0.32);
+    color: #86efac;
+    font-size: 0.72rem;
+    font-weight: 700;
+    width: fit-content;
+}
+
+.tm-render-err-pill {
+    margin-top: 0.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 8px;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
+    font-size: 0.73rem;
+    font-weight: 600;
+}
+
+.tm-render-retry-btn {
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    border-radius: 6px;
+    padding: 0.14rem 0.5rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+}

@@ -43,6 +43,8 @@ import {
     shareMusicalTop,
     startMusicalTopVideoExport,
     fetchMusicalTopVideoExportStatus,
+    fetchMusicalTopRenderStatus,
+    triggerMusicalTopRender,
     getMusicalTopVideoDownloadUrl,
     resolveThemeAudioUrl,
     type AnimeThemeItem,
@@ -252,6 +254,53 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
     useEffect(() => {
         loadTopsData()
     }, [loadTopsData])
+
+    // Polling automático de estado de renderizado MP4 para los Tops activos en cola / renderizando
+    const pendingRenderIds = myTops
+        .filter((t) => t.render_status === 'queued' || t.render_status === 'rendering')
+        .map((t) => t.id)
+        .join(',')
+
+    useEffect(() => {
+        if (!pendingRenderIds) return
+        const ids = pendingRenderIds.split(',').filter(Boolean)
+        let cancelled = false
+
+        const pollAll = async () => {
+            const updates = await Promise.all(
+                ids.map(async (id) => {
+                    try {
+                        const st = await fetchMusicalTopRenderStatus(id)
+                        return { id, st }
+                    } catch {
+                        return null
+                    }
+                })
+            )
+            if (cancelled) return
+            setMyTops((prev) =>
+                prev.map((t) => {
+                    const hit = updates.find((u) => u && u.id === t.id)
+                    if (!hit) return t
+                    return {
+                        ...t,
+                        render_status: hit.st.render_status,
+                        render_progress: hit.st.render_progress,
+                        render_stage: hit.st.render_stage,
+                        render_video_url: hit.st.render_video_url,
+                        render_file_size: hit.st.render_file_size,
+                        render_error: hit.st.render_error,
+                    }
+                })
+            )
+        }
+
+        const timer = window.setInterval(pollAll, 3500)
+        return () => {
+            cancelled = true
+            window.clearInterval(timer)
+        }
+    }, [pendingRenderIds])
 
     // Al cambiar fuente, búsqueda o tipo, volver a página 1
     useEffect(() => {
@@ -1025,6 +1074,62 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                                                     +{top.items.length - 3} temas más en el ranking
                                                 </div>
                                             )}
+                                        </div>
+                                    )}
+
+                                    {top.items.length > 0 && (top.render_status === 'queued' || top.render_status === 'rendering') && (
+                                        <div className="tm-render-box">
+                                            <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                                <span className="tm-render-label">
+                                                    <Loader2 size={12} style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />
+                                                    <span>{top.render_stage || 'Renderizando video MP4...'}</span>
+                                                </span>
+                                                <span className="tm-render-pct">{top.render_progress || 0}%</span>
+                                            </div>
+                                            <div className="tm-render-bar-track">
+                                                <div
+                                                    className="tm-render-bar-fill"
+                                                    style={{ width: `${Math.max(4, Math.min(100, top.render_progress || 0))}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {top.items.length > 0 && top.render_status === 'ready' && (
+                                        <div className="tm-render-ready-pill">
+                                            <Film size={12} />
+                                            <span>
+                                                Video MP4 listo
+                                                {top.render_file_size ? ` · ${(top.render_file_size / (1024 * 1024)).toFixed(1)} MB` : ''}
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {top.items.length > 0 && top.render_status === 'error' && (
+                                        <div className="tm-render-err-pill">
+                                            <span>Error al generar MP4</span>
+                                            <button
+                                                type="button"
+                                                className="tm-render-retry-btn"
+                                                onClick={async () => {
+                                                    const st = await triggerMusicalTopRender(top.id)
+                                                    setMyTops((prev) =>
+                                                        prev.map((x) =>
+                                                            x.id === top.id
+                                                                ? {
+                                                                      ...x,
+                                                                      render_status: st.render_status,
+                                                                      render_progress: st.render_progress,
+                                                                      render_stage: st.render_stage,
+                                                                      render_error: st.render_error,
+                                                                  }
+                                                                : x
+                                                        )
+                                                    )
+                                                }}
+                                            >
+                                                Reintentar
+                                            </button>
                                         </div>
                                     )}
 
