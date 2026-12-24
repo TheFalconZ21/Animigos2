@@ -519,78 +519,36 @@ class MangaViewSet(viewsets.GenericViewSet):
     @action(detail=False, methods=['post'], url_path='recommend')
     def recommend(self, request):
         """
-        Recomendador paralelo de Manga, Manhwa, Manhua, Novelas y Pornhwa (+18).
-        Combina afinidad de géneros, tags/tropos, origen editorial, score y excluye obras ya leídas.
+        Recomendador híbrido de Manga, Manhwa, Manhua, Novelas Ligeras y Pornhwa (+18).
+        Soporta perfil desde Mi Lista + Test previo, referencias de películas/series/animes/mangas,
+        barra de popularidad (nicho <-> popular) y exclusión de secuelas/spin-offs.
         """
+        from .recommender import recommend_mangas
+
         data = request.data or {}
-        formato = str(data.get('formato') or 'ALL').strip().upper()
-        include_adult = bool(data.get('include_adult', False)) or formato == 'PORNHWA'
-        genres = [str(g).strip().lower() for g in (data.get('genres') or []) if str(g).strip()]
-        tropes = [str(t).strip().lower() for t in (data.get('tropes') or []) if str(t).strip()]
-        status_pref = str(data.get('status') or '').strip().upper()
-        limit = max(1, min(30, int(data.get('limit') or 15)))
-
-        qs = Manga.objects.all()
-        if formato == 'PORNHWA':
-            qs = qs.filter(country_of_origin='KR', is_adult=True).exclude(format='NOVEL')
-        elif formato == 'NOVEL':
-            qs = qs.filter(format='NOVEL')
-            if not include_adult:
-                qs = qs.filter(is_adult=False)
-        else:
-            qs = qs.exclude(format='NOVEL')
-            if not include_adult:
-                qs = qs.filter(is_adult=False)
-            if formato == 'MANGA':
-                qs = qs.filter(format='MANGA', country_of_origin='JP')
-            elif formato == 'MANHWA':
-                qs = qs.filter(format='MANGA', country_of_origin='KR')
-            elif formato == 'MANHUA':
-                qs = qs.filter(format='MANGA', country_of_origin__in=['CN', 'TW', 'HK'])
-
-        if status_pref in ('RELEASING', 'FINISHED'):
-            qs = qs.filter(status=status_pref)
-
-        exclude_ids: set[int] = set()
-        if request.user and request.user.is_authenticated and data.get('exclude_in_list', True):
-            from users.models import UserMangaEntry
-            exclude_ids = set(
-                UserMangaEntry.objects.filter(user=request.user).values_list('manga_id', flat=True)
-            )
-
-        candidates = list(qs.order_by('-popularity', '-score')[:400])
-        scored = []
-        for m in candidates:
-            if m.id in exclude_ids:
-                continue
-            m_genres = {str(g).lower() for g in (m.genres or [])}
-            m_tags = {str(t.get('name', '')).lower(): int(t.get('rank') or 60) for t in (m.tags_data or []) if isinstance(t, dict)}
-
-            genre_hits = [g for g in genres if g in m_genres]
-            trope_hits = [t for t in tropes if any(t in tk for tk in m_tags.keys())]
-
-            base_score = float(m.score or 7.0) * 6.0
-            match_score = base_score + (len(genre_hits) * 18.0) + (len(trope_hits) * 15.0)
-            if m.popularity:
-                match_score += min(10.0, (m.popularity / 50000.0) * 10.0)
-
-            reasons = []
-            if genre_hits:
-                reasons.append(f"Coincide en géneros: {', '.join(g.title() for g in genre_hits[:3])}")
-            if trope_hits:
-                reasons.append(f"Tropos afines: {', '.join(t.title() for t in trope_hits[:3])}")
-            if not reasons and m.score:
-                reasons.append(f"Muy bien valorado ({m.score}/10) en su categoría")
-
-            scored.append((match_score, m, reasons))
-
-        scored.sort(key=lambda x: -x[0])
-        top = scored[:limit]
-        results = []
-        for sc, m, reasons in top:
-            item = MangaListSerializer(m).data
-            item['match_percent'] = min(99, max(62, int(round(sc))))
-            item['match_reasons'] = reasons
-            results.append(item)
-
+        raw_excl_sp = data.get('exclude_sequels_and_spinoffs', True)
+        exclude_sp = (
+            raw_excl_sp.lower() not in ('false', '0', 'no')
+            if isinstance(raw_excl_sp, str)
+            else bool(raw_excl_sp)
+        )
+        results = recommend_mangas(
+            user=request.user if request.user.is_authenticated else None,
+            formato=str(data.get('formato') or 'ALL'),
+            include_adult=bool(data.get('include_adult', False)),
+            genres=data.get('genres') or [],
+            tropes=data.get('tropes') or [],
+            status_pref=str(data.get('status') or ''),
+            popularity_level=data.get('popularity_level', 50),
+            exclude_sequels_and_spinoffs=exclude_sp,
+            exclude_in_list=bool(data.get('exclude_in_list', True)),
+            exclude_ids=data.get('exclude_ids') or [],
+            reference_work=data.get('reference_work'),
+            tmdb_movies=data.get('tmdb_movies') or [],
+            liked_anime_ids=data.get('liked_anime_ids') or [],
+            favorite_genres=data.get('favorite_genres') or [],
+            disliked_genres=data.get('disliked_genres') or [],
+            test_tropes=data.get('test_tropes') or [],
+            limit=data.get('limit') or 20,
+        )
         return Response({'count': len(results), 'results': results})

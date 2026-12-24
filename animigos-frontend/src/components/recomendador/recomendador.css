@@ -1379,3 +1379,132 @@
     cursor: pointer;
     margin: 0;
 }
+
+/* Buscador de referencia puntual (Película, Serie, Anime, Manga/Novela) */
+.rec-ref-search-label {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #e4e4f4;
+}
+
+.rec-ref-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.55rem 0.85rem;
+    border-radius: 12px;
+    background: rgba(8, 8, 14, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    transition: border-color 0.16s ease;
+}
+
+.rec-ref-input-wrap:focus-within {
+    border-color: var(--rec-accent, #e8508f);
+}
+
+.rec-ref-input-icon {
+    color: #8f8fa8;
+    flex-shrink: 0;
+}
+
+.rec-ref-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #ffffff;
+    font-size: 0.88rem;
+}
+
+.rec-ref-input::placeholder {
+    color: #7c7c96;
+}
+
+.rec-ref-active-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 12px;
+    background: rgba(16, 16, 26, 0.88);
+    border: 1px solid var(--rec-accent, #e8508f);
+}
+
+.rec-ref-dropdown {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+    max-height: 360px;
+    overflow-y: auto;
+    border-radius: 12px;
+    background: rgba(16, 16, 26, 0.98);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.7);
+    padding: 0.45rem;
+}
+
+.rec-ref-group + .rec-ref-group {
+    margin-top: 0.45rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rec-ref-group-title {
+    display: flex;
+    align-items: center;
+    gap: 0.38rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #9a9ab4;
+    padding: 0.25rem 0.5rem;
+}
+
+.rec-ref-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.42rem 0.55rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease;
+}
+
+.rec-ref-item:hover {
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.rec-ref-thumb {
+    width: 30px;
+    height: 42px;
+    object-fit: cover;
+    border-radius: 5px;
+    flex-shrink: 0;
+}
+
+.rec-ref-item-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.rec-ref-item-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #f4f4fa;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.rec-ref-item-sub {
+    font-size: 0.73rem;
+    color: #9393ad;
+}

@@ -421,12 +421,33 @@ export async function fetchMangaCalendar(formato = '', includeAdult = false): Pr
     return response.json()
 }
 
+export interface MangaReferenceWorkQuery {
+    kind: 'movie' | 'tv' | 'anime' | 'manga' | 'novel'
+    title: string
+    genres?: string[]
+    overview?: string
+    mal_id?: number
+    manga_id?: number
+    poster?: string
+    year?: string | number
+    mediaType?: 'movie' | 'tv'
+}
+
 export async function fetchMangaRecommendations(payload: {
     formato?: string
     include_adult?: boolean
     genres?: string[]
     tropes?: string[]
     status?: string
+    popularity_level?: number
+    exclude_sequels_and_spinoffs?: boolean
+    reference_work?: MangaReferenceWorkQuery | null
+    tmdb_movies?: Array<{ title?: string; original_title?: string; genres?: string[]; overview?: string }>
+    liked_anime_ids?: number[]
+    favorite_genres?: string[]
+    disliked_genres?: string[]
+    test_tropes?: string[]
+    exclude_ids?: number[]
     limit?: number
 }): Promise<{ count: number; results: MangaRecommendationItem[] }> {
     const response = await fetch(`${API_BASE_URL}/mangas/recommend/`, {
