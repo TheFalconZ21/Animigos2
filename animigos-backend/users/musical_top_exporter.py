@@ -8,6 +8,8 @@ Motor de exportación a MP4 para Mi Top Musical usando FFmpeg + Pillow.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -18,7 +20,14 @@ import time
 import uuid
 from urllib.parse import urlparse
 
+from django.conf import settings
 from PIL import Image, ImageDraw, ImageFont
+
+CHROME_USER_AGENT = (
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+    'AppleWebKit/537.36 (KHTML, like Gecko) '
+    'Chrome/124.0.0.0 Safari/537.36'
+)
 
 ALLOWED_VIDEO_HOSTS = {
     'v.animethemes.moe',
@@ -29,10 +38,207 @@ ALLOWED_VIDEO_HOSTS = {
 MAX_CLIPS_EXPORT = 20
 MAX_TOTAL_SECONDS = 360
 JOB_TTL_SECONDS = 20 * 60  # 20 minutos
+PERSISTENT_MAX_FILES = 25
+PERSISTENT_MAX_BYTES = 280 * 1024 * 1024  # 280 MB tope seguro en EC2
 
 _RENDER_SEMAPHORE = threading.Semaphore(1)
 _JOBS_LOCK = threading.Lock()
 _EXPORT_JOBS: dict[str, dict] = {}
+
+
+def _get_persistent_dir() -> str:
+    base = getattr(settings, 'MEDIA_ROOT', None) or tempfile.gettempdir()
+    path = os.path.join(str(base), 'musical_tops')
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def compute_top_render_signature(title: str, items: list[dict], fade_seconds: int) -> str:
+    payload = {
+        't': str(title or '').strip(),
+        'f': int(fade_seconds or 0),
+        'i': [
+            (
+                str(it.get('video_url') or '').strip(),
+                round(float(it.get('start_sec') or 0.0), 1),
+                int(round(float(it.get('length_sec') or 15))),
+                str(it.get('song_title') or it.get('anime_title') or '').strip(),
+            )
+            for it in (items or [])
+        ],
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode('utf-8')
+    return hashlib.md5(raw).hexdigest()[:12]
+
+
+def _persistent_paths(top_id: str) -> tuple[str, str]:
+    pdir = _get_persistent_dir()
+    safe_id = re.sub(r'[^a-zA-Z0-9_-]', '', str(top_id))
+    return (
+        os.path.join(pdir, f'{safe_id}.mp4'),
+        os.path.join(pdir, f'{safe_id}.meta.json'),
+    )
+
+
+def _cleanup_persistent_renders() -> None:
+    try:
+        pdir = _get_persistent_dir()
+        mp4s = []
+        for fname in os.listdir(pdir):
+            if fname.endswith('.mp4'):
+                fpath = os.path.join(pdir, fname)
+                try:
+                    st = os.stat(fpath)
+                    mp4s.append((st.st_mtime, st.st_size, fpath))
+                except OSError:
+                    continue
+        mp4s.sort(key=lambda x: x[0], reverse=True)
+        total_bytes = sum(x[1] for x in mp4s)
+        while mp4s and (len(mp4s) > PERSISTENT_MAX_FILES or total_bytes > PERSISTENT_MAX_BYTES):
+            _, sz, old_mp4 = mp4s.pop()
+            total_bytes -= sz
+            try:
+                os.remove(old_mp4)
+            except OSError:
+                pass
+            old_meta = old_mp4[:-4] + '.meta.json'
+            if os.path.exists(old_meta):
+                try:
+                    os.remove(old_meta)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
+
+def get_persistent_top_video_path(top_id: str) -> tuple[str | None, str]:
+    mp4_path, meta_path = _persistent_paths(top_id)
+    if not os.path.exists(mp4_path) or os.path.getsize(mp4_path) <= 0:
+        return None, 'mi_top_musical.mp4'
+    filename = 'mi_top_musical.mp4'
+    if os.path.exists(meta_path):
+        try:
+            meta = json.loads(open(meta_path, 'r', encoding='utf-8').read())
+            filename = str(meta.get('filename') or filename)
+        except Exception:
+            pass
+    return mp4_path, filename
+
+
+def get_top_render_state(top_id: str, title: str, items: list[dict], fade_seconds: int) -> dict:
+    valid_items = [it for it in (items or []) if _is_allowed_video_url(str(it.get('video_url') or ''))]
+    if not valid_items:
+        return {
+            'render_status': 'none',
+            'render_progress': 0,
+            'render_stage': '',
+            'render_video_url': None,
+            'render_file_size': 0,
+            'render_error': None,
+        }
+
+    sig = compute_top_render_signature(title, valid_items, fade_seconds)
+    mp4_path, meta_path = _persistent_paths(top_id)
+
+    if os.path.exists(mp4_path) and os.path.exists(meta_path):
+        try:
+            meta = json.loads(open(meta_path, 'r', encoding='utf-8').read())
+            if meta.get('signature') == sig and os.path.getsize(mp4_path) > 0:
+                return {
+                    'render_status': 'ready',
+                    'render_progress': 100,
+                    'render_stage': 'Video MP4 listo para reproducción instantánea',
+                    'render_video_url': f'/api/users/musical-tops/{top_id}/video/?v={sig}',
+                    'render_file_size': os.path.getsize(mp4_path),
+                    'render_error': None,
+                }
+        except Exception:
+            pass
+
+    now = time.time()
+    with _JOBS_LOCK:
+        matching = [
+            j for j in _EXPORT_JOBS.values()
+            if j.get('top_id') == str(top_id) and j.get('persist_signature') == sig
+        ]
+    matching.sort(key=lambda x: x.get('created_at', 0), reverse=True)
+    if matching:
+        latest = matching[0]
+        if latest['status'] in ('queued', 'rendering'):
+            return {
+                'render_status': latest['status'],
+                'render_progress': latest['progress'],
+                'render_stage': latest['stage'],
+                'render_video_url': None,
+                'render_file_size': 0,
+                'render_error': None,
+            }
+        if latest['status'] == 'error' and (now - latest.get('created_at', 0)) < 300:
+            return {
+                'render_status': 'error',
+                'render_progress': 0,
+                'render_stage': latest['stage'],
+                'render_video_url': None,
+                'render_file_size': 0,
+                'render_error': latest.get('error'),
+            }
+
+    return {
+        'render_status': 'none',
+        'render_progress': 0,
+        'render_stage': '',
+        'render_video_url': None,
+        'render_file_size': 0,
+        'render_error': None,
+    }
+
+
+def ensure_top_rendered(
+    top_id: str,
+    title: str,
+    items: list[dict],
+    fade_seconds: int = 3,
+    owner_id: int | None = None,
+) -> dict:
+    state = get_top_render_state(top_id, title, items, fade_seconds)
+    if state['render_status'] in ('ready', 'queued', 'rendering'):
+        return state
+
+    valid_items = [it for it in (items or []) if _is_allowed_video_url(str(it.get('video_url') or ''))]
+    if not valid_items or len(valid_items) > MAX_CLIPS_EXPORT:
+        return state
+    total_sec = sum(max(5, min(90, int(round(float(it.get('length_sec') or 15))))) for it in valid_items)
+    if total_sec > MAX_TOTAL_SECONDS or not get_ffmpeg_binary():
+        return state
+
+    sig = compute_top_render_signature(title, valid_items, fade_seconds)
+    try:
+        job = start_musical_top_export(
+            top_id=top_id,
+            title=title,
+            items=valid_items,
+            fade_seconds=fade_seconds,
+            include_overlay=True,
+            owner_id=owner_id,
+            persist_signature=sig,
+        )
+        return {
+            'render_status': job['status'],
+            'render_progress': job['progress'],
+            'render_stage': job['stage'],
+            'render_video_url': None,
+            'render_file_size': 0,
+            'render_error': None,
+        }
+    except Exception as exc:
+        return {
+            'render_status': 'error',
+            'render_progress': 0,
+            'render_stage': 'No se pudo iniciar el renderizado',
+            'render_video_url': None,
+            'render_file_size': 0,
+            'render_error': str(exc)[:300],
+        }
 
 
 def get_ffmpeg_binary() -> str | None:
@@ -244,6 +450,7 @@ def start_musical_top_export(
     fade_seconds: int = 3,
     include_overlay: bool = True,
     owner_id: int | None = None,
+    persist_signature: str | None = None,
 ) -> dict:
     """Encola un trabajo de exportación a MP4 en segundo plano y retorna el estado inicial."""
     cleanup_expired_jobs()
@@ -270,6 +477,7 @@ def start_musical_top_export(
         'job_id': job_id,
         'top_id': str(top_id),
         'owner_id': owner_id,
+        'persist_signature': persist_signature,
         'title': title,
         'filename': filename,
         'status': 'queued',
@@ -286,7 +494,7 @@ def start_musical_top_export(
 
     worker = threading.Thread(
         target=_render_worker,
-        args=(job_id, ffmpeg_bin, title, valid_items, fade_seconds, include_overlay, work_dir, filename),
+        args=(job_id, str(top_id), ffmpeg_bin, title, valid_items, fade_seconds, include_overlay, work_dir, filename, persist_signature),
         daemon=True,
     )
     worker.start()
@@ -296,6 +504,7 @@ def start_musical_top_export(
 
 def _render_worker(
     job_id: str,
+    top_id: str,
     ffmpeg_bin: str,
     title: str,
     valid_items: list[dict],
@@ -303,6 +512,7 @@ def _render_worker(
     include_overlay: bool,
     work_dir: str,
     filename: str,
+    persist_signature: str | None = None,
 ) -> None:
     try:
         with _RENDER_SEMAPHORE:
@@ -349,6 +559,7 @@ def _render_worker(
                     )
                     cmd = [
                         ffmpeg_bin, '-y',
+                        '-user_agent', CHROME_USER_AGENT,
                         '-ss', f'{start_sec:.2f}',
                         '-t', f'{length_sec:.2f}',
                         '-i', video_url,
@@ -366,6 +577,7 @@ def _render_worker(
                 else:
                     cmd = [
                         ffmpeg_bin, '-y',
+                        '-user_agent', CHROME_USER_AGENT,
                         '-ss', f'{start_sec:.2f}',
                         '-t', f'{length_sec:.2f}',
                         '-i', video_url,
@@ -511,11 +723,34 @@ def _render_worker(
                     pass
 
             file_size = os.path.getsize(final_path) if os.path.exists(final_path) else 0
+
+            # Persistir copia estable para streaming instantáneo en Modo Show / Tablón
+            if persist_signature and os.path.exists(final_path) and file_size > 0:
+                try:
+                    mp4_dst, meta_dst = _persistent_paths(top_id)
+                    tmp_dst = mp4_dst + '.tmp'
+                    shutil.copy2(final_path, tmp_dst)
+                    os.replace(tmp_dst, mp4_dst)
+                    with open(meta_dst, 'w', encoding='utf-8') as mf:
+                        json.dump(
+                            {
+                                'top_id': top_id,
+                                'signature': persist_signature,
+                                'filename': filename,
+                                'file_size': file_size,
+                                'rendered_at': time.time(),
+                            },
+                            mf,
+                        )
+                    _cleanup_persistent_renders()
+                except Exception:
+                    pass
+
             _update_job(
                 job_id,
                 status='ready',
                 progress=100,
-                stage='¡Video MP4 listo para descargar!',
+                stage='¡Video MP4 listo para reproducir y descargar!',
                 file_path=final_path,
                 file_size=file_size,
             )

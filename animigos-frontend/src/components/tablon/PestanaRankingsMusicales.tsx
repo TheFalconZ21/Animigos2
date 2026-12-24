@@ -308,9 +308,12 @@ export const PestanaRankingsMusicales: React.FC = () => {
                                     style={{ flex: 1, justifyContent: 'center' }}
                                     onClick={() =>
                                         setActiveShow({
+                                            topId: top.id,
                                             title: top.title,
                                             items: top.items,
                                             fadeSeconds: top.fade_seconds,
+                                            renderStatus: top.render_status,
+                                            renderedVideoUrl: top.render_video_url,
                                         })
                                     }
                                 >

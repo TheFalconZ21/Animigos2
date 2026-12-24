@@ -1,12 +1,21 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
-import { Loader2, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
-import type { MusicalTopEntryItem } from '../../services/musicalTopApi'
+import { Download, Film, Loader2, Music2, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
+import {
+    fetchMusicalTopRenderStatus,
+    resolveThemeAudioUrl,
+    resolveTopRenderedVideoUrl,
+    triggerMusicalTopRender,
+    type MusicalTopEntryItem,
+} from '../../services/musicalTopApi'
 import './top-musical.css'
 
 export interface MusicalTopShowPayload {
+    topId?: string
     title?: string
     items: MusicalTopEntryItem[]
     fadeSeconds?: number
+    renderStatus?: 'none' | 'queued' | 'rendering' | 'ready' | 'error'
+    renderedVideoUrl?: string | null
 }
 
 interface MusicalTopShowOverlayProps {
@@ -14,21 +23,31 @@ interface MusicalTopShowOverlayProps {
     onClose: () => void
 }
 
+/**
+ * Reproductor Modo Show híbrido (Opción 1):
+ * - Si el Top ya tiene su video MP4 720p renderizado en el servidor -> lo reproduce al instante (<1s, sin cortes).
+ * - Mientras el MP4 se renderiza en segundo plano (o en vista previa del editor) -> reproduce inmediatamente
+ *   en Modo Audio + Póster HD usando los archivos ligeros .ogg (~3.5 MB) con crossfade real, y ofrece
+ *   cambiar al MP4 en 1 clic apenas termina el renderizado.
+ */
 export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ show, onClose }) => {
     const showContainerRef = useRef<HTMLDivElement | null>(null)
-    const showVideoRefs = useRef<[HTMLVideoElement | null, HTMLVideoElement | null]>([null, null])
-    const showLayerRefs = useRef<[HTMLDivElement | null, HTMLDivElement | null]>([null, null])
-    const videoCleanupRefs = useRef<[(() => void) | null, (() => void) | null]>([null, null])
+    const audioRefs = useRef<[HTMLAudioElement | null, HTMLAudioElement | null]>([null, null])
+    const audioCleanupRefs = useRef<[(() => void) | null, (() => void) | null]>([null, null])
+
+    const [playbackMode, setPlaybackMode] = useState<'mp4' | 'audio'>('audio')
+    const [mp4Url, setMp4Url] = useState<string | null>(null)
+    const [renderProgress, setRenderProgress] = useState<number>(0)
+    const [renderStage, setRenderStage] = useState<string>('')
+    const [renderState, setRenderState] = useState<'none' | 'queued' | 'rendering' | 'ready' | 'error'>('none')
 
     const [showPaused, setShowPaused] = useState(false)
     const [showFinished, setShowFinished] = useState(false)
     const [bufferingLabel, setBufferingLabel] = useState<string | null>(null)
     const [showOverlayVisible, setShowOverlayVisible] = useState(false)
-    const [showOverlayData, setShowOverlayData] = useState<{
+    const [activeEntry, setActiveEntry] = useState<{
+        it: MusicalTopEntryItem
         rank: number
-        song: string
-        artist: string
-        meta: string
     } | null>(null)
 
     const showStateRef = useRef<{
@@ -59,11 +78,11 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         finTimeoutId: null,
     })
 
-    const cleanupVideoSlot = useCallback((slot: 0 | 1) => {
-        const fn = videoCleanupRefs.current[slot]
+    const cleanupAudioSlot = useCallback((slot: 0 | 1) => {
+        const fn = audioCleanupRefs.current[slot]
         if (fn) {
             fn()
-            videoCleanupRefs.current[slot] = null
+            audioCleanupRefs.current[slot] = null
         }
     }, [])
 
@@ -76,16 +95,103 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         st.rampId = null
         st.finTimeoutId = null
         st.onPreloadReady = null
-        cleanupVideoSlot(0)
-        cleanupVideoSlot(1)
-    }, [cleanupVideoSlot])
+        cleanupAudioSlot(0)
+        cleanupAudioSlot(1)
+    }, [cleanupAudioSlot])
 
-    /**
-     * Carga un video en el slot dado, hace seek REAL a startSec y espera a que el navegador
-     * tenga buffer disponible en esa posición (seeked + HAVE_FUTURE_DATA / canplay),
-     * con timeout de seguridad para evitar congelamientos.
-     */
-    const prepareVideoSlot = useCallback(
+    const stopAllAudio = useCallback(() => {
+        clearShowTimers()
+        audioRefs.current.forEach((a) => {
+            if (a) {
+                a.pause()
+                a.removeAttribute('src')
+                a.load()
+            }
+        })
+    }, [clearShowTimers])
+
+    const exitShow = useCallback(() => {
+        stopAllAudio()
+        setShowPaused(false)
+        setShowFinished(false)
+        setBufferingLabel(null)
+        setShowOverlayVisible(false)
+        setActiveEntry(null)
+        if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {})
+        }
+        onClose()
+    }, [stopAllAudio, onClose])
+
+    // Consultar / disparar renderizado MP4 en segundo plano cuando el Top tiene topId
+    useEffect(() => {
+        if (!show) {
+            setMp4Url(null)
+            setRenderState('none')
+            setRenderProgress(0)
+            setRenderStage('')
+            return
+        }
+
+        const initialUrl = resolveTopRenderedVideoUrl(show.renderedVideoUrl)
+        if (initialUrl && show.renderStatus === 'ready') {
+            setMp4Url(initialUrl)
+            setRenderState('ready')
+            setRenderProgress(100)
+            setPlaybackMode('mp4')
+            return
+        }
+
+        // Arrancar inmediatamente en Modo Audio (.ogg) sin hacer esperar al usuario
+        setPlaybackMode('audio')
+        setMp4Url(null)
+        setRenderState(show.renderStatus || 'none')
+
+        if (!show.topId) return
+
+        let cancelled = false
+        let pollTimer: number | null = null
+
+        const poll = async () => {
+            if (cancelled || !show.topId) return
+            const st = await fetchMusicalTopRenderStatus(show.topId)
+            if (cancelled) return
+            setRenderState(st.render_status)
+            setRenderProgress(st.render_progress || 0)
+            setRenderStage(st.render_stage || '')
+            if (st.render_status === 'ready' && st.render_video_url) {
+                setMp4Url(resolveTopRenderedVideoUrl(st.render_video_url))
+                return
+            }
+            if (st.render_status === 'queued' || st.render_status === 'rendering') {
+                pollTimer = window.setTimeout(poll, 2800)
+            }
+        }
+
+        // Si el Top aún no estaba renderizado, iniciar el render en segundo plano automáticamente
+        if (!show.renderStatus || show.renderStatus === 'none' || show.renderStatus === 'error') {
+            triggerMusicalTopRender(show.topId).then((st) => {
+                if (cancelled) return
+                setRenderState(st.render_status)
+                setRenderProgress(st.render_progress || 0)
+                setRenderStage(st.render_stage || '')
+                if (st.render_status === 'ready' && st.render_video_url) {
+                    setMp4Url(resolveTopRenderedVideoUrl(st.render_video_url))
+                } else if (st.render_status === 'queued' || st.render_status === 'rendering') {
+                    pollTimer = window.setTimeout(poll, 2800)
+                }
+            })
+        } else {
+            pollTimer = window.setTimeout(poll, 2200)
+        }
+
+        return () => {
+            cancelled = true
+            if (pollTimer) window.clearTimeout(pollTimer)
+        }
+    }, [show])
+
+    const prepareAudioSlot = useCallback(
         (
             slot: 0 | 1,
             url: string,
@@ -94,9 +200,9 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
             onReady: () => void,
             onFail?: () => void
         ) => {
-            cleanupVideoSlot(slot)
-            const vid = showVideoRefs.current[slot]
-            if (!vid) {
+            cleanupAudioSlot(slot)
+            const aud = audioRefs.current[slot]
+            if (!aud || !url) {
                 onFail?.()
                 return
             }
@@ -110,116 +216,57 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
                 else onFail?.()
             }
 
-            const onCanPlayAfterSeek = () => {
-                if (vid.readyState >= 3) {
-                    finish(true)
-                }
+            const onCanPlay = () => {
+                if (aud.readyState >= 2) finish(true)
             }
-
-            const onSeeked = () => {
-                if (vid.readyState >= 3) {
-                    finish(true)
-                } else {
-                    vid.addEventListener('canplay', onCanPlayAfterSeek)
-                    vid.addEventListener('canplaythrough', onCanPlayAfterSeek)
-                }
-            }
-
+            const onSeeked = () => finish(true)
             const onLoadedMetadata = () => {
-                const targetTime =
-                    vid.duration && Number.isFinite(vid.duration)
-                        ? Math.max(0, Math.min(startSec, Math.max(0, vid.duration - 0.5)))
+                const target =
+                    aud.duration && Number.isFinite(aud.duration)
+                        ? Math.max(0, Math.min(startSec, Math.max(0, aud.duration - 0.5)))
                         : Math.max(0, startSec)
-
-                if (targetTime > 0.15) {
-                    vid.addEventListener('seeked', onSeeked, { once: true })
+                if (target > 0.15) {
+                    aud.addEventListener('seeked', onSeeked, { once: true })
                     try {
-                        vid.currentTime = targetTime
+                        aud.currentTime = target
                     } catch {
                         finish(true)
                     }
-                } else if (vid.readyState >= 3) {
+                } else if (aud.readyState >= 2) {
                     finish(true)
                 } else {
-                    vid.addEventListener('canplay', onCanPlayAfterSeek)
-                    vid.addEventListener('canplaythrough', onCanPlayAfterSeek)
+                    aud.addEventListener('canplay', onCanPlay)
                 }
             }
-
             const onError = () => finish(false)
-
-            // Timeout de seguridad (14s): si ya hay al menos metadatos/frames, reproduce igual; si no, falla limpio
             const timeoutId = window.setTimeout(() => {
-                if (vid.readyState >= 2) finish(true)
+                if (aud.readyState >= 1) finish(true)
                 else finish(false)
-            }, 14000)
+            }, 10000)
 
             const cleanup = () => {
                 window.clearTimeout(timeoutId)
-                vid.removeEventListener('loadedmetadata', onLoadedMetadata)
-                vid.removeEventListener('seeked', onSeeked)
-                vid.removeEventListener('canplay', onCanPlayAfterSeek)
-                vid.removeEventListener('canplaythrough', onCanPlayAfterSeek)
-                vid.removeEventListener('error', onError)
+                aud.removeEventListener('loadedmetadata', onLoadedMetadata)
+                aud.removeEventListener('seeked', onSeeked)
+                aud.removeEventListener('canplay', onCanPlay)
+                aud.removeEventListener('error', onError)
             }
-            videoCleanupRefs.current[slot] = cleanup
+            audioCleanupRefs.current[slot] = cleanup
 
-            vid.pause()
-            vid.muted = opts.muted
-            vid.volume = opts.volume
-            vid.preload = 'auto'
-            vid.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
-            vid.addEventListener('error', onError, { once: true })
-            vid.src = url
-            vid.load()
+            aud.pause()
+            aud.muted = opts.muted
+            aud.volume = opts.volume
+            aud.preload = 'auto'
+            aud.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
+            aud.addEventListener('error', onError, { once: true })
+            aud.src = url
+            aud.load()
         },
-        [cleanupVideoSlot]
+        [cleanupAudioSlot]
     )
 
-    const setLayerStyle = (k: 0 | 1, on: boolean, secs: number) => {
-        const el = showLayerRefs.current[k]
-        if (!el) return
-        el.style.transitionDuration = `${secs}s`
-        el.classList.toggle('on', on)
-    }
-
-    const updateShowOverlay = (entry: { it: MusicalTopEntryItem; rank: number }) => {
-        setShowOverlayVisible(false)
-        window.setTimeout(() => {
-            const { it, rank } = entry
-            setShowOverlayData({
-                rank,
-                song: it.song_title || it.anime_title,
-                artist: it.artists_display || '',
-                meta: [it.anime_title, it.slug || `${it.theme_type}${it.sequence}`, it.studio]
-                    .filter(Boolean)
-                    .join('  ·  '),
-            })
-            setShowOverlayVisible(true)
-        }, 320)
-    }
-
-    const exitShow = useCallback(() => {
-        clearShowTimers()
-        showVideoRefs.current.forEach((v) => {
-            if (v) {
-                v.pause()
-                v.removeAttribute('src')
-                v.load()
-            }
-        })
-        setShowPaused(false)
-        setShowFinished(false)
-        setBufferingLabel(null)
-        setShowOverlayVisible(false)
-        if (document.fullscreenElement) {
-            document.exitFullscreen().catch(() => {})
-        }
-        onClose()
-    }, [clearShowTimers, onClose])
-
-    const finishShow = useCallback(
-        (secs = 1.4) => {
+    const finishAudioShow = useCallback(
+        (secs = 1.2) => {
             const st = showStateRef.current
             st.fading = true
             st.onPreloadReady = null
@@ -227,20 +274,19 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
             if (st.tickId) window.clearInterval(st.tickId)
             st.tickId = null
 
-            const activeVid = showVideoRefs.current[st.act]
+            const activeAud = audioRefs.current[st.act]
             const durMs = Math.max(0.3, secs) * 1000
             const t0 = performance.now()
-            setLayerStyle(st.act, false, secs)
             setShowOverlayVisible(false)
 
             if (st.rampId) window.clearInterval(st.rampId)
             st.rampId = window.setInterval(() => {
                 const p = Math.min(1, (performance.now() - t0) / durMs)
-                if (activeVid) activeVid.volume = Math.max(0, 1 - p)
+                if (activeAud) activeAud.volume = Math.max(0, 1 - p)
                 if (p >= 1) {
                     if (st.rampId) window.clearInterval(st.rampId)
                     st.rampId = null
-                    if (activeVid) activeVid.pause()
+                    if (activeAud) activeAud.pause()
                     setShowFinished(true)
                     st.finTimeoutId = window.setTimeout(() => exitShow(), 2400)
                 }
@@ -249,388 +295,449 @@ export const MusicalTopShowOverlay: React.FC<MusicalTopShowOverlayProps> = ({ sh
         [exitShow]
     )
 
-    /**
-     * Precarga el siguiente clip en el <video> inactivo desde el segundo 0 del clip actual.
-     * Si el crossfade ya estaba esperando a que termine, dispara el callback de inmediato.
-     */
     const preloadShowIndex = useCallback(
         (idx: number) => {
             const st = showStateRef.current
             if (idx < 0 || idx >= st.order.length) return
-            if (st.preIdx === idx) return // Ya está precargando o precargado
+            if (st.preIdx === idx) return
 
             st.preIdx = idx
             st.preDone = false
-            const standby: 0 | 1 = st.act === 0 ? 1 : 0
+            const nxt = (1 - st.act) as 0 | 1
             const { it } = st.order[idx]
+            const audioUrl = resolveThemeAudioUrl(it)
 
-            prepareVideoSlot(
-                standby,
-                it.video_url,
-                it.start_sec,
+            prepareAudioSlot(
+                nxt,
+                audioUrl,
+                it.start_sec || 0,
                 { muted: true, volume: 0 },
                 () => {
                     if (st.preIdx !== idx) return
-                    const vid = showVideoRefs.current[standby]
-                    if (vid) vid.pause()
                     st.preDone = true
-                    const pendingCb = st.onPreloadReady
-                    if (pendingCb) {
-                        st.onPreloadReady = null
-                        pendingCb()
-                    }
+                    const cb = st.onPreloadReady
+                    st.onPreloadReady = null
+                    if (cb) cb()
                 },
                 () => {
-                    // Si falló la precarga, marcamos done para que el crossfade no se trabe y pueda avanzar
                     if (st.preIdx !== idx) return
                     st.preDone = true
-                    const pendingCb = st.onPreloadReady
-                    if (pendingCb) {
-                        st.onPreloadReady = null
-                        pendingCb()
+                    const cb = st.onPreloadReady
+                    st.onPreloadReady = null
+                    if (cb) cb()
+                }
+            )
+        },
+        [prepareAudioSlot]
+    )
+
+    const playShowIndex = useCallback(
+        (idx: number) => {
+            const st = showStateRef.current
+            if (idx < 0 || idx >= st.order.length) return
+            clearShowTimers()
+            st.pos = idx
+            st.fading = false
+            st.preIdx = -1
+            st.preDone = false
+
+            const entry = st.order[idx]
+            const { it, rank } = entry
+            const audioUrl = resolveThemeAudioUrl(it)
+            const a = st.act
+            const aud = audioRefs.current[a]
+            if (!aud) return
+
+            setActiveEntry(entry)
+            setShowOverlayVisible(true)
+            setBufferingLabel(`Cargando #${rank} · ${it.song_title || it.anime_title}...`)
+
+            prepareAudioSlot(
+                a,
+                audioUrl,
+                it.start_sec || 0,
+                { muted: false, volume: 1 },
+                () => {
+                    setBufferingLabel(null)
+                    if (!st.paused) {
+                        aud.play().catch(() => {})
+                    }
+                    if (idx + 1 < st.order.length) {
+                        preloadShowIndex(idx + 1)
+                    }
+                    startAudioShowTicker()
+                },
+                () => {
+                    setBufferingLabel(null)
+                    if (idx + 1 < st.order.length) {
+                        playShowIndex(idx + 1)
+                    } else {
+                        finishAudioShow(0.8)
                     }
                 }
             )
         },
-        [prepareVideoSlot]
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [clearShowTimers, prepareAudioSlot, preloadShowIndex, finishAudioShow]
     )
 
-    const crossfadeToNext = useCallback(
-        (secs: number) => {
+    const startAudioShowTicker = useCallback(() => {
+        const st = showStateRef.current
+        if (st.tickId) window.clearInterval(st.tickId)
+        const entry = st.order[st.pos]
+        if (!entry) return
+        const { it } = entry
+        const fade = Math.min(st.fadeSecBase, it.length_sec * 0.45)
+        const end = it.start_sec + it.length_sec
+        const hasNext = st.pos + 1 < st.order.length
+
+        st.tickId = window.setInterval(() => {
+            if (st.paused || st.fading) return
+            const activeAud = audioRefs.current[st.act]
+            if (!activeAud) return
+            const remaining = end - activeAud.currentTime
+
+            if (hasNext && st.preIdx !== st.pos + 1) {
+                preloadShowIndex(st.pos + 1)
+            }
+            if (hasNext && remaining <= fade) {
+                doCrossfade(fade)
+            } else if (!hasNext && remaining <= Math.min(1.5, Math.max(0.5, fade))) {
+                finishAudioShow(Math.min(1.5, Math.max(0.5, fade)))
+            }
+        }, 120)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [preloadShowIndex, finishAudioShow])
+
+    const doCrossfade = useCallback(
+        (fadeSecs: number) => {
             const st = showStateRef.current
-            if (st.pos + 1 >= st.order.length) {
-                finishShow(secs)
-                return
-            }
+            if (st.fading) return
             st.fading = true
-            const oldIdx = st.act
-            const nextIdx: 0 | 1 = oldIdx === 0 ? 1 : 0
-            const nextEntry = st.order[st.pos + 1]
-            const oldVid = showVideoRefs.current[oldIdx]
-            const nextVid = showVideoRefs.current[nextIdx]
-            if (!nextVid) {
-                finishShow(0.5)
+            if (st.tickId) window.clearInterval(st.tickId)
+            st.tickId = null
+
+            const nextIdx = st.pos + 1
+            const nextEntry = st.order[nextIdx]
+            if (!nextEntry) {
+                finishAudioShow()
                 return
             }
 
-            const runBlend = () => {
+            const runTransition = () => {
+                const a = st.act
+                const b = (1 - a) as 0 | 1
+                const activeAud = audioRefs.current[a]
+                const nextAud = audioRefs.current[b]
+
                 setBufferingLabel(null)
-                nextVid.muted = false
-                nextVid.volume = 0
-                try {
-                    if (Math.abs(nextVid.currentTime - nextEntry.it.start_sec) > 0.8) {
-                        nextVid.currentTime = nextEntry.it.start_sec
-                    }
-                } catch {
-                    // noop
+                setActiveEntry(nextEntry)
+                setShowOverlayVisible(true)
+
+                if (nextAud) {
+                    nextAud.muted = false
+                    nextAud.volume = 0
+                    nextAud.play().catch(() => {})
                 }
-                nextVid.play().catch(() => {})
 
-                const durMs = Math.max(0.06, secs) * 1000
+                const durMs = Math.max(0.15, fadeSecs) * 1000
                 const t0 = performance.now()
-                setLayerStyle(nextIdx, true, secs)
-                setLayerStyle(oldIdx, false, secs)
-                window.setTimeout(() => updateShowOverlay(nextEntry), durMs * 0.35)
-
                 if (st.rampId) window.clearInterval(st.rampId)
                 st.rampId = window.setInterval(() => {
                     const p = Math.min(1, (performance.now() - t0) / durMs)
-                    if (oldVid) oldVid.volume = Math.max(0, Math.min(1, Math.cos((p * Math.PI) / 2)))
-                    nextVid.volume = Math.max(0, Math.min(1, Math.sin((p * Math.PI) / 2)))
+                    if (activeAud) activeAud.volume = Math.cos((p * Math.PI) / 2)
+                    if (nextAud) nextAud.volume = Math.sin((p * Math.PI) / 2)
                     if (p >= 1) {
                         if (st.rampId) window.clearInterval(st.rampId)
                         st.rampId = null
-                        if (oldVid) oldVid.pause()
-                        st.act = nextIdx
-                        st.pos += 1
+                        if (activeAud) {
+                            activeAud.pause()
+                            activeAud.volume = 1
+                        }
+                        if (nextAud) nextAud.volume = 1
+                        st.act = b
+                        st.pos = nextIdx
+                        st.fading = false
                         st.preIdx = -1
                         st.preDone = false
-                        st.fading = false
-                        // Precarga inmediata del siguiente clip (aprovechando toda la duración del clip actual)
-                        if (st.pos + 1 < st.order.length) {
-                            preloadShowIndex(st.pos + 1)
+                        if (nextIdx + 1 < st.order.length) {
+                            preloadShowIndex(nextIdx + 1)
                         }
+                        startAudioShowTicker()
                     }
                 }, 40)
             }
 
-            if (st.preIdx === st.pos + 1 && st.preDone) {
-                // Ya estaba 100% precargado y posicionado en start_sec -> cambio instantáneo sin pausa
-                runBlend()
-            } else if (st.preIdx === st.pos + 1 && !st.preDone) {
-                // Ya estaba descargando en segundo plano: NO reiniciar la descarga, solo esperar que termine
-                setBufferingLabel(`Cargando #${nextEntry.rank}...`)
-                st.onPreloadReady = runBlend
+            if (st.preIdx === nextIdx && st.preDone) {
+                runTransition()
             } else {
-                // Caso borde: no había empezado la precarga todavía
-                setBufferingLabel(`Cargando #${nextEntry.rank}...`)
-                st.onPreloadReady = runBlend
-                preloadShowIndex(st.pos + 1)
-            }
-        },
-        [finishShow, preloadShowIndex]
-    )
-
-    const startShowAt = useCallback(
-        (index: number) => {
-            clearShowTimers()
-            const st = showStateRef.current
-            st.pos = index
-            st.fading = false
-            st.paused = false
-            st.preIdx = -1
-            st.preDone = false
-            st.onPreloadReady = null
-            setShowPaused(false)
-            setShowFinished(false)
-
-            if (index >= st.order.length) {
-                finishShow(1)
-                return
-            }
-
-            st.act = 0
-            setLayerStyle(0, false, 0)
-            setLayerStyle(1, false, 0)
-            const v0 = showVideoRefs.current[0]
-            const v1 = showVideoRefs.current[1]
-            if (v1) v1.pause()
-            if (!v0) return
-
-            const entry = st.order[index]
-            setBufferingLabel(`Cargando #${entry.rank}...`)
-
-            prepareVideoSlot(
-                0,
-                entry.it.video_url,
-                entry.it.start_sec,
-                { muted: false, volume: 1 },
-                () => {
-                    setBufferingLabel(null)
-                    v0.play().catch(() => {})
-                    setLayerStyle(0, true, 1.0)
-                    updateShowOverlay(entry)
-
-                    // Precargar INMEDIATAMENTE el siguiente clip mientras se reproduce este
-                    if (index + 1 < st.order.length) {
-                        preloadShowIndex(index + 1)
-                    }
-
-                    st.tickId = window.setInterval(() => {
-                        if (st.paused || st.fading) return
-                        const activeVid = showVideoRefs.current[st.act]
-                        if (!activeVid) return
-                        const curEntry = st.order[st.pos]
-                        if (!curEntry) return
-
-                        // Si el video activo está esperando buffer, no avanzar el corte antes de tiempo
-                        if (activeVid.readyState < 3 && !activeVid.ended) return
-
-                        const fadeVal = Math.min(st.fadeSecBase, curEntry.it.length_sec / 2)
-                        const rem = curEntry.it.start_sec + curEntry.it.length_sec - activeVid.currentTime
-
-                        // Respaldo por si aún no se disparó la precarga del siguiente
-                        if (st.pos + 1 < st.order.length && st.preIdx !== st.pos + 1) {
-                            preloadShowIndex(st.pos + 1)
-                        }
-
-                        if (rem <= fadeVal || activeVid.ended) {
-                            if (st.pos + 1 < st.order.length) {
-                                crossfadeToNext(fadeVal)
-                            } else {
-                                finishShow(fadeVal)
-                            }
-                        }
-                    }, 140)
-                },
-                () => {
-                    // Si el video actual falló al cargar, pasar automáticamente al siguiente para no congelar el Top
-                    setBufferingLabel(null)
-                    if (index + 1 < st.order.length) {
-                        startShowAt(index + 1)
-                    } else {
-                        finishShow(0.6)
-                    }
+                setBufferingLabel(`Preparando #${nextEntry.rank} · ${nextEntry.it.song_title || nextEntry.it.anime_title}...`)
+                st.onPreloadReady = runTransition
+                if (st.preIdx !== nextIdx) {
+                    preloadShowIndex(nextIdx)
                 }
-            )
+            }
         },
-        [clearShowTimers, crossfadeToNext, finishShow, preloadShowIndex, prepareVideoSlot]
+        [finishAudioShow, preloadShowIndex, startAudioShowTicker]
     )
 
     const toggleShowPause = useCallback(() => {
         const st = showStateRef.current
         st.paused = !st.paused
         setShowPaused(st.paused)
-        const v = showVideoRefs.current[st.act]
-        if (!v) return
-        if (st.paused) v.pause()
-        else v.play().catch(() => {})
+        const aud = audioRefs.current[st.act]
+        if (aud) {
+            if (st.paused) aud.pause()
+            else aud.play().catch(() => {})
+        }
     }, [])
 
-    const skipShowDelta = useCallback(
-        (delta: number) => {
-            const st = showStateRef.current
-            const nextPos = st.pos + delta
-            if (nextPos < 0) startShowAt(0)
-            else if (nextPos >= st.order.length) finishShow(0.8)
-            else startShowAt(nextPos)
-        },
-        [finishShow, startShowAt]
-    )
-
+    // Iniciar Modo Audio cuando playbackMode === 'audio'
     useEffect(() => {
-        if (!show || !show.items || show.items.length === 0) return
-        const order = show.items.map((it, idx) => ({ it, rank: idx + 1 })).reverse()
+        if (!show || !show.items.length || playbackMode !== 'audio') {
+            stopAllAudio()
+            return
+        }
         const st = showStateRef.current
-        st.order = order
-        st.fadeSecBase = show.fadeSeconds ?? 3
+        st.order = show.items.map((it, idx) => ({ it, rank: idx + 1 })).reverse()
         st.pos = 0
+        st.act = 0
+        st.fadeSecBase = show.fadeSeconds ?? 3
+        st.paused = false
+        st.fading = false
+        st.preIdx = -1
+        st.preDone = false
+        setShowPaused(false)
+        setShowFinished(false)
 
-        const timer = window.setTimeout(() => {
-            showContainerRef.current?.requestFullscreen?.().catch(() => {})
-            startShowAt(0)
+        const t = window.setTimeout(() => {
+            playShowIndex(0)
         }, 60)
 
         return () => {
-            window.clearTimeout(timer)
-            clearShowTimers()
-            showVideoRefs.current.forEach((v) => {
-                if (v) {
-                    v.pause()
-                    v.removeAttribute('src')
-                    v.load()
-                }
-            })
+            window.clearTimeout(t)
+            stopAllAudio()
         }
-    }, [show, startShowAt, clearShowTimers])
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [show, playbackMode])
 
+    // Atajos de teclado
     useEffect(() => {
         if (!show) return
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                e.preventDefault()
-                exitShow()
-            } else if (e.key === 'ArrowRight') {
-                e.preventDefault()
-                skipShowDelta(1)
-            } else if (e.key === 'ArrowLeft') {
-                e.preventDefault()
-                skipShowDelta(-1)
-            } else if (e.key === ' ') {
+            if (e.key === 'Escape') exitShow()
+            if (playbackMode !== 'audio') return
+            if (e.key === ' ') {
                 e.preventDefault()
                 toggleShowPause()
+            } else if (e.key === 'ArrowRight') {
+                const st = showStateRef.current
+                if (st.pos + 1 < st.order.length) playShowIndex(st.pos + 1)
+            } else if (e.key === 'ArrowLeft') {
+                const st = showStateRef.current
+                if (st.pos > 0) playShowIndex(st.pos - 1)
             }
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-    }, [show, exitShow, skipShowDelta, toggleShowPause])
+    }, [show, playbackMode, exitShow, toggleShowPause, playShowIndex])
 
     if (!show) return null
 
+    const downloadHref = mp4Url ? `${mp4Url}${mp4Url.includes('?') ? '&' : '?'}download=1` : null
+
     return (
-        <div ref={showContainerRef} className="tm-show-overlay">
-            <div
-                ref={(el) => {
-                    showLayerRefs.current[0] = el
-                }}
-                className="tm-show-layer"
-            >
-                <video
-                    ref={(el) => {
-                        showVideoRefs.current[0] = el
-                    }}
-                    playsInline
-                    preload="auto"
-                />
-            </div>
-            <div
-                ref={(el) => {
-                    showLayerRefs.current[1] = el
-                }}
-                className="tm-show-layer"
-            >
-                <video
-                    ref={(el) => {
-                        showVideoRefs.current[1] = el
-                    }}
-                    playsInline
-                    preload="auto"
-                />
-            </div>
+        <div className="tm-show" ref={showContainerRef}>
+            {/* Barra superior de estado / cambio de modo */}
+            <div className="tm-show-topbar">
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                    <span className="tm-show-title-pill">
+                        {playbackMode === 'mp4' ? <Film size={13} /> : <Music2 size={13} />}
+                        <span>{show.title || 'Top Musical'}</span>
+                    </span>
 
-            {bufferingLabel && !showFinished && (
-                <div
-                    style={{
-                        position: 'absolute',
-                        top: 20,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        zIndex: 8,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        padding: '0.45rem 0.95rem',
-                        borderRadius: 999,
-                        background: 'rgba(12, 12, 22, 0.85)',
-                        border: '1px solid rgba(255, 77, 125, 0.45)',
-                        color: '#f2f2f7',
-                        fontSize: '0.84rem',
-                        fontWeight: 700,
-                        backdropFilter: 'blur(6px)',
-                    }}
-                >
-                    <Loader2 size={15} className="spin" style={{ color: 'var(--theme-acento, #ff4d7d)' }} />
-                    {bufferingLabel}
+                    {playbackMode === 'audio' && (renderState === 'queued' || renderState === 'rendering') && (
+                        <span className="tm-show-render-pill" title={renderStage || undefined}>
+                            <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />
+                            <span>Renderizando video MP4 ({renderProgress}%)...</span>
+                        </span>
+                    )}
+
+                    {playbackMode === 'audio' && mp4Url && (
+                        <button
+                            type="button"
+                            className="tm-show-switch-btn"
+                            onClick={() => {
+                                stopAllAudio()
+                                setPlaybackMode('mp4')
+                            }}
+                        >
+                            <Film size={13} /> Ver Video MP4 listo
+                        </button>
+                    )}
+
+                    {playbackMode === 'mp4' && (
+                        <button
+                            type="button"
+                            className="tm-show-ctrl-btn"
+                            onClick={() => setPlaybackMode('audio')}
+                        >
+                            <Music2 size={13} /> Modo Audio
+                        </button>
+                    )}
+
+                    {downloadHref && (
+                        <a href={downloadHref} download className="tm-show-ctrl-btn text-decoration-none">
+                            <Download size={13} /> Descargar MP4
+                        </a>
+                    )}
                 </div>
-            )}
 
-            {showOverlayData && !showFinished && (
-                <div className={`tm-show-info ${showOverlayVisible ? 'in' : 'out'}`}>
-                    <div className="tm-show-rank">#{showOverlayData.rank}</div>
-                    <div>
-                        <div className="tm-show-song">{showOverlayData.song}</div>
-                        {showOverlayData.artist && (
-                            <div className="tm-show-meta" style={{ fontWeight: 600, color: '#fff' }}>
-                                {showOverlayData.artist}
+                <button type="button" className="tm-show-ctrl-btn" onClick={exitShow}>
+                    <X size={14} /> Salir
+                </button>
+            </div>
+
+            {playbackMode === 'mp4' && mp4Url ? (
+                <div className="tm-show-mp4-wrap">
+                    <video
+                        key={mp4Url}
+                        src={mp4Url}
+                        controls
+                        autoPlay
+                        playsInline
+                        className="tm-show-mp4-video"
+                    />
+                </div>
+            ) : (
+                <>
+                    <audio
+                        ref={(el) => {
+                            audioRefs.current[0] = el
+                        }}
+                        preload="auto"
+                    />
+                    <audio
+                        ref={(el) => {
+                            audioRefs.current[1] = el
+                        }}
+                        preload="auto"
+                    />
+
+                    {/* Lienzo visual HD con póster del anime y ecualizador animado */}
+                    <div className="tm-show-audio-stage">
+                        {activeEntry?.it.anime_image && (
+                            <div
+                                className="tm-show-audio-bg"
+                                style={{ backgroundImage: `url(${activeEntry.it.anime_image})` }}
+                            />
+                        )}
+                        <div className="tm-show-audio-scrim" />
+
+                        {activeEntry && (
+                            <div className={`tm-show-audio-card ${showPaused ? 'is-paused' : ''}`}>
+                                <div className="tm-show-audio-poster-wrap">
+                                    <img
+                                        src={activeEntry.it.anime_image}
+                                        alt={activeEntry.it.anime_title}
+                                        className="tm-show-audio-poster"
+                                    />
+                                    <span className="tm-show-audio-rank">#{activeEntry.rank}</span>
+                                </div>
+                                <div className="tm-show-audio-eq" aria-hidden="true">
+                                    <span />
+                                    <span />
+                                    <span />
+                                    <span />
+                                    <span />
+                                </div>
                             </div>
                         )}
-                        <div className="tm-show-meta">{showOverlayData.meta}</div>
                     </div>
-                </div>
-            )}
 
-            {showFinished && (
-                <div
-                    style={{
-                        position: 'absolute',
-                        inset: 0,
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontWeight: 900,
-                        fontSize: 'clamp(2rem, 5vw, 3.8rem)',
-                        letterSpacing: '0.14em',
-                        color: '#fff',
-                        background: 'rgba(0,0,0,0.65)',
-                    }}
-                >
-                    FIN DEL TOP
-                </div>
-            )}
+                    {bufferingLabel && !showFinished && (
+                        <div
+                            style={{
+                                position: 'absolute',
+                                top: 64,
+                                left: '50%',
+                                transform: 'translateX(-50%)',
+                                zIndex: 9,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 8,
+                                padding: '0.45rem 0.9rem',
+                                borderRadius: 999,
+                                background: 'rgba(10, 10, 18, 0.85)',
+                                border: '1px solid rgba(255, 255, 255, 0.14)',
+                                color: '#f4f4fa',
+                                fontSize: '0.78rem',
+                                fontWeight: 600,
+                                backdropFilter: 'blur(8px)',
+                            }}
+                        >
+                            <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />
+                            <span>{bufferingLabel}</span>
+                        </div>
+                    )}
 
-            <div className="tm-show-controls">
-                <button type="button" className="tm-btn" onClick={() => skipShowDelta(-1)} title="Anterior (←)">
-                    <SkipBack size={16} />
-                </button>
-                <button type="button" className="tm-btn" onClick={toggleShowPause} title="Pausar/Reanudar (Espacio)">
-                    {showPaused ? <Play size={16} /> : <Pause size={16} />}
-                </button>
-                <button type="button" className="tm-btn" onClick={() => skipShowDelta(1)} title="Siguiente (→)">
-                    <SkipForward size={16} />
-                </button>
-                <button type="button" className="tm-btn tm-btn-danger" onClick={exitShow} title="Salir (Esc)">
-                    <X size={16} /> Salir
-                </button>
-            </div>
+                    <div className={`tm-show-overlay ${showOverlayVisible && activeEntry ? 'visible' : ''}`}>
+                        {activeEntry && (
+                            <>
+                                <div className="tm-show-rank">#{activeEntry.rank}</div>
+                                <div>
+                                    <div className="tm-show-song">{activeEntry.it.song_title || activeEntry.it.anime_title}</div>
+                                    {activeEntry.it.artists_display && (
+                                        <div className="tm-show-artist">{activeEntry.it.artists_display}</div>
+                                    )}
+                                    <div className="tm-show-meta">
+                                        {[
+                                            activeEntry.it.anime_title,
+                                            activeEntry.it.slug || `${activeEntry.it.theme_type}${activeEntry.it.sequence}`,
+                                            activeEntry.it.studio,
+                                        ]
+                                            .filter(Boolean)
+                                            .join('  ·  ')}
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                    </div>
+
+                    <div className="tm-show-controls">
+                        <button
+                            type="button"
+                            className="tm-show-ctrl-btn"
+                            onClick={() => {
+                                const st = showStateRef.current
+                                if (st.pos > 0) playShowIndex(st.pos - 1)
+                            }}
+                        >
+                            <SkipBack size={14} /> Anterior
+                        </button>
+                        <button type="button" className="tm-show-ctrl-btn" onClick={toggleShowPause}>
+                            {showPaused ? <Play size={14} /> : <Pause size={14} />}
+                            {showPaused ? 'Reanudar' : 'Pausar'}
+                        </button>
+                        <button
+                            type="button"
+                            className="tm-show-ctrl-btn"
+                            onClick={() => {
+                                const st = showStateRef.current
+                                if (st.pos + 1 < st.order.length) playShowIndex(st.pos + 1)
+                            }}
+                        >
+                            Siguiente <SkipForward size={14} />
+                        </button>
+                    </div>
+
+                    {showFinished && (
+                        <div className="tm-show-fin">
+                            <span>FIN DEL TOP</span>
+                        </div>
+                    )}
+                </>
+            )}
         </div>
     )
 }

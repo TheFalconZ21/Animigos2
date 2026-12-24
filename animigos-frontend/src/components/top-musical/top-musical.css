@@ -629,3 +629,256 @@
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
     animation: tmPopIn 0.2s ease-out;
 }
+
+/* ============================================================================
+   OPCIÓN 1: EDITOR CON AUDIO RÁPIDO (.ogg) + MODO SHOW MP4 / AUDIO CANVAS
+   ============================================================================ */
+
+.tm-audio-stage {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #101019;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tm-audio-stage-bg {
+    position: absolute;
+    inset: -16px;
+    background-size: cover;
+    background-position: center;
+    filter: blur(26px) saturate(1.35) brightness(0.32);
+    transform: scale(1.08);
+    pointer-events: none;
+}
+
+.tm-audio-stage-inner {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+    padding: 1.15rem 1.25rem;
+}
+
+.tm-audio-stage-poster {
+    width: 82px;
+    height: 116px;
+    border-radius: 10px;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+
+.tm-audio-stage-info {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.tm-audio-stage-badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--theme-acento, #ff4d7d);
+}
+
+.tm-audio-stage-song {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tm-audio-stage-meta {
+    font-size: 0.8rem;
+    color: #c4c4d8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 0.45rem;
+}
+
+.tm-audio-element {
+    width: 100%;
+    height: 36px;
+    border-radius: 8px;
+}
+
+/* Barra superior en Modo Show */
+.tm-show-topbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 12;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.4rem;
+    background: linear-gradient(180deg, rgba(6, 6, 12, 0.88) 0%, transparent 100%);
+}
+
+.tm-show-title-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.36rem 0.75rem;
+    border-radius: 999px;
+    background: rgba(16, 16, 26, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    backdrop-filter: blur(8px);
+}
+
+.tm-show-render-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.34rem 0.75rem;
+    border-radius: 999px;
+    background: rgba(232, 80, 143, 0.16);
+    border: 1px solid rgba(232, 80, 143, 0.4);
+    color: #fbcfe8;
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.tm-show-switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.36rem 0.85rem;
+    border-radius: 999px;
+    border: none;
+    background: var(--theme-acento, #ff4d7d);
+    color: #09090b;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(255, 77, 125, 0.4);
+}
+
+/* Reproductor MP4 pre-renderizado */
+.tm-show-mp4-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4.2rem 1.5rem 1.5rem;
+    background: #06060b;
+}
+
+.tm-show-mp4-video {
+    width: 100%;
+    height: 100%;
+    max-width: 1280px;
+    max-height: 760px;
+    border-radius: 14px;
+    background: #000000;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+}
+
+/* Lienzo Audio + Póster HD en Modo Show */
+.tm-show-audio-stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: #090910;
+}
+
+.tm-show-audio-bg {
+    position: absolute;
+    inset: -30px;
+    background-size: cover;
+    background-position: center;
+    filter: blur(42px) saturate(1.45) brightness(0.35);
+    transform: scale(1.12);
+    transition: background-image 0.6s ease;
+}
+
+.tm-show-audio-scrim {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(10, 10, 18, 0.15) 0%, rgba(6, 6, 12, 0.85) 100%);
+}
+
+.tm-show-audio-card {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+    margin-bottom: 4.5rem;
+    animation: tmPopIn 0.35s ease-out;
+}
+
+.tm-show-audio-poster-wrap {
+    position: relative;
+}
+
+.tm-show-audio-poster {
+    width: clamp(190px, 24vw, 270px);
+    aspect-ratio: 2 / 3;
+    border-radius: 16px;
+    object-fit: cover;
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+
+.tm-show-audio-rank {
+    position: absolute;
+    top: -12px;
+    left: -12px;
+    padding: 0.32rem 0.72rem;
+    border-radius: 10px;
+    background: var(--theme-acento, #ff4d7d);
+    color: #09090b;
+    font-size: 1.05rem;
+    font-weight: 900;
+    box-shadow: 0 8px 20px rgba(255, 77, 125, 0.45);
+}
+
+.tm-show-audio-eq {
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    height: 26px;
+}
+
+.tm-show-audio-eq span {
+    width: 4px;
+    border-radius: 999px;
+    background: var(--theme-acento, #ff4d7d);
+    animation: tmEqBounce 0.9s ease-in-out infinite alternate;
+}
+
+.tm-show-audio-eq span:nth-child(1) { height: 10px; animation-delay: 0s; }
+.tm-show-audio-eq span:nth-child(2) { height: 22px; animation-delay: 0.18s; }
+.tm-show-audio-eq span:nth-child(3) { height: 16px; animation-delay: 0.32s; }
+.tm-show-audio-eq span:nth-child(4) { height: 24px; animation-delay: 0.12s; }
+.tm-show-audio-eq span:nth-child(5) { height: 12px; animation-delay: 0.28s; }
+
+.tm-show-audio-card.is-paused .tm-show-audio-eq span {
+    animation-play-state: paused;
+    opacity: 0.4;
+}
+
+@keyframes tmEqBounce {
+    0% { transform: scaleY(0.35); }
+    100% { transform: scaleY(1); }
+}

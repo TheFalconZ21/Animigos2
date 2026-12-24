@@ -65,6 +65,15 @@ export interface MusicalTopAuthor {
     avatar_url: string
 }
 
+export interface MusicalTopRenderState {
+    render_status: 'none' | 'queued' | 'rendering' | 'ready' | 'error'
+    render_progress: number
+    render_stage: string
+    render_video_url: string | null
+    render_file_size: number
+    render_error?: string | null
+}
+
 export interface UserMusicalTopItem {
     id: string
     title: string
@@ -82,6 +91,80 @@ export interface UserMusicalTopItem {
     author: MusicalTopAuthor
     created_at: string
     updated_at: string
+    render_status?: 'none' | 'queued' | 'rendering' | 'ready' | 'error'
+    render_progress?: number
+    render_stage?: string
+    render_video_url?: string | null
+    render_file_size?: number
+    render_error?: string | null
+}
+
+/**
+ * Devuelve la URL de audio ligero (.ogg ~3.5 MB) desde a.animethemes.moe,
+ * derivándola automáticamente desde video_url si audio_url viene vacío.
+ */
+export function resolveThemeAudioUrl(item: { audio_url?: string | null; video_url?: string | null }): string {
+    const rawAudio = (item.audio_url || '').trim()
+    if (rawAudio) return rawAudio
+    const rawVideo = (item.video_url || '').trim()
+    if (!rawVideo) return ''
+    if (rawVideo.includes('v.animethemes.moe/')) {
+        return rawVideo
+            .replace('https://v.animethemes.moe/', 'https://a.animethemes.moe/')
+            .replace('http://v.animethemes.moe/', 'https://a.animethemes.moe/')
+            .replace(/\.webm(\?.*)?$/i, '.ogg')
+    }
+    return rawVideo
+}
+
+/**
+ * Resuelve la URL absoluta de streaming para un MP4 pre-renderizado en el backend.
+ */
+export function resolveTopRenderedVideoUrl(relativeOrAbs?: string | null): string | null {
+    if (!relativeOrAbs) return null
+    const clean = relativeOrAbs.trim()
+    if (!clean) return null
+    if (/^https?:\/\//i.test(clean)) return clean
+    const originBase = API_BASE_URL.replace(/\/api\/?$/, '')
+    if (clean.startsWith('/')) return `${originBase}${clean}`
+    return `${originBase}/${clean}`
+}
+
+export async function triggerMusicalTopRender(topId: string): Promise<MusicalTopRenderState> {
+    const res = await fetch(`${API_BASE_URL}/users/musical-tops/${encodeURIComponent(topId)}/render/`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+    })
+    if (!res.ok) {
+        return {
+            render_status: 'error',
+            render_progress: 0,
+            render_stage: 'No se pudo iniciar el renderizado.',
+            render_video_url: null,
+            render_file_size: 0,
+            render_error: `HTTP ${res.status}`,
+        }
+    }
+    return res.json()
+}
+
+export async function fetchMusicalTopRenderStatus(topId: string): Promise<MusicalTopRenderState> {
+    const res = await fetch(`${API_BASE_URL}/users/musical-tops/${encodeURIComponent(topId)}/render/`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+    })
+    if (!res.ok) {
+        return {
+            render_status: 'none',
+            render_progress: 0,
+            render_stage: '',
+            render_video_url: null,
+            render_file_size: 0,
+        }
+    }
+    return res.json()
 }
 
 export async function searchMusicalThemes(params?: {

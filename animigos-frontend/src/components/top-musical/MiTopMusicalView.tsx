@@ -44,6 +44,7 @@ import {
     startMusicalTopVideoExport,
     fetchMusicalTopVideoExportStatus,
     getMusicalTopVideoDownloadUrl,
+    resolveThemeAudioUrl,
     type AnimeThemeItem,
     type MusicalTopCategory,
     type MusicalTopEntryItem,
@@ -114,8 +115,8 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
     const [isSearchingThemes, setIsSearchingThemes] = useState(false)
     const searchGridRef = useRef<HTMLDivElement | null>(null)
 
-    // Reproductor de vista previa + Timeline del momento exacto
-    const editorVideoRef = useRef<HTMLVideoElement | null>(null)
+    // Reproductor de vista previa (Audio .ogg instantáneo) + Timeline del momento exacto
+    const editorVideoRef = useRef<HTMLAudioElement | null>(null)
     const timelineBarRef = useRef<HTMLDivElement | null>(null)
     const [editorPlayheadPct, setEditorPlayheadPct] = useState(0)
     const segmentStopRef = useRef<number | null>(null)
@@ -307,7 +308,7 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
 
         setEditorVideoState('loading')
         vid.pause()
-        vid.src = currentItem.video_url
+        vid.src = resolveThemeAudioUrl(currentItem)
         vid.load()
 
         const onMeta = () => {
@@ -695,9 +696,12 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                                     className="tm-btn tm-btn-accent"
                                     onClick={() =>
                                         setActiveShow({
+                                            topId: sharedTop.id,
                                             title: sharedTop.title,
                                             items: sharedTop.items,
                                             fadeSeconds: sharedTop.fade_seconds,
+                                            renderStatus: sharedTop.render_status,
+                                            renderedVideoUrl: sharedTop.render_video_url,
                                         })
                                     }
                                 >
@@ -1041,9 +1045,12 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                                                         title="Reproducir en Modo Show"
                                                         onClick={() =>
                                                             setActiveShow({
+                                                                topId: top.id,
                                                                 title: top.title,
                                                                 items: top.items,
                                                                 fadeSeconds: top.fade_seconds,
+                                                                renderStatus: top.render_status,
+                                                                renderedVideoUrl: top.render_video_url,
                                                             })
                                                         }
                                                     >
@@ -1163,6 +1170,7 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                             disabled={items.length === 0}
                             onClick={() =>
                                 setActiveShow({
+                                    topId: activeTopId || undefined,
                                     title: topTitle,
                                     items,
                                     fadeSeconds,
@@ -1600,8 +1608,39 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                                         </div>
                                     </div>
 
-                                    <div className="tm-video-wrap mb-2">
-                                        <video ref={editorVideoRef} controls playsInline preload="auto" />
+                                    <div className="tm-audio-stage mb-2">
+                                        {currentItem.anime_image && (
+                                            <div
+                                                className="tm-audio-stage-bg"
+                                                style={{ backgroundImage: `url(${currentItem.anime_image})` }}
+                                            />
+                                        )}
+                                        <div className="tm-audio-stage-inner">
+                                            <img
+                                                src={currentItem.anime_image}
+                                                alt={currentItem.anime_title}
+                                                className="tm-audio-stage-poster"
+                                            />
+                                            <div className="tm-audio-stage-info">
+                                                <div className="tm-audio-stage-badge">
+                                                    Audio rápido (.ogg) · Video MP4 se renderiza al guardar
+                                                </div>
+                                                <div className="tm-audio-stage-song">
+                                                    {currentItem.song_title || currentItem.anime_title}
+                                                </div>
+                                                <div className="tm-audio-stage-meta">
+                                                    {[currentItem.artists_display, currentItem.anime_title, currentItem.slug]
+                                                        .filter(Boolean)
+                                                        .join(' · ')}
+                                                </div>
+                                                <audio
+                                                    ref={editorVideoRef}
+                                                    controls
+                                                    preload="auto"
+                                                    className="tm-audio-element"
+                                                />
+                                            </div>
+                                        </div>
                                     </div>
                                     {editorVideoState !== 'idle' && (
                                         <div
@@ -1636,10 +1675,10 @@ export const MiTopMusicalView: React.FC<MiTopMusicalViewProps> = ({
                                                     />
                                                 )}
                                                 {editorVideoState === 'loading'
-                                                    ? 'Cargando video desde AnimeThemes...'
+                                                    ? 'Cargando audio ligero (.ogg)...'
                                                     : editorVideoState === 'ready'
-                                                      ? 'Video listo · puedes elegir el fragmento exacto'
-                                                      : 'AnimeThemes tardó o rechazó la carga de este video.'}
+                                                      ? 'Audio listo · elige el fragmento exacto en la línea de tiempo'
+                                                      : 'No se pudo cargar el audio de este tema.'}
                                             </span>
                                             {editorVideoState === 'error' && (
                                                 <button

@@ -81,6 +81,8 @@ urlpatterns = [
     path('musical-tops/<uuid:top_id>/like/', musical_top_views.toggle_musical_top_like_view, name='user-musical-top-like'),
     path('musical-tops/<uuid:top_id>/share/', musical_top_views.share_musical_top_to_feed_view, name='user-musical-top-share'),
     path('musical-tops/<uuid:top_id>/export-video/', musical_top_views.start_musical_top_video_export_view, name='user-musical-top-export-video'),
+    path('musical-tops/<uuid:top_id>/render/', musical_top_views.musical_top_render_status_view, name='user-musical-top-render'),
+    path('musical-tops/<uuid:top_id>/video/', musical_top_views.musical_top_stream_video_view, name='user-musical-top-stream-video'),
     path('musical-tops/exports/<str:job_id>/status/', musical_top_views.musical_top_video_export_status_view, name='musical-top-export-status'),
     path('musical-tops/exports/<str:job_id>/download/', musical_top_views.musical_top_video_export_download_view, name='musical-top-export-download'),
     # Guías de Visualización (agrupaciones ordenadas de animes para recomendar a amigos)

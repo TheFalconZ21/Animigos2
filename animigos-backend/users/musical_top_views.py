@@ -4,7 +4,7 @@ import time
 import uuid
 from django.contrib.auth.models import User
 from django.db.models import F, Q
-from django.http import FileResponse
+from django.http import FileResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -13,7 +13,13 @@ from rest_framework.response import Response
 
 from animes.models import AnimeTheme
 from .models import Friendship, Profile, SocialPost, UserAnimeEntry, UserMusicalTop, UserPreferences
-from .musical_top_exporter import get_export_job, start_musical_top_export
+from .musical_top_exporter import (
+    ensure_top_rendered,
+    get_export_job,
+    get_persistent_top_video_path,
+    get_top_render_state,
+    start_musical_top_export,
+)
 
 
 def _serialize_theme(t: AnimeTheme, user_entry_map: dict | None = None) -> dict:
@@ -120,6 +126,7 @@ def _serialize_top(top: UserMusicalTop, current_user: User | None) -> dict:
     uid_str = str(current_user.id) if (current_user and current_user.is_authenticated) else None
     likes_list = [str(x) for x in (top.likes_by or []) if x is not None]
     items = top.items if isinstance(top.items, list) else []
+    render_state = get_top_render_state(str(top.id), top.title, items, top.fade_seconds)
     return {
         'id': str(top.id),
         'title': top.title,
@@ -137,6 +144,7 @@ def _serialize_top(top: UserMusicalTop, current_user: User | None) -> dict:
         'author': _serialize_author(top.user),
         'created_at': top.created_at.isoformat(),
         'updated_at': top.updated_at.isoformat(),
+        **render_state,
     }
 
 
@@ -399,6 +407,8 @@ def user_musical_tops_view(request):
         is_public=is_public,
         items=items,
     )
+    if items:
+        ensure_top_rendered(str(top.id), top.title, items, top.fade_seconds, owner_id=request.user.id)
     return Response(_serialize_top(top, request.user), status=status.HTTP_201_CREATED)
 
 
@@ -445,6 +455,8 @@ def user_musical_top_detail_view(request, top_id):
         top.items = _sanitize_top_items(data['items'])
 
     top.save()
+    if isinstance(top.items, list) and len(top.items) > 0:
+        ensure_top_rendered(str(top.id), top.title, top.items, top.fade_seconds, owner_id=request.user.id)
     return Response(_serialize_top(top, request.user))
 
 
@@ -656,4 +668,100 @@ def musical_top_video_export_download_view(request, job_id):
         filename=job['filename'],
         content_type='video/mp4',
     )
+    return resp
+
+
+@api_view(['POST', 'GET'])
+@permission_classes([AllowAny])
+def musical_top_render_status_view(request, top_id):
+    """
+    GET: consulta el estado de renderizado MP4 persistente del Top.
+    POST: dispara (si no existe o cambió) el renderizado automático MP4 en segundo plano.
+    """
+    top = UserMusicalTop.objects.filter(id=top_id).first()
+    if not top:
+        return Response({'error': 'Top musical no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+
+    is_owner = bool(request.user and request.user.is_authenticated and top.user_id == request.user.id)
+    if not top.is_public and not is_owner:
+        return Response({'error': 'Este Top musical es privado.'}, status=status.HTTP_403_FORBIDDEN)
+
+    items = top.items if isinstance(top.items, list) else []
+    if request.method == 'POST':
+        state = ensure_top_rendered(
+            str(top.id),
+            top.title,
+            items,
+            top.fade_seconds,
+            owner_id=request.user.id if (request.user and request.user.is_authenticated) else None,
+        )
+        return Response(state)
+
+    return Response(get_top_render_state(str(top.id), top.title, items, top.fade_seconds))
+
+
+def _file_range_iterator(path: str, offset: int, length: int, chunk_size: int = 65536):
+    with open(path, 'rb') as f:
+        f.seek(offset)
+        remaining = length
+        while remaining > 0:
+            chunk = f.read(min(chunk_size, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            yield chunk
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def musical_top_stream_video_view(request, top_id):
+    """
+    GET /api/users/musical-tops/<uuid:top_id>/video/
+    Sirve el MP4 pre-renderizado con soporte completo de HTTP Range (206 Partial Content)
+    para reproducción instantánea y seek fluido en el navegador.
+    """
+    top = UserMusicalTop.objects.filter(id=top_id).first()
+    if not top:
+        return Response({'error': 'Top musical no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+
+    is_owner = bool(request.user and request.user.is_authenticated and top.user_id == request.user.id)
+    if not top.is_public and not is_owner:
+        return Response({'error': 'Este Top musical es privado.'}, status=status.HTTP_403_FORBIDDEN)
+
+    mp4_path, filename = get_persistent_top_video_path(str(top.id))
+    if not mp4_path:
+        return Response({'error': 'El video MP4 de este Top aún no está listo.'}, status=status.HTTP_404_NOT_FOUND)
+
+    file_size = os.path.getsize(mp4_path)
+    range_header = request.META.get('HTTP_RANGE', '').strip()
+    download_flag = str(request.query_params.get('download') or '').lower() in ('1', 'true', 'yes')
+
+    if range_header.startswith('bytes='):
+        m = re.match(r'bytes=(\d+)-(\d*)', range_header)
+        if m:
+            start = int(m.group(1))
+            end = int(m.group(2)) if m.group(2) else file_size - 1
+            end = min(end, file_size - 1)
+            if start <= end < file_size:
+                length = end - start + 1
+                resp = StreamingHttpResponse(
+                    _file_range_iterator(mp4_path, start, length),
+                    status=206,
+                    content_type='video/mp4',
+                )
+                resp['Content-Length'] = str(length)
+                resp['Content-Range'] = f'bytes {start}-{end}/{file_size}'
+                resp['Accept-Ranges'] = 'bytes'
+                resp['Cache-Control'] = 'public, max-age=86400'
+                return resp
+
+    resp = FileResponse(
+        open(mp4_path, 'rb'),
+        as_attachment=download_flag,
+        filename=filename,
+        content_type='video/mp4',
+    )
+    resp['Content-Length'] = str(file_size)
+    resp['Accept-Ranges'] = 'bytes'
+    resp['Cache-Control'] = 'public, max-age=86400'
     return resp
