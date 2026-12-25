@@ -2062,6 +2062,11 @@
     padding-right: 1.8rem;
 }
 
+.wp-kpi-modal-body .wp-nom-search-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+}
+
 .wp-kpi-member-list {
     display: flex;
     flex-direction: column;
