@@ -79,12 +79,22 @@ def calculate_happiness_score(
     raw_score = interest_mean - dispersion_penalty + mal_score_contribution + popularity_contribution + duration_contribution
     final_score = round(max(0.0, raw_score), 2)
 
-    # 8. Explicabilidad en lenguaje natural
-    if interest_dispersion <= 1.2 and interest_mean >= 7.0:
+    # 8. Explicabilidad en lenguaje natural (consciente del quórum real)
+    if votes_count == 1 and total_members > 1:
         explanations.append(
-            f'¡Consenso alto! Todos los integrantes mostraron mucho interés por ver "{title}" y hay muy poca diferencia entre las valoraciones.'
+            f'Puntaje preliminar con 1 de {total_members} votos registrados ({round(interest_mean, 1)}/10). '
+            f'Faltan más animigos por votar para medir el consenso real del grupo.'
         )
-    elif interest_dispersion > 2.8:
+    elif votes_count >= 2 and interest_dispersion <= 1.2 and interest_mean >= 7.0:
+        if votes_count >= total_members:
+            explanations.append(
+                f'¡Consenso alto! Todos los integrantes ({votes_count}/{total_members}) mostraron mucho interés por ver "{title}" y hay muy poca diferencia entre las valoraciones.'
+            )
+        else:
+            explanations.append(
+                f'Buen consenso parcial: los {votes_count} de {total_members} animigos que han votado muestran alto interés por "{title}" con poca diferencia entre sí.'
+            )
+    elif votes_count >= 2 and interest_dispersion > 2.8:
         explanations.append(
             'Existe división en el grupo: mientras algunos integrantes tienen muchas ganas, otros mostraron poco interés.'
         )
