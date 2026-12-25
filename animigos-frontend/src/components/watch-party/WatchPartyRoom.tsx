@@ -634,53 +634,57 @@ export const WatchPartyRoom: React.FC = () => {
         })
     }, [room?.candidates])
 
-    // Orden congelado en la vista de votación para que las tarjetas no cambien de posición
-    // mientras el usuario asigna notas; se reordena solo al salir/volver a entrar.
-    const [votingOrderIds, setVotingOrderIds] = useState<string[]>([])
-
-    useEffect(() => {
-        setVotingOrderIds([])
-    }, [selectedRoomId, roomTab])
-
-    useEffect(() => {
-        if (roomTab !== 'votacion' || candidates.length === 0) return
-        setVotingOrderIds((prev) => {
-            const currentIds = new Set(candidates.map((c) => c.id))
-            if (prev.length === 0) {
-                return candidates.map((c) => c.id)
-            }
-            const kept = prev.filter((id) => currentIds.has(id))
-            const keptSet = new Set(kept)
-            const added = candidates.filter((c) => !keptSet.has(c.id)).map((c) => c.id)
-            if (kept.length === prev.length && added.length === 0) {
-                return prev
-            }
-            return [...kept, ...added]
-        })
-    }, [roomTab, candidates])
+    // Orden congelado sincrónicamente por sala: mientras el usuario permanezca en la sala/página,
+    // las tarjetas NUNCA cambian de posición al votar; solo se reordenan al salir y volver a entrar.
+    const frozenOrderRoomRef = useRef<string | null>(null)
+    const frozenOrderIdsRef = useRef<string[]>([])
 
     const realRankById = useMemo(() => {
         const map: Record<string, number> = {}
         candidates.forEach((c, idx) => {
-            map[c.id] = idx + 1
+            map[String(c.id || c.anime_id)] = idx + 1
         })
         return map
     }, [candidates])
 
     const votingCandidates = useMemo(() => {
-        if (votingOrderIds.length === 0) return candidates
-        const byId = new Map(candidates.map((c) => [c.id, c]))
+        const currentRoomKey = selectedRoomId || room?.id || null
+        if (frozenOrderRoomRef.current !== currentRoomKey) {
+            frozenOrderRoomRef.current = currentRoomKey
+            frozenOrderIdsRef.current = []
+        }
+
+        if (candidates.length === 0) return []
+
+        const keyOf = (c: (typeof candidates)[number]) => String(c.id || c.anime_id)
+
+        if (frozenOrderIdsRef.current.length === 0) {
+            frozenOrderIdsRef.current = candidates.map(keyOf)
+            return candidates
+        }
+
+        const byKey = new Map(candidates.map((c) => [keyOf(c), c]))
+        const nextOrder: string[] = []
         const ordered: typeof candidates = []
-        votingOrderIds.forEach((id) => {
-            const found = byId.get(id)
+
+        for (const key of frozenOrderIdsRef.current) {
+            const found = byKey.get(key)
             if (found) {
                 ordered.push(found)
-                byId.delete(id)
+                nextOrder.push(key)
+                byKey.delete(key)
             }
+        }
+
+        // Cualquier candidato nuevo postulado durante la sesión se agrega al final sin mover los existentes
+        byKey.forEach((cand, key) => {
+            ordered.push(cand)
+            nextOrder.push(key)
         })
-        byId.forEach((cand) => ordered.push(cand))
+
+        frozenOrderIdsRef.current = nextOrder
         return ordered
-    }, [candidates, votingOrderIds])
+    }, [candidates, selectedRoomId, room?.id])
 
     const topCandidate = candidates[0] || null
 
@@ -1886,7 +1890,7 @@ export const WatchPartyRoom: React.FC = () => {
                             ) : (
                                 <div className="wp-cand-list">
                                     {votingCandidates.map((cand, index) => {
-                                        const rankNum = realRankById[cand.id] ?? index + 1
+                                        const rankNum = realRankById[String(cand.id || cand.anime_id)] ?? index + 1
                                         const happinessScore = cand.happiness_result?.final_score ?? cand.avg_interest ?? 0
                                         const dispersion = cand.happiness_result?.interest_dispersion ?? 0.8
                                         const isPolarized = dispersion >= 2.0
