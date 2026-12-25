@@ -566,27 +566,34 @@
 }
 
 /* ============================================================
-   SUB-VISTA 2: SESIÓN & TRACKER CON LÍNEA DE TIEMPO DE HITOS
+   SUB-VISTA 2: SESIÓN & TRACKER (TARJETA UNIFICADA SIN CAJAS ANIDADAS)
    ============================================================ */
 .wp-tracker-unified-card {
     background: var(--wp-surface);
     border: 1px solid var(--wp-border);
     border-radius: var(--wp-radio-lg);
-    padding: 1.75rem;
+    padding: 1.5rem;
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1.25rem;
 }
 
-/* Header del anime de maratón (sin anidamiento superfluo) */
+.wp-tracker-unified-card.is-flush {
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+}
+
+/* Header del anime de maratón integrado en la mitad superior */
 .wp-marathon-header-banner {
     display: flex;
     align-items: center;
-    gap: 1.5rem;
-    padding: 1.25rem 1.5rem;
-    background: linear-gradient(135deg, var(--wp-surface-2) 0%, color-mix(in srgb, var(--wp-acento) 8%, var(--wp-surface-2)) 100%);
-    border: 1px solid var(--wp-border-hover);
-    border-radius: var(--wp-radio);
+    gap: 1.35rem;
+    padding: 1.35rem 1.6rem;
+    background: linear-gradient(135deg, var(--wp-surface-2) 0%, color-mix(in srgb, var(--wp-acento) 9%, var(--wp-surface-2)) 100%);
+    border: none;
+    border-bottom: 1px solid var(--wp-border);
+    border-radius: 0;
     flex-wrap: wrap;
 }
 
@@ -612,15 +619,15 @@
     flex-wrap: wrap;
 }
 
-/* Riel y Contenedor de la Línea de Tiempo */
+/* Riel y Contenedor de la Línea de Tiempo integrado directamente debajo */
 .wp-timeline-box {
-    padding: 1.5rem 1.25rem;
-    background: var(--wp-surface-2);
-    border: 1px solid var(--wp-border);
-    border-radius: var(--wp-radio);
+    padding: 1.35rem 1.6rem 1.65rem;
+    background: transparent;
+    border: none;
+    border-radius: 0;
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1.1rem;
 }
 
 .wp-timeline-header {
@@ -2633,31 +2640,42 @@
 .wp-tl-status-callout {
     display: flex;
     flex-direction: column;
-    gap: 0.18rem;
-    padding: 0.55rem 0.9rem;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    text-align: left;
+    align-items: flex-end;
+    gap: 0.14rem;
+    padding: 0.15rem 0 0.15rem 0.85rem;
+    border-left: 2px solid color-mix(in srgb, var(--wp-acento, #a78bfa) 45%, transparent);
+    text-align: right;
 }
 
 .wp-tl-status-line {
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    color: #e2e2f2;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--wp-text-muted, #a1a1bb);
     line-height: 1.3;
     white-space: nowrap;
 }
 
-.wp-tl-status-line strong.is-behind {
-    color: #ef4444;
-    font-weight: 800;
+.wp-tl-status-line strong.is-current {
+    color: #ffffff;
+    font-weight: 700;
 }
 
-.wp-tl-status-line strong.is-ok {
+.wp-tl-status-sub {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--wp-text-dim, #8f8fa8);
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.wp-tl-status-sub strong.is-behind {
+    color: #fbbf24;
+    font-weight: 700;
+}
+
+.wp-tl-status-sub strong.is-ok {
     color: #34d399;
-    font-weight: 800;
+    font-weight: 700;
 }
 
 .wp-tl-node-cell {

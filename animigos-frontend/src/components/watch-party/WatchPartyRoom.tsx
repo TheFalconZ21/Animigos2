@@ -1503,7 +1503,7 @@ export const WatchPartyRoom: React.FC = () => {
 
                     {/* CASO C: Sala en Viendo con Tracker Específico Seleccionado */}
                     {roomTab === 'sesion' && !isDeciding && currentWatchingAnime && (
-                        <div className="wp-tracker-unified-card">
+                        <div className="wp-tracker-unified-card is-flush">
                             {/* Si hay múltiples animes viendo, botón para regresar al selector */}
                             {activeWatchingAnimes.length > 1 && (
                                 <div className="mb-2">

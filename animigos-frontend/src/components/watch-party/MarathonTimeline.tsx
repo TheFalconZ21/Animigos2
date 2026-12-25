@@ -387,23 +387,23 @@ export const MarathonTimeline: React.FC<MarathonTimelineProps> = ({
                         </button>
                     )}
 
-                    {/* Resumen compacto de estado personal en la esquina superior derecha */}
+                    {/* Resumen de avance personal alineado a la derecha, sin caja anidada */}
                     <div className="wp-tl-status-callout">
                         <div className="wp-tl-status-line">
-                            <span>VAS EN EL CAP</span>{' '}
-                            <strong className={myWatched < groupTarget ? 'is-behind' : 'is-ok'}>
-                                {myWatched}
-                            </strong>
+                            <span>Vas en el</span>{' '}
+                            <strong className="is-current">Cap {myWatched}</strong>
                         </div>
-                        <div className="wp-tl-status-line">
+                        <div className="wp-tl-status-sub">
                             {groupTarget > myWatched ? (
                                 <>
-                                    <span>TE {groupTarget - myWatched === 1 ? 'FALTA' : 'FALTAN'}</span>{' '}
-                                    <strong className="is-behind">{groupTarget - myWatched}</strong>{' '}
-                                    <span>{groupTarget - myWatched === 1 ? 'CAP' : 'CAPS'} PARA ESTAR AL DÍA</span>
+                                    Te {groupTarget - myWatched === 1 ? 'falta' : 'faltan'}{' '}
+                                    <strong className="is-behind">
+                                        {groupTarget - myWatched} {groupTarget - myWatched === 1 ? 'cap' : 'caps'}
+                                    </strong>{' '}
+                                    para estar al día
                                 </>
                             ) : (
-                                <strong className="is-ok">¡ESTÁS AL DÍA CON LA META!</strong>
+                                <strong className="is-ok">✓ Estás al día con la meta</strong>
                             )}
                         </div>
                     </div>
