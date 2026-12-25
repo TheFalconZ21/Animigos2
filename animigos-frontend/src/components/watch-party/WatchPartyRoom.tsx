@@ -634,6 +634,54 @@ export const WatchPartyRoom: React.FC = () => {
         })
     }, [room?.candidates])
 
+    // Orden congelado en la vista de votación para que las tarjetas no cambien de posición
+    // mientras el usuario asigna notas; se reordena solo al salir/volver a entrar.
+    const [votingOrderIds, setVotingOrderIds] = useState<string[]>([])
+
+    useEffect(() => {
+        setVotingOrderIds([])
+    }, [selectedRoomId, roomTab])
+
+    useEffect(() => {
+        if (roomTab !== 'votacion' || candidates.length === 0) return
+        setVotingOrderIds((prev) => {
+            const currentIds = new Set(candidates.map((c) => c.id))
+            if (prev.length === 0) {
+                return candidates.map((c) => c.id)
+            }
+            const kept = prev.filter((id) => currentIds.has(id))
+            const keptSet = new Set(kept)
+            const added = candidates.filter((c) => !keptSet.has(c.id)).map((c) => c.id)
+            if (kept.length === prev.length && added.length === 0) {
+                return prev
+            }
+            return [...kept, ...added]
+        })
+    }, [roomTab, candidates])
+
+    const realRankById = useMemo(() => {
+        const map: Record<string, number> = {}
+        candidates.forEach((c, idx) => {
+            map[c.id] = idx + 1
+        })
+        return map
+    }, [candidates])
+
+    const votingCandidates = useMemo(() => {
+        if (votingOrderIds.length === 0) return candidates
+        const byId = new Map(candidates.map((c) => [c.id, c]))
+        const ordered: typeof candidates = []
+        votingOrderIds.forEach((id) => {
+            const found = byId.get(id)
+            if (found) {
+                ordered.push(found)
+                byId.delete(id)
+            }
+        })
+        byId.forEach((cand) => ordered.push(cand))
+        return ordered
+    }, [candidates, votingOrderIds])
+
     const topCandidate = candidates[0] || null
 
     // Animes activos en maratón grupal
@@ -1837,8 +1885,8 @@ export const WatchPartyRoom: React.FC = () => {
                                 </div>
                             ) : (
                                 <div className="wp-cand-list">
-                                    {candidates.map((cand, index) => {
-                                        const rankNum = index + 1
+                                    {votingCandidates.map((cand, index) => {
+                                        const rankNum = realRankById[cand.id] ?? index + 1
                                         const happinessScore = cand.happiness_result?.final_score ?? cand.avg_interest ?? 0
                                         const dispersion = cand.happiness_result?.interest_dispersion ?? 0.8
                                         const isPolarized = dispersion >= 2.0
@@ -1953,11 +2001,9 @@ export const WatchPartyRoom: React.FC = () => {
                                                                     <Minus size={12} />
                                                                 </button>
                                                                 <input
-                                                                    type="number"
-                                                                    min={0}
-                                                                    max={10}
-                                                                    step={1}
+                                                                    type="text"
                                                                     inputMode="numeric"
+                                                                    maxLength={2}
                                                                     placeholder="—"
                                                                     value={
                                                                         draftVotes[cand.id] !== undefined
@@ -1966,11 +2012,12 @@ export const WatchPartyRoom: React.FC = () => {
                                                                                 ? String(myScore)
                                                                                 : ''
                                                                     }
+                                                                    onFocus={(e) => {
+                                                                        e.currentTarget.select()
+                                                                    }}
                                                                     onChange={(e) => {
-                                                                        const val = e.target.value
-                                                                        if (val === '' || /^\d{0,2}$/.test(val)) {
-                                                                            setDraftVotes((prev) => ({ ...prev, [cand.id]: val }))
-                                                                        }
+                                                                        const val = e.target.value.replace(/[^\d]/g, '').slice(0, 2)
+                                                                        setDraftVotes((prev) => ({ ...prev, [cand.id]: val }))
                                                                     }}
                                                                     onBlur={(e) => handleCommitDraftVote(cand.id, e.target.value)}
                                                                     onKeyDown={(e) => {
@@ -1983,10 +2030,17 @@ export const WatchPartyRoom: React.FC = () => {
                                                                                 return next
                                                                             })
                                                                             e.currentTarget.blur()
+                                                                        } else if (e.key === 'ArrowUp') {
+                                                                            e.preventDefault()
+                                                                            handleStepVote(cand.id, myScore, 1)
+                                                                        } else if (e.key === 'ArrowDown') {
+                                                                            e.preventDefault()
+                                                                            handleStepVote(cand.id, myScore, -1)
                                                                         }
                                                                     }}
                                                                     className="wp-score-number-input"
-                                                                    aria-label={`Tus ganas para ${cand.title} (0 a 10)`}
+                                                                    aria-label={`Tus ganas para ${candTitle} (0 a 10)`}
+                                                                    title="Escribe un número del 0 al 10 y presiona Enter"
                                                                 />
                                                                 <button
                                                                     type="button"
@@ -2387,9 +2441,48 @@ export const WatchPartyRoom: React.FC = () => {
                                                         >
                                                             <Minus size={12} />
                                                         </button>
-                                                        <span className="wp-inspector-my-val">
-                                                            {activeMyScore !== null ? activeMyScore : '—'}
-                                                        </span>
+                                                        <input
+                                                            type="text"
+                                                            inputMode="numeric"
+                                                            maxLength={2}
+                                                            placeholder="—"
+                                                            value={
+                                                                draftVotes[activeNode.cand.id] !== undefined
+                                                                    ? draftVotes[activeNode.cand.id]
+                                                                    : activeMyScore !== null
+                                                                        ? String(activeMyScore)
+                                                                        : ''
+                                                            }
+                                                            onFocus={(e) => {
+                                                                e.currentTarget.select()
+                                                            }}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value.replace(/[^\d]/g, '').slice(0, 2)
+                                                                setDraftVotes((prev) => ({ ...prev, [activeNode.cand.id]: val }))
+                                                            }}
+                                                            onBlur={(e) => handleCommitDraftVote(activeNode.cand.id, e.target.value)}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Enter') {
+                                                                    e.currentTarget.blur()
+                                                                } else if (e.key === 'Escape') {
+                                                                    setDraftVotes((prev) => {
+                                                                        const next = { ...prev }
+                                                                        delete next[activeNode.cand.id]
+                                                                        return next
+                                                                    })
+                                                                    e.currentTarget.blur()
+                                                                } else if (e.key === 'ArrowUp') {
+                                                                    e.preventDefault()
+                                                                    handleStepVote(activeNode.cand.id, activeMyScore, 1)
+                                                                } else if (e.key === 'ArrowDown') {
+                                                                    e.preventDefault()
+                                                                    handleStepVote(activeNode.cand.id, activeMyScore, -1)
+                                                                }
+                                                            }}
+                                                            className="wp-score-number-input"
+                                                            aria-label={`Tus ganas para ${activeNode.cTitle} (0 a 10)`}
+                                                            title="Escribe un número del 0 al 10 y presiona Enter"
+                                                        />
                                                         <button
                                                             type="button"
                                                             className="wp-score-step-btn"

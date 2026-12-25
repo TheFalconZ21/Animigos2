@@ -461,6 +461,11 @@
     cursor: not-allowed;
 }
 
+.wp-score-input-group:focus-within {
+    border-color: var(--wp-acento, #a78bfa);
+    box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.2);
+}
+
 .wp-score-number-input {
     width: 44px;
     height: 28px;
@@ -473,6 +478,7 @@
     text-align: center;
     outline: none;
     padding: 0 2px;
+    cursor: text;
     -moz-appearance: textfield;
     appearance: textfield;
 }
