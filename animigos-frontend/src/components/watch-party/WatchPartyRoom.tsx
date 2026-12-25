@@ -139,6 +139,7 @@ export const WatchPartyRoom: React.FC = () => {
     const [isNominatingId, setIsNominatingId] = useState<number | null>(null)
     const [removingCandidateId, setRemovingCandidateId] = useState<string | null>(null)
     const [inspectAnimeMalId, setInspectAnimeMalId] = useState<number | null>(null)
+    const [focusedChartCandId, setFocusedChartCandId] = useState<string | null>(null)
     const [expandedVoteCards, setExpandedVoteCards] = useState<Record<string, boolean>>({})
 
     // Modal de Ajustes (reemplaza modal de criterios suelto)
@@ -2124,7 +2125,7 @@ export const WatchPartyRoom: React.FC = () => {
                     )}
 
                     {/* ==============================================================
-                        SUB-VISTA 3: MATRIZ DE DECISIÓN (2D & APILADO)
+                        SUB-VISTA 3: MATRIZ DE DECISIÓN (MAPA 2D INTERACTIVO & RESUMEN)
                        ============================================================== */}
                     {roomTab === 'analisis' && (
                         <div className="wp-voting-matrix-card">
@@ -2132,7 +2133,7 @@ export const WatchPartyRoom: React.FC = () => {
                                 <div>
                                     <h3 className="h6 fw-bold text-white mb-0.5">Mapa 2D de Gustos Grupales</h3>
                                     <span className="small text-secondary" style={{ fontSize: '0.8rem' }}>
-                                        Eje horizontal: Sintonía de grupo · Eje vertical: Ganas de verlo
+                                        Arriba-derecha = la mejor opción para el grupo. Haz clic en cualquier anime para inspeccionarlo o ajustar tu voto en vivo.
                                     </span>
                                 </div>
 
@@ -2154,119 +2155,308 @@ export const WatchPartyRoom: React.FC = () => {
                                 </div>
                             </div>
 
-                            {chartMode === 'matriz' ? (
+                            {candidates.length === 0 ? (
                                 <div
-                                    className="position-relative rounded-4 p-4"
-                                    style={{
-                                        minHeight: '340px',
-                                        background: 'var(--wp-surface-2)',
-                                        border: '1px solid var(--wp-border)',
-                                        borderRadius: 'var(--wp-radio)',
-                                        overflow: 'hidden',
-                                    }}
+                                    className="p-5 text-center rounded-4"
+                                    style={{ background: 'var(--wp-surface-2)', border: '1px dashed var(--wp-border)' }}
                                 >
-                                    <div className="position-absolute top-0 start-0 m-3 small fw-bold text-success opacity-75">
-                                        👑 GANADOR SEGURO (EN SINTONÍA)
-                                    </div>
-                                    <div className="position-absolute top-0 end-0 m-3 small fw-bold text-warning opacity-75">
-                                        ⚡ AMOR U ODIO (DIVIDIDO)
-                                    </div>
-                                    <div className="position-absolute bottom-0 start-0 m-3 small fw-bold text-secondary opacity-75">
-                                        💤 POCO INTERÉS
-                                    </div>
-                                    <div className="position-absolute bottom-0 end-0 m-3 small fw-bold text-info opacity-75">
-                                        🎯 JOYA OCULTA
-                                    </div>
-
-                                    {/* Ejes */}
-                                    <div
-                                        style={{
-                                            position: 'absolute',
-                                            top: '50%',
-                                            left: '3%',
-                                            right: '3%',
-                                            height: '1px',
-                                            background: 'var(--wp-border)',
-                                        }}
-                                    />
-                                    <div
-                                        style={{
-                                            position: 'absolute',
-                                            left: '50%',
-                                            top: '5%',
-                                            bottom: '5%',
-                                            width: '1px',
-                                            background: 'var(--wp-border)',
-                                        }}
-                                    />
-
-                                    {candidates.map((cand, idx) => {
-                                        const mean = cand.happiness_result?.interest_mean ?? cand.avg_interest ?? 7.5
-                                        const disp = cand.happiness_result?.interest_dispersion ?? 1.2
-
-                                        const yPercent = Math.max(16, Math.min(84, 100 - (mean / 10) * 100))
-                                        const consensusVal = Math.max(0, 10 - disp * 2.5)
-                                        const xPercent = Math.max(16, Math.min(84, (consensusVal / 10) * 100))
-
-                                        return (
-                                            <div
-                                                key={cand.id}
-                                                style={{
-                                                    position: 'absolute',
-                                                    left: `${xPercent}%`,
-                                                    top: `${yPercent}%`,
-                                                    transform: 'translate(-50%, -50%)',
-                                                    cursor: 'pointer',
-                                                    textAlign: 'center',
-                                                    zIndex: 2,
-                                                }}
-                                                title={`${cand.title} — Interés ${mean.toFixed(1)} / 10`}
-                                            >
-                                                <img
-                                                    src={cand.image_url}
-                                                    alt={cand.title}
-                                                    style={{
-                                                        width: 36,
-                                                        height: 50,
-                                                        borderRadius: '6px',
-                                                        border: idx === 0 ? '2px solid #fbbf24' : '2px solid rgba(255,255,255,0.4)',
-                                                        boxShadow: '0 4px 12px rgba(0,0,0,0.6)',
-                                                    }}
-                                                />
-                                                <span className="d-block small text-white text-truncate mt-1" style={{ maxWidth: '80px', fontSize: '0.72rem' }}>
-                                                    {cand.title}
-                                                </span>
-                                            </div>
-                                        )
-                                    })}
+                                    <BarChart3 size={34} className="text-secondary opacity-40 mb-2" />
+                                    <p className="text-secondary mb-0">
+                                        Postula al menos un anime para visualizar el Mapa 2D de gustos del grupo.
+                                    </p>
                                 </div>
-                            ) : (
-                                <div className="d-flex flex-column gap-2">
-                                    {candidates.map((cand, idx) => {
-                                        const mean = cand.happiness_result?.interest_mean ?? cand.avg_interest ?? 7.5
-                                        return (
-                                            <div
-                                                key={cand.id}
-                                                className="p-3 rounded-3 d-flex justify-content-between align-items-center"
-                                                style={{ background: 'var(--wp-surface-2)', border: '1px solid var(--wp-border)', borderRadius: '14px' }}
-                                            >
-                                                <div className="d-flex align-items-center gap-3">
-                                                    <span className="fw-bold text-white font-mono">#{idx + 1}</span>
-                                                    <img
-                                                        src={cand.image_url}
-                                                        alt={cand.title}
-                                                        style={{ width: 40, height: 56, objectFit: 'cover', borderRadius: '8px' }}
-                                                    />
-                                                    <div>
-                                                        <strong className="text-white d-block">{cand.title}</strong>
-                                                        <span className="small text-secondary">
-                                                            {cand.votes?.length || 0} votos registrados
+                            ) : chartMode === 'matriz' ? (
+                                (() => {
+                                    // Calcular coordenadas con anti-colisión suave y ejes naturales:
+                                    // X: 0% (izquierda = dividido) -> 100% (derecha = alta sintonía)
+                                    // Y: 100% (abajo = 0 ganas) -> 0% (arriba = 10 ganas)
+                                    const bucketCounts: Record<string, number> = {}
+                                    const plotted = candidates.map((cand, idx) => {
+                                        const cTitle = cand.title || (cand as any).anime?.title || 'Anime'
+                                        const cImage = cand.image_url || (cand as any).anime?.image_url || ''
+                                        const cMalId = cand.anime_id || (cand as any).anime?.mal_id || 0
+                                        const mean = cand.happiness_result?.interest_mean ?? cand.avg_interest ?? 5
+                                        const disp = cand.happiness_result?.interest_dispersion ?? 0.5
+                                        const happiness = cand.happiness_result?.final_score ?? mean * 10
+                                        const consensusPct = Math.max(0, Math.min(100, Math.round((1 - Math.min(disp, 4) / 4) * 100)))
+
+                                        // Mapear al área segura [8%, 92%] para nunca cortar nodos en los bordes
+                                        const rawX = 8 + (consensusPct / 100) * 84
+                                        const rawY = 92 - (Math.max(0, Math.min(10, mean)) / 10) * 84
+                                        const bKey = `${Math.round(rawX / 7)}_${Math.round(rawY / 10)}`
+                                        const slot = bucketCounts[bKey] || 0
+                                        bucketCounts[bKey] = slot + 1
+
+                                        // Separación suave en espiral si varios nodos caen exactamente en el mismo punto
+                                        const angle = slot * 2.2
+                                        const radius = slot === 0 ? 0 : Math.min(10, 4.5 + slot * 2.2)
+                                        const xPct = Math.max(7, Math.min(93, rawX + Math.cos(angle) * radius))
+                                        const yPct = Math.max(10, Math.min(90, rawY + Math.sin(angle) * radius))
+
+                                        let quadLabel = '🎯 Opción segura'
+                                        let quadClass = 'safe'
+                                        if (mean >= 5 && consensusPct >= 50) {
+                                            quadLabel = '👑 Ganador seguro'
+                                            quadClass = 'winner'
+                                        } else if (mean >= 5 && consensusPct < 50) {
+                                            quadLabel = '⚡ Amor u odio'
+                                            quadClass = 'divided'
+                                        } else if (mean < 5 && consensusPct < 50) {
+                                            quadLabel = '💤 Poco interés'
+                                            quadClass = 'low'
+                                        }
+
+                                        return {
+                                            cand,
+                                            idx,
+                                            cTitle,
+                                            cImage,
+                                            cMalId,
+                                            mean,
+                                            disp,
+                                            happiness,
+                                            consensusPct,
+                                            xPct,
+                                            yPct,
+                                            quadLabel,
+                                            quadClass,
+                                        }
+                                    })
+
+                                    const activeNode =
+                                        plotted.find((p) => p.cand.id === focusedChartCandId) || plotted[0]
+
+                                    const activeMyVoteObj = activeNode.cand.votes?.find(
+                                        (v) =>
+                                            v.voter_id === userToken ||
+                                            cleanUserName(v.voter_name || (v as any).guest_name) === userName
+                                    )
+                                    const activeMyScore =
+                                        localVotes[activeNode.cand.id] !== undefined
+                                            ? Math.round(localVotes[activeNode.cand.id])
+                                            : activeMyVoteObj?.interest_score !== undefined
+                                                ? Math.round(activeMyVoteObj.interest_score)
+                                                : null
+                                    const activeIsWatching = activeWatchingAnimes.some(
+                                        (w) => w.anime_id === activeNode.cMalId
+                                    )
+
+                                    return (
+                                        <div className="wp-decision-grid">
+                                            {/* Lienzo del Mapa 2D con franjas de etiquetas separadas (0 solapamiento) */}
+                                            <div className="wp-plot-shell">
+                                                {/* Franja superior de cuadrantes (fuera del área de nodos) */}
+                                                <div className="wp-plot-quad-bar is-top">
+                                                    <span className="wp-quad-tag is-divided">⚡ Amor u odio (Dividido)</span>
+                                                    <span className="wp-quad-tag is-winner">👑 Ganador seguro (En sintonía)</span>
+                                                </div>
+
+                                                {/* Área interactiva de nodos */}
+                                                <div className="wp-plot-stage">
+                                                    {/* Zona destacada arriba-derecha (Ganador Seguro) */}
+                                                    <div className="wp-plot-winner-zone" aria-hidden="true" />
+
+                                                    {/* Líneas guía y ejes */}
+                                                    <div className="wp-plot-axis-h" aria-hidden="true" />
+                                                    <div className="wp-plot-axis-v" aria-hidden="true" />
+                                                    <span className="wp-plot-tick-y" style={{ top: '6%' }}>10</span>
+                                                    <span className="wp-plot-tick-y" style={{ top: '50%' }}>5</span>
+                                                    <span className="wp-plot-tick-y" style={{ top: '94%' }}>0</span>
+
+                                                    {/* Nodos animados */}
+                                                    {plotted.map((item) => {
+                                                        const isSelected = activeNode.cand.id === item.cand.id
+                                                        const isLeader = item.idx === 0
+                                                        return (
+                                                            <button
+                                                                key={item.cand.id}
+                                                                type="button"
+                                                                className={`wp-plot-node ${isLeader ? 'is-leader' : ''} ${isSelected ? 'is-selected' : ''}`}
+                                                                style={{
+                                                                    left: `${item.xPct}%`,
+                                                                    top: `${item.yPct}%`,
+                                                                }}
+                                                                onMouseEnter={() => setFocusedChartCandId(item.cand.id)}
+                                                                onFocus={() => setFocusedChartCandId(item.cand.id)}
+                                                                onClick={() => setFocusedChartCandId(item.cand.id)}
+                                                                aria-label={`${item.cTitle}: ganas ${item.mean.toFixed(1)}/10, sintonía ${item.consensusPct}%`}
+                                                            >
+                                                                <div className="wp-plot-node-frame">
+                                                                    <img
+                                                                        src={item.cImage}
+                                                                        alt={item.cTitle}
+                                                                        className="wp-plot-node-img"
+                                                                    />
+                                                                    <span className={`wp-plot-rank-dot ${isLeader ? 'is-leader' : ''}`}>
+                                                                        {isLeader ? '👑' : `#${item.idx + 1}`}
+                                                                    </span>
+                                                                </div>
+                                                                <span className="wp-plot-node-label">{item.cTitle}</span>
+                                                            </button>
+                                                        )
+                                                    })}
+                                                </div>
+
+                                                {/* Franja inferior de cuadrantes + leyenda de ejes */}
+                                                <div className="wp-plot-quad-bar is-bottom">
+                                                    <span className="wp-quad-tag is-low">💤 Poco interés</span>
+                                                    <span className="wp-axis-caption">← Más dividido · Sintonía · Más consenso →</span>
+                                                    <span className="wp-quad-tag is-safe">🎯 Opción segura</span>
+                                                </div>
+                                            </div>
+
+                                            {/* Panel lateral de detalle en vivo (nunca tapa ningún póster ni etiqueta) */}
+                                            <aside className="wp-decision-inspector">
+                                                <div className="wp-inspector-top">
+                                                    <button
+                                                        type="button"
+                                                        className="wp-cand-poster-btn"
+                                                        onClick={() => activeNode.cMalId && setInspectAnimeMalId(activeNode.cMalId)}
+                                                        title="Ver ficha completa del anime"
+                                                    >
+                                                        <img
+                                                            src={activeNode.cImage}
+                                                            alt={activeNode.cTitle}
+                                                            className="wp-inspector-poster"
+                                                        />
+                                                    </button>
+                                                    <div className="wp-inspector-head">
+                                                        <span className={`wp-inspector-quad is-${activeNode.quadClass}`}>
+                                                            {activeNode.quadLabel} · #{activeNode.idx + 1}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            className="wp-cand-title-btn"
+                                                            style={{ whiteSpace: 'normal', fontSize: '0.96rem', lineHeight: 1.25 }}
+                                                            onClick={() => activeNode.cMalId && setInspectAnimeMalId(activeNode.cMalId)}
+                                                        >
+                                                            {activeNode.cTitle}
+                                                        </button>
+                                                        <span className="small text-secondary font-mono" style={{ fontSize: '0.73rem' }}>
+                                                            {activeNode.cand.votes?.length || 0}/{roomMembers.length} votos · Consenso {activeNode.consensusPct}%
                                                         </span>
                                                     </div>
                                                 </div>
 
-                                                <span className="wp-pill-badge is-live">
-                                                    Promedio: {mean.toFixed(1)} / 10
+                                                {/* Barras de métricas */}
+                                                <div className="wp-inspector-metrics">
+                                                    <div className="wp-inspector-metric">
+                                                        <div className="d-flex justify-content-between small mb-1">
+                                                            <span className="text-secondary">Ganas promedio</span>
+                                                            <strong className="text-white font-mono">{activeNode.mean.toFixed(1)} / 10</strong>
+                                                        </div>
+                                                        <div className="wp-inspector-bar">
+                                                            <div
+                                                                className="wp-inspector-bar-fill is-interest"
+                                                                style={{ width: `${Math.max(4, Math.min(100, activeNode.mean * 10))}%` }}
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="wp-inspector-metric">
+                                                        <div className="d-flex justify-content-between small mb-1">
+                                                            <span className="text-secondary">Sintonía grupal</span>
+                                                            <strong className="text-white font-mono">{Number(activeNode.happiness).toFixed(0)}%</strong>
+                                                        </div>
+                                                        <div className="wp-inspector-bar">
+                                                            <div
+                                                                className="wp-inspector-bar-fill is-harmony"
+                                                                style={{ width: `${Math.max(4, Math.min(100, Number(activeNode.happiness)))}%` }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Ajuste de tu voto en vivo desde el gráfico */}
+                                                <div className="wp-inspector-vote-row">
+                                                    <span className="small fw-semibold text-secondary">Tus ganas:</span>
+                                                    <div className="wp-score-input-group high">
+                                                        <button
+                                                            type="button"
+                                                            className="wp-score-step-btn"
+                                                            onClick={() => handleStepVote(activeNode.cand.id, activeMyScore, -1)}
+                                                            disabled={activeMyScore !== null && activeMyScore <= 0}
+                                                            title="-1"
+                                                        >
+                                                            <Minus size={12} />
+                                                        </button>
+                                                        <span className="wp-inspector-my-val">
+                                                            {activeMyScore !== null ? activeMyScore : '—'}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            className="wp-score-step-btn"
+                                                            onClick={() => handleStepVote(activeNode.cand.id, activeMyScore, 1)}
+                                                            disabled={activeMyScore !== null && activeMyScore >= 10}
+                                                            title="+1"
+                                                        >
+                                                            <Plus size={12} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {/* Acciones rápidas */}
+                                                <div className="d-flex gap-2 mt-auto pt-2" style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+                                                    <button
+                                                        type="button"
+                                                        className="ml-btn ml-btn-fantasma ml-btn-sm flex-grow-1 justify-content-center"
+                                                        onClick={() => activeNode.cMalId && setInspectAnimeMalId(activeNode.cMalId)}
+                                                    >
+                                                        Ver ficha
+                                                    </button>
+                                                    {isOwner && (
+                                                        <button
+                                                            type="button"
+                                                            className={`ml-btn ml-btn-sm flex-grow-1 justify-content-center ${activeIsWatching ? '' : 'ml-btn-acento'}`}
+                                                            onClick={() => handleToggleWatchingAnime(activeNode.cMalId)}
+                                                        >
+                                                            {activeIsWatching ? '✓ Viendo' : '👑 Elegir'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </aside>
+                                        </div>
+                                    )
+                                })()
+                            ) : (
+                                <div className="d-flex flex-column gap-2">
+                                    {candidates.map((cand, idx) => {
+                                        const cTitle = cand.title || (cand as any).anime?.title || 'Anime'
+                                        const cImage = cand.image_url || (cand as any).anime?.image_url || ''
+                                        const cMalId = cand.anime_id || (cand as any).anime?.mal_id || 0
+                                        const mean = cand.happiness_result?.interest_mean ?? cand.avg_interest ?? 0
+                                        const happiness = cand.happiness_result?.final_score ?? mean * 10
+                                        return (
+                                            <div
+                                                key={cand.id}
+                                                className="wp-summary-row"
+                                                onClick={() => cMalId && setInspectAnimeMalId(cMalId)}
+                                            >
+                                                <div className="d-flex align-items-center gap-3 min-w-0 flex-grow-1">
+                                                    <span className={`fw-bold font-mono ${idx === 0 ? 'text-warning' : 'text-secondary'}`}>
+                                                        {idx === 0 ? '👑' : `#${idx + 1}`}
+                                                    </span>
+                                                    <img
+                                                        src={cImage}
+                                                        alt={cTitle}
+                                                        style={{ width: 40, height: 56, objectFit: 'cover', borderRadius: '8px', flexShrink: 0 }}
+                                                    />
+                                                    <div className="min-w-0 flex-grow-1">
+                                                        <strong className="text-white d-block text-truncate">{cTitle}</strong>
+                                                        <span className="small text-secondary">
+                                                            {cand.votes?.length || 0}/{roomMembers.length} votos · Sintonía {Number(happiness).toFixed(0)}%
+                                                        </span>
+                                                        <div className="wp-inspector-bar mt-1.5" style={{ maxWidth: '240px' }}>
+                                                            <div
+                                                                className="wp-inspector-bar-fill is-interest"
+                                                                style={{ width: `${Math.max(4, Math.min(100, mean * 10))}%` }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <span className="wp-pill-badge is-live text-nowrap">
+                                                    ★ {mean.toFixed(1)} / 10
                                                 </span>
                                             </div>
                                         )

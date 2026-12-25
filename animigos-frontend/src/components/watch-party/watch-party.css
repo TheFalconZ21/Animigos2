@@ -1679,3 +1679,332 @@
     opacity: 0.4;
     cursor: not-allowed;
 }
+
+/* ============================================================
+   MAPA 2D INTERACTIVO DE GUSTOS GRUPALES (CERO SOLAPAMIENTO)
+   ============================================================ */
+.wp-decision-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 290px;
+    gap: 1rem;
+    align-items: stretch;
+    margin-top: 0.6rem;
+}
+
+@media (max-width: 960px) {
+    .wp-decision-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.wp-plot-shell {
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
+    background: var(--wp-surface-2, rgba(16, 16, 26, 0.92));
+    border: 1px solid var(--wp-border, rgba(255, 255, 255, 0.08));
+    overflow: hidden;
+}
+
+.wp-plot-quad-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.58rem 0.95rem;
+    background: rgba(255, 255, 255, 0.02);
+    flex-wrap: wrap;
+}
+
+.wp-plot-quad-bar.is-top {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.wp-plot-quad-bar.is-bottom {
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.wp-quad-tag {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.wp-quad-tag.is-winner { color: #6ee7b7; }
+.wp-quad-tag.is-divided { color: #fbbf24; }
+.wp-quad-tag.is-safe { color: #7dd3fc; }
+.wp-quad-tag.is-low { color: #8f8fa8; }
+
+.wp-axis-caption {
+    font-size: 0.7rem;
+    color: #7c7c96;
+    font-weight: 600;
+}
+
+.wp-plot-stage {
+    position: relative;
+    height: 360px;
+    margin: 0.65rem 1rem 0.65rem 1.85rem;
+    border-radius: 12px;
+    background:
+        radial-gradient(circle at 82% 18%, rgba(52, 211, 153, 0.09), transparent 52%),
+        rgba(8, 8, 14, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.wp-plot-winner-zone {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 50%;
+    height: 50%;
+    background: linear-gradient(225deg, rgba(52, 211, 153, 0.1) 0%, transparent 75%);
+    border-bottom: 1px dashed rgba(52, 211, 153, 0.16);
+    border-left: 1px dashed rgba(52, 211, 153, 0.16);
+    pointer-events: none;
+}
+
+.wp-plot-axis-h {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.09);
+    pointer-events: none;
+}
+
+.wp-plot-axis-v {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.09);
+    pointer-events: none;
+}
+
+.wp-plot-tick-y {
+    position: absolute;
+    left: -24px;
+    transform: translateY(-50%);
+    font-size: 0.68rem;
+    font-family: var(--font-mono, monospace);
+    color: #7c7c96;
+    user-select: none;
+    pointer-events: none;
+}
+
+.wp-plot-node {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    z-index: 3;
+    transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        top 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wp-plot-node:hover,
+.wp-plot-node.is-selected {
+    transform: translate(-50%, -50%) scale(1.12);
+    z-index: 12;
+}
+
+.wp-plot-node-frame {
+    position: relative;
+    border-radius: 8px;
+}
+
+.wp-plot-node-img {
+    width: 42px;
+    height: 58px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 2px solid rgba(255, 255, 255, 0.38);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
+    display: block;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.wp-plot-node.is-leader .wp-plot-node-img {
+    border-color: #facc15;
+    box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.24), 0 8px 20px rgba(0, 0, 0, 0.72);
+}
+
+.wp-plot-node.is-selected .wp-plot-node-img {
+    border-color: var(--theme-acento, #a78bfa);
+    box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.3), 0 10px 24px rgba(0, 0, 0, 0.78);
+}
+
+.wp-plot-rank-dot {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(16, 16, 26, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #e4e4f4;
+    font-size: 0.62rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wp-plot-rank-dot.is-leader {
+    background: #facc15;
+    color: #09090b;
+    border-color: #fef08a;
+}
+
+.wp-plot-node-label {
+    max-width: 92px;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background: rgba(10, 10, 18, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #f4f4fa;
+    font-size: 0.68rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Panel lateral Inspector (nunca tapa nada del gráfico) */
+.wp-decision-inspector {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 1rem 1.05rem;
+    border-radius: 16px;
+    background: var(--wp-surface-2, rgba(16, 16, 26, 0.92));
+    border: 1px solid var(--wp-border, rgba(255, 255, 255, 0.08));
+}
+
+.wp-inspector-top {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+}
+
+.wp-inspector-poster {
+    width: 60px;
+    height: 86px;
+    object-fit: cover;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    flex-shrink: 0;
+}
+
+.wp-inspector-head {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.wp-inspector-quad {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #d4d4e8;
+}
+
+.wp-inspector-quad.is-winner {
+    background: rgba(52, 211, 153, 0.16);
+    color: #6ee7b7;
+}
+
+.wp-inspector-quad.is-divided {
+    background: rgba(251, 191, 36, 0.16);
+    color: #fde047;
+}
+
+.wp-inspector-quad.is-safe {
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+}
+
+.wp-inspector-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.wp-inspector-bar {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    overflow: hidden;
+}
+
+.wp-inspector-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wp-inspector-bar-fill.is-interest {
+    background: linear-gradient(90deg, #a78bfa, #e8508f);
+}
+
+.wp-inspector-bar-fill.is-harmony {
+    background: linear-gradient(90deg, #38bdf8, #34d399);
+}
+
+.wp-inspector-vote-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.55rem 0.7rem;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.wp-inspector-my-val {
+    min-width: 28px;
+    text-align: center;
+    font-family: var(--font-mono, monospace);
+    font-weight: 800;
+    font-size: 0.9rem;
+    color: #ffffff;
+}
+
+.wp-summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: 13px;
+    background: var(--wp-surface-2, rgba(20, 20, 32, 0.85));
+    border: 1px solid var(--wp-border, rgba(255, 255, 255, 0.08));
+    cursor: pointer;
+    transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+.wp-summary-row:hover {
+    border-color: rgba(167, 139, 250, 0.45);
+    transform: translateY(-1px);
+}
