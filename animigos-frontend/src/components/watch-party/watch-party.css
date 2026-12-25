@@ -1312,3 +1312,312 @@
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.4);
 }
+
+/* ============================================================
+   MODAL POSTULAR ANIME (FILTROS ESTILO CATÁLOGO + GRILLA 2 COLS)
+   ============================================================ */
+.wp-nom-modal {
+    padding: 1.35rem 1.45rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    max-height: 86vh;
+}
+
+.wp-nom-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-right: 2rem;
+}
+
+.wp-nom-count-pill {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #b4b4ce;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    white-space: nowrap;
+}
+
+.wp-nom-clear-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 999px;
+    padding: 0.2rem 0.58rem;
+    cursor: pointer;
+}
+
+.wp-nom-search-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.wp-nom-search-wrap {
+    flex: 1 1 280px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.48rem 0.8rem;
+    border-radius: 11px;
+    background: var(--wp-surface-2, rgba(16, 16, 26, 0.9));
+    border: 1px solid var(--wp-border, rgba(255, 255, 255, 0.12));
+}
+
+.wp-nom-search-wrap:focus-within {
+    border-color: var(--theme-acento, #a78bfa);
+}
+
+.wp-nom-search-icon {
+    color: #8f8fa8;
+    flex-shrink: 0;
+}
+
+.wp-nom-search-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #ffffff;
+    font-size: 0.86rem;
+}
+
+.wp-nom-search-input::placeholder {
+    color: #7c7c96;
+}
+
+.wp-nom-input-clear {
+    background: transparent;
+    border: none;
+    color: #8f8fa8;
+    cursor: pointer;
+    padding: 0;
+    display: inline-flex;
+}
+
+.wp-nom-filters-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.48rem;
+}
+
+@media (max-width: 720px) {
+    .wp-nom-filters-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.wp-nom-select {
+    width: 100%;
+    padding: 0.42rem 0.62rem;
+    border-radius: 9px;
+    background: var(--wp-surface-2, #161622);
+    border: 1px solid var(--wp-border, rgba(255, 255, 255, 0.12));
+    color: #e4e4f4;
+    font-size: 0.78rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+}
+
+.wp-nom-select:focus {
+    border-color: var(--theme-acento, #a78bfa);
+}
+
+.wp-nom-order-select {
+    width: auto;
+    min-width: 160px;
+}
+
+.wp-nom-toggles-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.wp-nom-toggle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.28rem 0.68rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    color: #b4b4ce;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.wp-nom-toggle-chip:hover {
+    border-color: rgba(255, 255, 255, 0.26);
+    color: #ffffff;
+}
+
+.wp-nom-toggle-chip.active {
+    border-color: var(--theme-acento, #a78bfa);
+    background: rgba(167, 139, 250, 0.16);
+    color: #ffffff;
+}
+
+.wp-nom-results-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    min-height: 240px;
+    max-height: 410px;
+    padding-right: 0.25rem;
+}
+
+.wp-nom-results-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+@media (max-width: 640px) {
+    .wp-nom-results-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.wp-nom-card {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.58rem 0.68rem;
+    border-radius: 12px;
+    background: var(--wp-surface-2, rgba(20, 20, 32, 0.85));
+    border: 1px solid var(--wp-border, rgba(255, 255, 255, 0.08));
+    transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+.wp-nom-card:hover {
+    border-color: rgba(167, 139, 250, 0.4);
+}
+
+.wp-nom-card.is-nominated {
+    border-color: rgba(52, 211, 153, 0.35);
+    background: rgba(52, 211, 153, 0.05);
+}
+
+.wp-nom-poster {
+    width: 48px;
+    height: 68px;
+    object-fit: cover;
+    border-radius: 7px;
+    flex-shrink: 0;
+}
+
+.wp-nom-card-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.wp-nom-card-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wp-nom-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.28rem;
+    font-size: 0.72rem;
+    color: #9a9ab4;
+    font-family: var(--font-mono, monospace);
+}
+
+.wp-nom-score {
+    color: #facc15;
+    font-weight: 700;
+}
+
+.wp-nom-card-genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.28rem;
+    margin-top: 0.1rem;
+}
+
+.wp-nom-genre-tag {
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: #b8b8d0;
+    padding: 0.08rem 0.42rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.wp-nom-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.28rem;
+    padding: 0.36rem 0.68rem;
+    border-radius: 9px;
+    border: none;
+    background: var(--theme-acento, #a78bfa);
+    color: #09090b;
+    font-size: 0.75rem;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: opacity 0.15s ease;
+}
+
+.wp-nom-action-btn:hover:not(:disabled) {
+    opacity: 0.9;
+}
+
+.wp-nom-action-btn.is-done {
+    background: rgba(52, 211, 153, 0.16);
+    color: #6ee7b7;
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    cursor: default;
+}
+
+.wp-nom-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.wp-nom-page-btn {
+    padding: 0.3rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: #e4e4f4;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wp-nom-page-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}

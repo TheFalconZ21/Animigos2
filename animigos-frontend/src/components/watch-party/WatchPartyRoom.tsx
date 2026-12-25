@@ -59,7 +59,7 @@ import { fetchFriends, type FriendUser } from '../../services/friendsApi'
 import { resolveMediaUrl } from '../../utils/mediaUrl'
 import { useAuth } from '../../context/AuthContext'
 import { buildShareableUrl, getCurrentPath, navigate, subscribeNavigation } from '../../utils/navigation'
-import { useCatalogSearch } from '../../hooks/useCatalog'
+import { useCatalogQuery, useGenresQuery, useYearsQuery } from '../../hooks/useCatalog'
 import type { ApiAnimeData } from '../../services/userListApi'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import { Dialogo } from '../mi-lista/piezas'
@@ -123,6 +123,17 @@ export const WatchPartyRoom: React.FC = () => {
 
     const [showNominateModal, setShowNominateModal] = useState(false)
     const [nominateSearch, setNominateSearch] = useState('')
+    const [nominateDebouncedSearch, setNominateDebouncedSearch] = useState('')
+    const [nominateGenre, setNominateGenre] = useState('')
+    const [nominateFormat, setNominateFormat] = useState('')
+    const [nominateYear, setNominateYear] = useState('')
+    const [nominateStatus, setNominateStatus] = useState('')
+    const [nominateMinScore, setNominateMinScore] = useState('')
+    const [nominateOrdering, setNominateOrdering] = useState('-popularity')
+    const [nominateNoSequels, setNominateNoSequels] = useState(true)
+    const [nominateNotInMyList, setNominateNotInMyList] = useState(false)
+    const [nominateFriendsRecs, setNominateFriendsRecs] = useState(false)
+    const [nominatePage, setNominatePage] = useState(1)
     const [nominateError, setNominateError] = useState<string | null>(null)
     const [isNominatingId, setIsNominatingId] = useState<number | null>(null)
     const [expandedVoteCards, setExpandedVoteCards] = useState<Record<string, boolean>>({})
@@ -467,16 +478,86 @@ export const WatchPartyRoom: React.FC = () => {
         setTimeout(() => setCopiedCode(null), 2500)
     }
 
-    // Búsqueda en catálogo para nominación
-    const { data: catalogResults = [], isLoading: isSearchingCatalog } = useCatalogSearch(nominateSearch)
+    // Debounce de búsqueda + consulta paginada al Catálogo con los mismos criterios de Catálogo
+    useEffect(() => {
+        const t = window.setTimeout(() => {
+            setNominateDebouncedSearch(nominateSearch.trim())
+            setNominatePage(1)
+        }, 250)
+        return () => window.clearTimeout(t)
+    }, [nominateSearch])
+
+    const { data: catalogGenres = [] } = useGenresQuery()
+    const { data: catalogYears = [] } = useYearsQuery()
+
+    const nominateFilterParams = useMemo(
+        () => ({
+            q: nominateDebouncedSearch || undefined,
+            genre: nominateGenre || undefined,
+            format: nominateFormat || undefined,
+            year: nominateYear || undefined,
+            status: nominateStatus || undefined,
+            min_score: nominateMinScore || undefined,
+            ordering: nominateOrdering || '-popularity',
+            no_sequels: nominateNoSequels ? true : undefined,
+            not_in_my_list: nominateNotInMyList ? true : undefined,
+            recommended_by_friends: nominateFriendsRecs ? true : undefined,
+            page: nominatePage,
+            page_size: 16,
+        }),
+        [
+            nominateDebouncedSearch,
+            nominateGenre,
+            nominateFormat,
+            nominateYear,
+            nominateStatus,
+            nominateMinScore,
+            nominateOrdering,
+            nominateNoSequels,
+            nominateNotInMyList,
+            nominateFriendsRecs,
+            nominatePage,
+        ]
+    )
+
+    const { data: catalogPageData, isFetching: isSearchingCatalog } = useCatalogQuery(nominateFilterParams)
+    const catalogResults = catalogPageData?.results || []
+    const catalogTotalCount = catalogPageData?.count || 0
+    const catalogTotalPages = Math.max(1, Math.ceil(catalogTotalCount / 16))
+    const hasActiveNominateFilters = Boolean(
+        nominateSearch.trim() ||
+            nominateGenre ||
+            nominateFormat ||
+            nominateYear ||
+            nominateStatus ||
+            nominateMinScore ||
+            nominateOrdering !== '-popularity' ||
+            !nominateNoSequels ||
+            nominateNotInMyList ||
+            nominateFriendsRecs
+    )
+
+    const resetNominateFilters = () => {
+        setNominateSearch('')
+        setNominateDebouncedSearch('')
+        setNominateGenre('')
+        setNominateFormat('')
+        setNominateYear('')
+        setNominateStatus('')
+        setNominateMinScore('')
+        setNominateOrdering('-popularity')
+        setNominateNoSequels(true)
+        setNominateNotInMyList(false)
+        setNominateFriendsRecs(false)
+        setNominatePage(1)
+        setNominateError(null)
+    }
 
     const handleNominateAnime = async (animeId: number) => {
         setNominateError(null)
         setIsNominatingId(animeId)
         try {
             await nominateCandidate(animeId)
-            setShowNominateModal(false)
-            setNominateSearch('')
             setVoteFeedback('¡Anime postulado a la sala!')
             setTimeout(() => setVoteFeedback(null), 2400)
         } catch (e: any) {
@@ -2349,84 +2430,311 @@ export const WatchPartyRoom: React.FC = () => {
                 )}
             </Dialogo>
 
-            {/* Modal Postular Anime */}
+            {/* Modal Postular Anime con Filtros de Catálogo */}
             <Dialogo
                 abierto={showNominateModal}
                 onCerrar={() => setShowNominateModal(false)}
                 etiqueta="Postular Anime a la Sala"
-                ancho={500}
+                ancho={820}
             >
-                <div className="p-4 d-flex flex-column gap-3.5">
-                    <div>
-                        <h3 className="h6 fw-bold text-white mb-1">Postular Anime a la Lista</h3>
-                        <p className="small text-secondary mb-0">
-                            Busca un anime en el catálogo para sumarlo como fila de candidatos a votar.
-                        </p>
+                <div className="wp-nom-modal">
+                    <div className="wp-nom-header">
+                        <div>
+                            <h3 className="h5 fw-bold text-white mb-0.5">Postular Anime a la Lista</h3>
+                            <p className="small text-secondary mb-0">
+                                Filtra con los mismos criterios del catálogo y suma candidatos a la votación grupal.
+                            </p>
+                        </div>
+                        <div className="d-flex align-items-center gap-2">
+                            <span className="wp-nom-count-pill">
+                                {catalogTotalCount.toLocaleString('es-ES')} resultados
+                            </span>
+                            {hasActiveNominateFilters && (
+                                <button
+                                    type="button"
+                                    className="wp-nom-clear-btn"
+                                    onClick={resetNominateFilters}
+                                >
+                                    <X size={12} /> Limpiar filtros
+                                </button>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="position-relative">
-                        <input
-                            type="text"
-                            placeholder="Buscar por título (ej: Frieren, Vinland)..."
-                            value={nominateSearch}
+                    {/* Buscador + Orden */}
+                    <div className="wp-nom-search-row">
+                        <div className="wp-nom-search-wrap">
+                            <Search size={15} className="wp-nom-search-icon" />
+                            <input
+                                type="text"
+                                placeholder="Buscar anime por título (ej: Frieren, Vinland, Steins;Gate)..."
+                                value={nominateSearch}
+                                onChange={(e) => {
+                                    setNominateSearch(e.target.value)
+                                    setNominateError(null)
+                                }}
+                                className="wp-nom-search-input"
+                            />
+                            {nominateSearch && (
+                                <button
+                                    type="button"
+                                    className="wp-nom-input-clear"
+                                    onClick={() => setNominateSearch('')}
+                                    aria-label="Limpiar búsqueda"
+                                >
+                                    <X size={14} />
+                                </button>
+                            )}
+                        </div>
+
+                        <select
+                            className="wp-nom-select wp-nom-order-select"
+                            value={nominateOrdering}
                             onChange={(e) => {
-                                setNominateSearch(e.target.value)
-                                setNominateError(null)
+                                setNominateOrdering(e.target.value)
+                                setNominatePage(1)
                             }}
-                            className="form-control text-white"
-                            style={{ background: 'var(--wp-surface-2)', border: '1px solid var(--wp-border)', borderRadius: '12px' }}
-                        />
-                        {isSearchingCatalog && (
-                            <Loader2 size={16} className="position-absolute end-0 top-50 translate-middle-y me-3 text-secondary spinner-border-sm" />
+                            aria-label="Ordenar por"
+                        >
+                            <option value="-popularity">Más populares</option>
+                            <option value="-score">Mejor valorados</option>
+                            <option value="-season_year">Más recientes</option>
+                            <option value="title">Título (A–Z)</option>
+                        </select>
+                    </div>
+
+                    {/* Filtros de Catálogo */}
+                    <div className="wp-nom-filters-grid">
+                        <select
+                            className="wp-nom-select"
+                            value={nominateGenre}
+                            onChange={(e) => {
+                                setNominateGenre(e.target.value)
+                                setNominatePage(1)
+                            }}
+                            aria-label="Filtrar por género"
+                        >
+                            <option value="">Género: Todos</option>
+                            {catalogGenres.map((g) => (
+                                <option key={g} value={g}>
+                                    {g}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            className="wp-nom-select"
+                            value={nominateFormat}
+                            onChange={(e) => {
+                                setNominateFormat(e.target.value)
+                                setNominatePage(1)
+                            }}
+                            aria-label="Filtrar por formato"
+                        >
+                            <option value="">Formato: Todos</option>
+                            <option value="TV">TV (Serie)</option>
+                            <option value="Movie">Película</option>
+                            <option value="OVA">OVA</option>
+                            <option value="ONA">ONA</option>
+                            <option value="Special">Especial</option>
+                        </select>
+
+                        <select
+                            className="wp-nom-select"
+                            value={nominateYear}
+                            onChange={(e) => {
+                                setNominateYear(e.target.value)
+                                setNominatePage(1)
+                            }}
+                            aria-label="Filtrar por año"
+                        >
+                            <option value="">Año: Todos</option>
+                            {catalogYears.map((y) => (
+                                <option key={y} value={String(y)}>
+                                    {y}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            className="wp-nom-select"
+                            value={nominateStatus}
+                            onChange={(e) => {
+                                setNominateStatus(e.target.value)
+                                setNominatePage(1)
+                            }}
+                            aria-label="Filtrar por estado"
+                        >
+                            <option value="">Estado: Todos</option>
+                            <option value="FINISHED">Finalizados</option>
+                            <option value="RELEASING">En emisión</option>
+                        </select>
+
+                        <select
+                            className="wp-nom-select"
+                            value={nominateMinScore}
+                            onChange={(e) => {
+                                setNominateMinScore(e.target.value)
+                                setNominatePage(1)
+                            }}
+                            aria-label="Filtrar por nota mínima"
+                        >
+                            <option value="">Nota: Cualquiera</option>
+                            <option value="8.5">★ 8.5+</option>
+                            <option value="8.0">★ 8.0+</option>
+                            <option value="7.5">★ 7.5+</option>
+                            <option value="7.0">★ 7.0+</option>
+                        </select>
+                    </div>
+
+                    {/* Chips toggle rápidos de Catálogo */}
+                    <div className="wp-nom-toggles-row">
+                        <button
+                            type="button"
+                            className={`wp-nom-toggle-chip ${nominateNoSequels ? 'active' : ''}`}
+                            onClick={() => {
+                                setNominateNoSequels((v) => !v)
+                                setNominatePage(1)
+                            }}
+                        >
+                            {nominateNoSequels && <Check size={12} />} Sin secuelas
+                        </button>
+                        {Boolean(user) && (
+                            <>
+                                <button
+                                    type="button"
+                                    className={`wp-nom-toggle-chip ${nominateNotInMyList ? 'active' : ''}`}
+                                    onClick={() => {
+                                        setNominateNotInMyList((v) => !v)
+                                        setNominatePage(1)
+                                    }}
+                                >
+                                    {nominateNotInMyList && <Check size={12} />} No está en mi lista
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`wp-nom-toggle-chip ${nominateFriendsRecs ? 'active' : ''}`}
+                                    onClick={() => {
+                                        setNominateFriendsRecs((v) => !v)
+                                        setNominatePage(1)
+                                    }}
+                                >
+                                    {nominateFriendsRecs && <Check size={12} />} Recomendados por amigos
+                                </button>
+                            </>
                         )}
                     </div>
 
                     {nominateError && (
-                        <div className="small text-danger px-2 py-1.5 rounded-3" style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
+                        <div className="small text-danger px-3 py-2 rounded-3" style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
                             {nominateError}
                         </div>
                     )}
 
-                    <div className="d-flex flex-column gap-2 overflow-y-auto" style={{ maxHeight: '280px' }}>
-                        {nominateSearch.trim().length >= 2 && !isSearchingCatalog && catalogResults.length === 0 && (
-                            <div className="text-center text-secondary small py-3">
-                                No encontramos animes con "{nominateSearch}".
+                    {/* Grilla de resultados (2 columnas) */}
+                    <div className="wp-nom-results-scroll">
+                        {isSearchingCatalog && catalogResults.length === 0 ? (
+                            <div className="py-5 text-center text-secondary small d-flex align-items-center justify-content-center gap-2">
+                                <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
+                                Buscando animes en el catálogo...
+                            </div>
+                        ) : catalogResults.length === 0 ? (
+                            <div className="py-5 text-center text-secondary small">
+                                No encontramos animes con esa combinación de filtros.
+                            </div>
+                        ) : (
+                            <div className="wp-nom-results-grid">
+                                {catalogResults.map((anime: ApiAnimeData) => {
+                                    const alreadyNominated = candidates.some((c) => c.anime_id === anime.mal_id)
+                                    const isBusy = isNominatingId === anime.mal_id
+                                    const animeGenres = Array.isArray(anime.genres) ? anime.genres.slice(0, 2) : []
+                                    return (
+                                        <div
+                                            key={anime.mal_id}
+                                            className={`wp-nom-card ${alreadyNominated ? 'is-nominated' : ''}`}
+                                        >
+                                            <img
+                                                src={anime.image_url}
+                                                alt={anime.title}
+                                                className="wp-nom-poster"
+                                            />
+                                            <div className="wp-nom-card-info">
+                                                <strong className="wp-nom-card-title" title={anime.title}>
+                                                    {anime.title}
+                                                </strong>
+                                                <div className="wp-nom-card-meta">
+                                                    <span className="wp-nom-score">★ {anime.score ? Number(anime.score).toFixed(2) : '—'}</span>
+                                                    {anime.type && <span>· {anime.type}</span>}
+                                                    {anime.season_year && <span>· {anime.season_year}</span>}
+                                                    {anime.episodes && <span>· {anime.episodes} eps</span>}
+                                                </div>
+                                                {animeGenres.length > 0 && (
+                                                    <div className="wp-nom-card-genres">
+                                                        {animeGenres.map((g) => (
+                                                            <span key={g} className="wp-nom-genre-tag">
+                                                                {g}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                disabled={alreadyNominated || isBusy}
+                                                onClick={() => handleNominateAnime(anime.mal_id)}
+                                                className={`wp-nom-action-btn ${alreadyNominated ? 'is-done' : ''}`}
+                                            >
+                                                {alreadyNominated ? (
+                                                    <>
+                                                        <Check size={13} /> En sala
+                                                    </>
+                                                ) : isBusy ? (
+                                                    <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} />
+                                                ) : (
+                                                    <>
+                                                        <Plus size={13} /> Postular
+                                                    </>
+                                                )}
+                                            </button>
+                                        </div>
+                                    )
+                                })}
                             </div>
                         )}
-                        {catalogResults.map((anime: ApiAnimeData) => {
-                            const alreadyNominated = candidates.some((c) => c.anime_id === anime.mal_id)
-                            const isBusy = isNominatingId === anime.mal_id
-                            return (
-                                <div
-                                    key={anime.mal_id}
-                                    className="p-2.5 rounded-3 d-flex align-items-center justify-content-between gap-3"
-                                    style={{ background: 'var(--wp-surface-2)', border: '1px solid var(--wp-border)', borderRadius: '14px' }}
-                                >
-                                    <div className="d-flex align-items-center gap-2.5 overflow-hidden">
-                                        <img
-                                            src={anime.image_url}
-                                            alt={anime.title}
-                                            style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: '8px' }}
-                                        />
-                                        <div className="overflow-hidden">
-                                            <strong className="d-block text-white small text-truncate">{anime.title}</strong>
-                                            <span className="small text-secondary font-mono" style={{ fontSize: '0.74rem' }}>
-                                                ★ {anime.score || '8.5'} · {anime.episodes || 24} eps
-                                            </span>
-                                        </div>
-                                    </div>
+                    </div>
 
-                                    <button
-                                        type="button"
-                                        disabled={alreadyNominated || isBusy}
-                                        onClick={() => handleNominateAnime(anime.mal_id)}
-                                        className="ml-btn ml-btn-acento ml-btn-sm text-nowrap"
-                                    >
-                                        {alreadyNominated ? 'Ya postulado' : isBusy ? 'Postulando...' : 'Postular'}
-                                    </button>
-                                </div>
-                            )
-                        })}
+                    {/* Paginación + Cerrar */}
+                    <div className="wp-nom-footer">
+                        <div className="d-flex align-items-center gap-2">
+                            <button
+                                type="button"
+                                className="wp-nom-page-btn"
+                                disabled={nominatePage <= 1 || isSearchingCatalog}
+                                onClick={() => setNominatePage((p) => Math.max(1, p - 1))}
+                            >
+                                Anterior
+                            </button>
+                            <span className="small text-secondary font-mono">
+                                Pág. {nominatePage} / {catalogTotalPages}
+                            </span>
+                            <button
+                                type="button"
+                                className="wp-nom-page-btn"
+                                disabled={nominatePage >= catalogTotalPages || isSearchingCatalog}
+                                onClick={() => setNominatePage((p) => Math.min(catalogTotalPages, p + 1))}
+                            >
+                                Siguiente
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            className="ml-btn ml-btn-sm"
+                            onClick={() => setShowNominateModal(false)}
+                        >
+                            Listo
+                        </button>
                     </div>
                 </div>
             </Dialogo>
