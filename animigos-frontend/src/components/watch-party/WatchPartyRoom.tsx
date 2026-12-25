@@ -165,6 +165,13 @@ export const WatchPartyRoom: React.FC = () => {
         loadRooms()
     }, [userToken])
 
+    // Limpiar votos borrador locales al cambiar de sala
+    useEffect(() => {
+        setLocalVotes({})
+        setDraftVotes({})
+        setExpandedVoteCards({})
+    }, [selectedRoomId])
+
     // Soporte de navegación por rutas limpias: /sala/<codigo> o /sala / /listas
     useEffect(() => {
         const handleRouteChange = () => {
