@@ -172,12 +172,17 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         if studio and studio.lower() not in ('todos', 'todos los estudios', 'all'):
             qs = qs.filter(studio__iexact=studio)
 
-        # 4. Filtro por Año
+        # 4. Filtro por Año (incluye soporte para 'tba' / 'sin_fecha')
+        year_int = None
         if year and year.lower() not in ('todos', 'todos los años', 'todos los anos', 'all'):
-            try:
-                qs = qs.filter(season_year=int(year))
-            except ValueError:
-                pass
+            if year.lower() in ('tba', 'sin_fecha', 'sin fecha', 'none'):
+                qs = qs.filter(season_year__isnull=True, status='NOT_YET_RELEASED')
+            else:
+                try:
+                    year_int = int(year)
+                    qs = qs.filter(season_year=year_int)
+                except ValueError:
+                    pass
 
         # 5. Filtro por Temporada
         if season_param and season_param.lower() not in ('todas', 'todas las temporadas', 'all'):
@@ -339,20 +344,32 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
 
 
         # 12. Ordenación (nulls_last=True para paridad estricta entre SQLite y PostgreSQL)
+        import datetime as _dt
+        is_upcoming_filter = (
+            (year_int is not None and year_int >= _dt.date.today().year)
+            or (year and year.lower() in ('tba', 'sin_fecha', 'sin fecha', 'none'))
+            or (status_param and 'NOT_YET' in status_param.upper())
+        )
         ordering_param = params.get('ordering', '-score')
         if not ordering_param or ordering_param in ('-score', '-score_mal'):
-            if not q and not min_score and not max_score:
+            if not q and not min_score and not max_score and not is_upcoming_filter:
                 qs = qs.filter(Q(scored_by__gte=100) | Q(rank__isnull=False)).order_by(
                     F('score').desc(nulls_last=True), F('rank').asc(nulls_last=True), '-scored_by'
                 )
             else:
                 qs = qs.order_by(
-                    F('score').desc(nulls_last=True), F('rank').asc(nulls_last=True), '-scored_by'
+                    F('score').desc(nulls_last=True),
+                    F('popularity').desc(nulls_last=True),
+                    F('rank').asc(nulls_last=True),
+                    '-scored_by',
                 )
         elif ordering_param == 'score':
             qs = qs.order_by(F('score').asc(nulls_last=True), 'scored_by')
         elif ordering_param in ('-popularity', '-scored_by', 'popularity_desc', '-members'):
-            qs = qs.order_by('-scored_by', F('score').desc(nulls_last=True))
+            if is_upcoming_filter:
+                qs = qs.order_by(F('popularity').desc(nulls_last=True), '-scored_by', F('score').desc(nulls_last=True))
+            else:
+                qs = qs.order_by('-scored_by', F('popularity').desc(nulls_last=True), F('score').desc(nulls_last=True))
         elif ordering_param in ('popularity', 'scored_by', 'popularity_asc', 'members'):
             qs = qs.order_by('scored_by', F('score').asc(nulls_last=True))
         elif ordering_param in ('-season_year', '-year'):

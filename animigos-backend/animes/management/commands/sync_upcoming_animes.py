@@ -37,10 +37,10 @@ query ($page: Int) {
 """
 
 FUTURE_YEAR_QUERY = """
-query ($page: Int, $yearGreater: Int) {
+query ($page: Int, $startDateGreater: FuzzyDateInt) {
   Page(page: $page, perPage: 50) {
     pageInfo { hasNextPage currentPage lastPage total }
-    media(type: ANIME, seasonYear_greater: $yearGreater, sort: POPULARITY_DESC, isAdult: false) {
+    media(type: ANIME, startDate_greater: $startDateGreater, sort: POPULARITY_DESC, isAdult: false) {
       idMal
       title { romaji english native }
       description(asHtml: false)
@@ -58,6 +58,23 @@ query ($page: Int, $yearGreater: Int) {
       genres
       tags { name category rank isMediaSpoiler }
       studios(isMain: true) { nodes { name } }
+    }
+  }
+}
+"""
+
+BY_MAL_IDS_QUERY = """
+query ($ids: [Int]) {
+  Page(page: 1, perPage: 50) {
+    media(type: ANIME, idMal_in: $ids) {
+      idMal
+      coverImage { extraLarge large }
+      bannerImage
+      status
+      season
+      seasonYear
+      startDate { year month day }
+      popularity
     }
   }
 }
@@ -197,7 +214,11 @@ class Command(BaseCommand):
             return 1, 0
 
         updated_fields = []
-        if image_url and (not existing.image_url or 'placeholder' in existing.image_url):
+        if image_url and (
+            not existing.image_url
+            or 'placeholder' in existing.image_url
+            or ('anilist.co' not in existing.image_url and 'myanimelist.net' not in existing.image_url)
+        ):
             existing.image_url = image_url
             updated_fields.append('image_url')
         if banner_url and not existing.banner_url:
@@ -288,16 +309,95 @@ class Command(BaseCommand):
 
         return created_total, updated_total
 
+    def _repair_future_entries(self, year_from: int, delay: float) -> int:
+        """
+        Repara imágenes rotas/vacías y fechas incorrectas (ej. animes ya finalizados
+        etiquetados por error con season_year >= 2027) consultando AniList por lote idMal_in.
+        """
+        candidates = list(
+            Anime.objects.filter(season_year__gte=year_from).only(
+                'mal_id', 'image_url', 'banner_url', 'status', 'season', 'season_year', 'release_date', 'popularity'
+            )
+        )
+        to_fix = [
+            a for a in candidates
+            if (not a.image_url or 'anilist.co' not in a.image_url) or (a.status and a.status.upper() == 'FINISHED')
+        ]
+        if not to_fix:
+            return 0
+
+        self.stdout.write(f"\n[Reparación 2027+] Verificando {len(to_fix)} entradas en AniList (imágenes y años)...")
+        fixed = 0
+        for i in range(0, len(to_fix), 50):
+            batch = to_fix[i:i + 50]
+            by_id = {a.mal_id: a for a in batch}
+            try:
+                resp = _post_json(
+                    ANILIST_URL,
+                    {'query': BY_MAL_IDS_QUERY, 'variables': {'ids': list(by_id.keys())}},
+                    reintentos=2,
+                )
+            except Exception as exc:
+                self.stdout.write(self.style.WARNING(f"  Lote {i // 50 + 1} falló ({exc})"))
+                continue
+
+            items = ((resp.get('data') or {}).get('Page') or {}).get('media') or []
+            for m in items:
+                mal_id = m.get('idMal')
+                anime = by_id.get(mal_id)
+                if not anime:
+                    continue
+                cover = m.get('coverImage') or {}
+                hd_img = (cover.get('extraLarge') or cover.get('large') or '').strip()
+                banner = (m.get('bannerImage') or '').strip()
+                sd = _parse_start_date(m.get('startDate'))
+                real_year = m.get('seasonYear') or (sd.year if sd else None)
+                real_season = str(m.get('season') or '').strip()
+                real_status = str(m.get('status') or '').strip()
+                pop = m.get('popularity')
+
+                fields = []
+                if hd_img and anime.image_url != hd_img:
+                    anime.image_url = hd_img
+                    fields.append('image_url')
+                if banner and not anime.banner_url:
+                    anime.banner_url = banner
+                    fields.append('banner_url')
+                if real_year is not None and anime.season_year != real_year:
+                    anime.season_year = real_year
+                    fields.append('season_year')
+                if real_season and anime.season != real_season:
+                    anime.season = real_season
+                    fields.append('season')
+                if real_status and anime.status != real_status:
+                    anime.status = real_status
+                    fields.append('status')
+                if sd and anime.release_date != sd:
+                    anime.release_date = sd
+                    fields.append('release_date')
+                if isinstance(pop, int) and anime.popularity != pop:
+                    anime.popularity = pop
+                    fields.append('popularity')
+                if fields:
+                    anime.last_synced_at = timezone.now()
+                    fields.append('last_synced_at')
+                    anime.save(update_fields=fields)
+                    fixed += 1
+            time.sleep(delay)
+        self.stdout.write(f"  -> {fixed} entradas reparadas (imágenes HD y años corregidos).")
+        return fixed
+
     def handle(self, *args, **options):
         max_pages = options['max_pages']
         delay = options['delay']
         year_from = options['year_from']
 
         seen: set[int] = set()
+        start_date_gt = (year_from - 1) * 10000 + 1231  # ej: 20261231 para >= 2027-01-01
         c1, u1 = self._run_pass(
             label=f"Futuros estrenos ({year_from}+)",
             query=FUTURE_YEAR_QUERY,
-            base_vars={'yearGreater': year_from - 1},
+            base_vars={'startDateGreater': start_date_gt},
             max_pages=max_pages,
             delay=delay,
             seen=seen,
@@ -310,6 +410,7 @@ class Command(BaseCommand):
             delay=delay,
             seen=seen,
         )
+        repaired = self._repair_future_entries(year_from, delay)
 
         # Limpiar caché de catálogo para que los nuevos animes y años aparezcan de inmediato
         try:
