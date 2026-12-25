@@ -116,8 +116,7 @@ export const WatchPartyRoom: React.FC = () => {
     const [selectedMemberCard, setSelectedMemberCard] = useState<RoomMember | null>(null)
     const [activeKpiModal, setActiveKpiModal] = useState<KpiModalType>(null)
 
-    // Adaptabilidad a series en emisión: episodios emitidos disponibles
-    const [airingEpisodesAvailable, setAiringEpisodesAvailable] = useState<number | null>(null)
+    // Borrador del input numérico de Meta
     const [metaDraft, setMetaDraft] = useState<string | null>(null)
 
     // Modales
@@ -748,7 +747,6 @@ export const WatchPartyRoom: React.FC = () => {
     const isAiringCurrent = Boolean(currentWatchingAnime?.is_airing)
     const totalEpisodesCurrent = Math.max(
         baseEpisodesCurrent,
-        airingEpisodesAvailable ?? 0,
         groupTargetCurrent,
         myWatchedCurrent,
     )
@@ -763,8 +761,7 @@ export const WatchPartyRoom: React.FC = () => {
         if (!currentWatchingAnime) return
         const parsed = parseInt(raw.trim(), 10)
         if (Number.isNaN(parsed)) return
-        const maxAllowed = isAiringCurrent ? Math.max(totalEpisodesCurrent, parsed) : totalEpisodesCurrent
-        const clamped = Math.max(1, Math.min(maxAllowed, parsed))
+        const clamped = Math.max(1, Math.min(totalEpisodesCurrent, parsed))
         if (clamped !== groupTargetCurrent) {
             handleSetAnimeTarget(currentWatchingAnime.id, clamped)
         }
@@ -1650,10 +1647,10 @@ export const WatchPartyRoom: React.FC = () => {
                                                             e.currentTarget.blur()
                                                         } else if (e.key === 'ArrowUp') {
                                                             e.preventDefault()
-                                                            const next = isAiringCurrent
-                                                                ? groupTargetCurrent + 1
-                                                                : Math.min(totalEpisodesCurrent, groupTargetCurrent + 1)
-                                                            handleSetAnimeTarget(currentWatchingAnime.id, next)
+                                                            handleSetAnimeTarget(
+                                                                currentWatchingAnime.id,
+                                                                Math.min(totalEpisodesCurrent, groupTargetCurrent + 1),
+                                                            )
                                                         } else if (e.key === 'ArrowDown') {
                                                             e.preventDefault()
                                                             handleSetAnimeTarget(
@@ -1667,13 +1664,11 @@ export const WatchPartyRoom: React.FC = () => {
                                                 <button
                                                     type="button"
                                                     className="wp-score-step-btn"
-                                                    disabled={!isAiringCurrent && groupTargetCurrent >= totalEpisodesCurrent}
+                                                    disabled={groupTargetCurrent >= totalEpisodesCurrent}
                                                     onClick={() =>
                                                         handleSetAnimeTarget(
                                                             currentWatchingAnime.id,
-                                                            isAiringCurrent
-                                                                ? groupTargetCurrent + 1
-                                                                : Math.min(totalEpisodesCurrent, groupTargetCurrent + 1),
+                                                            Math.min(totalEpisodesCurrent, groupTargetCurrent + 1),
                                                         )
                                                     }
                                                     title="Subir meta en 1"
@@ -1689,7 +1684,7 @@ export const WatchPartyRoom: React.FC = () => {
                                         <button
                                             type="button"
                                             onClick={() => handleUpdateAnimeProgress(currentWatchingAnime.id, myWatchedCurrent + 1)}
-                                            disabled={!isAiringCurrent && myWatchedCurrent >= totalEpisodesCurrent}
+                                            disabled={myWatchedCurrent >= totalEpisodesCurrent}
                                             className="ml-btn ml-btn-acento ml-btn-sm d-flex align-items-center gap-1.5"
                                         >
                                             <Check size={14} />
@@ -1723,10 +1718,6 @@ export const WatchPartyRoom: React.FC = () => {
                                 isOwner={isOwner}
                                 onSelectEpisode={(ep) => handleUpdateAnimeProgress(currentWatchingAnime.id, ep)}
                                 onSetTarget={(ep) => handleSetAnimeTarget(currentWatchingAnime.id, ep)}
-                                onAddAiringEpisode={() => {
-                                    const next = totalEpisodesCurrent + 1
-                                    setAiringEpisodesAvailable(next)
-                                }}
                             />
                         </div>
                     )}

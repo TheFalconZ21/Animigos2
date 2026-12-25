@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronRight, Layers, Plus } from 'lucide-react'
+import { Check, ChevronRight, Layers } from 'lucide-react'
 import type { RoomMember, WatchingAnimeParticipation } from '../../services/watchPartyApi'
 import { resolveMediaUrl } from '../../utils/mediaUrl'
 
@@ -20,7 +20,6 @@ interface MarathonTimelineProps {
     isOwner: boolean
     onSelectEpisode: (ep: number) => void
     onSetTarget: (ep: number) => void
-    onAddAiringEpisode?: () => void
 }
 
 interface TimelineNode {
@@ -68,7 +67,6 @@ export const MarathonTimeline: React.FC<MarathonTimelineProps> = ({
     isOwner,
     onSelectEpisode,
     onSetTarget,
-    onAddAiringEpisode,
 }) => {
     const safeTotal = Math.max(1, totalEpisodes)
     const needsGroups = safeTotal > BLOCK_SIZE
@@ -375,18 +373,6 @@ export const MarathonTimeline: React.FC<MarathonTimelineProps> = ({
                 </div>
 
                 <div className="d-flex align-items-center gap-2.5 flex-wrap">
-                    {isAiring && onAddAiringEpisode && (
-                        <button
-                            type="button"
-                            onClick={onAddAiringEpisode}
-                            className="ml-btn ml-btn-fantasma ml-btn-sm d-flex align-items-center gap-1"
-                            title="Sumar el capítulo estrenado esta semana"
-                        >
-                            <Plus size={12} />
-                            <span>+ Cap emitido</span>
-                        </button>
-                    )}
-
                     {/* Resumen de avance personal alineado a la derecha, sin caja anidada */}
                     <div className="wp-tl-status-callout">
                         <div className="wp-tl-status-line">
