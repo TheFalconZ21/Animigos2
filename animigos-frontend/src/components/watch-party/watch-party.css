@@ -2583,15 +2583,15 @@
 .wp-timeline-grid-track {
     position: relative;
     display: grid;
-    align-items: center;
+    align-items: stretch;
     width: 100%;
     min-width: fit-content;
-    padding: 4.6rem 0.25rem 0.85rem;
+    padding: 0 0.25rem 0.85rem;
 }
 
 .wp-tl-rail-line {
     position: absolute;
-    top: calc(4.6rem + 18px);
+    top: calc(5.25rem + 18px);
     height: 4px;
     background: var(--wp-surface-3);
     border-radius: 9999px;
@@ -2602,7 +2602,7 @@
 /* Banderita roja clara animada de Meta que se desliza horizontalmente */
 .wp-tl-flag-anchor {
     position: absolute;
-    top: 2.15rem;
+    top: calc(5.25rem - 36px);
     transform: translateX(-22%);
     z-index: 6;
     display: flex;
@@ -2619,8 +2619,8 @@
 .wp-tl-flag-anchor.is-draggable:active,
 .wp-tl-flag-anchor.is-dragging {
     cursor: grabbing;
-    opacity: 0.78;
-    transform: translateX(-22%) scale(1.1);
+    opacity: 0.72;
+    transform: translateX(-22%) scale(1.08);
 }
 
 .wp-tl-red-flag-svg {
@@ -2680,21 +2680,33 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    padding-top: 5.25rem;
     cursor: pointer;
-    transition: transform 0.18s ease;
+    border-radius: 12px;
+    transition: transform 0.18s ease, background 0.15s ease;
 }
 
-.wp-tl-node-cell:hover {
+.wp-tl-node-cell:hover .wp-milestone-node {
     transform: translateY(-2px);
+}
+
+.wp-tl-node-cell.is-drop-hover {
+    background: rgba(239, 68, 68, 0.07);
 }
 
 .wp-tl-avatars-stack {
     position: absolute;
-    bottom: calc(100% + 6px);
+    top: calc(5.25rem - 33px);
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 4;
+    z-index: 5;
+    transition: top 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Si hay usuarios en el mismo nodo que la bandera Meta, se agrupan limpiamente por encima de ella */
+.wp-tl-node-cell.is-target-cell .wp-tl-avatars-stack {
+    top: calc(5.25rem - 70px);
 }
 
 .wp-milestone-user-pin {
