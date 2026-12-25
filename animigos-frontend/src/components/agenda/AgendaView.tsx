@@ -900,13 +900,13 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
             {isAuthenticated && groupWatchingItems.length > 0 && (
                 <section className="agenda-guides-section">
                     <div className="agenda-guides-heading">
-                        <div className="d-flex align-items-center gap-2">
-                            <h3 className="h6 text-white mb-0 d-flex align-items-center gap-2">
-                                <Users size={16} style={{ color: 'var(--theme-acento, #a78bfa)' }} />
-                                Animes viendo en grupo
-                            </h3>
-                            <span className="agenda-section-badge">{groupWatchingItems.length}</span>
-                        </div>
+                        <h2 className="agenda-subview-title">
+                            <Users size={18} style={{ color: 'var(--theme-acento, #a78bfa)' }} />
+                            <span>Animes viendo en grupo</span>
+                            <span className="agenda-subview-badge">
+                                {groupWatchingItems.length} {groupWatchingItems.length === 1 ? 'serie' : 'series'}
+                            </span>
+                        </h2>
                         <button
                             type="button"
                             className="agenda-guides-manage-btn"
@@ -979,6 +979,18 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
                                             </div>
 
                                             <div className="agenda-action-buttons-group">
+                                                {isLinksEnabled && (
+                                                    <button
+                                                        type="button"
+                                                        className="agenda-btn-ver"
+                                                        onClick={(e) => openAnimeLink({ title: gItem.title }, e)}
+                                                        title={`Abrir enlace asociado a ${gItem.title}`}
+                                                    >
+                                                        <Play size={11} fill="currentColor" />
+                                                        <span>Ver</span>
+                                                        <ExternalLink size={10} />
+                                                    </button>
+                                                )}
                                                 {gItem.isParticipating ? (
                                                     <div className="agenda-counter-controls">
                                                         <button
@@ -1074,13 +1086,13 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
             {isAuthenticated && !loadingGuides && activeGuides.length > 0 && (
                 <section className="agenda-guides-section">
                     <div className="agenda-guides-heading">
-                        <div className="d-flex align-items-center gap-2">
-                            <h3 className="h6 text-white mb-0 d-flex align-items-center gap-2">
-                                <BookMarked size={16} style={{ color: 'var(--theme-acento, #e8508f)' }} />
-                                Colecciones Activas
-                            </h3>
-                            <span className="agenda-section-badge">{activeGuides.length}</span>
-                        </div>
+                        <h2 className="agenda-subview-title">
+                            <BookMarked size={18} style={{ color: 'var(--theme-acento, #e8508f)' }} />
+                            <span>Colecciones Activas</span>
+                            <span className="agenda-subview-badge">
+                                {activeGuides.length} {activeGuides.length === 1 ? 'colección' : 'colecciones'}
+                            </span>
+                        </h2>
                         <button
                             type="button"
                             className="agenda-guides-manage-btn"
@@ -1149,10 +1161,10 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
                 <section className="agenda-suggested-section">
                     <div className="agenda-suggested-heading">
                         <div>
-                            <h3 className="h6 text-white mb-1 d-flex align-items-center gap-2">
-                                <Sparkles size={16} className="text-warning" />
-                                Animes populares en emisión esta temporada
-                            </h3>
+                            <h2 className="agenda-subview-title mb-1">
+                                <Sparkles size={18} className="text-warning" />
+                                <span>Animes populares en emisión esta temporada</span>
+                            </h2>
                             <p className="text-secondary small mb-0">
                                 Explora títulos en emisión y añádelos a tu agenda para seguir su ritmo semanal
                             </p>
