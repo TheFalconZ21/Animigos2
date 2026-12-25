@@ -27,7 +27,6 @@ import {
     Smile,
     Calendar,
     Star,
-    Layers,
     Settings,
     UserPlus,
     UserMinus,
@@ -66,6 +65,7 @@ import { useThemeAccent } from '../../hooks/useThemeAccent'
 import { Dialogo } from '../mi-lista/piezas'
 import { AnimeProfileView } from '../catalogo/AnimeProfileView'
 import { WatchPartyKpiModals, type KpiModalType } from './WatchPartyKpiModals'
+import { MarathonTimeline } from './MarathonTimeline'
 import '../mi-lista/mi-lista.css'
 import './watch-party.css'
 
@@ -119,6 +119,7 @@ export const WatchPartyRoom: React.FC = () => {
 
     // Adaptabilidad a series en emisión: episodios emitidos disponibles
     const [airingEpisodesAvailable, setAiringEpisodesAvailable] = useState<number | null>(null)
+    const [metaDraft, setMetaDraft] = useState<string | null>(null)
 
     // Modales
     const [showCreateModal, setShowCreateModal] = useState(false)
@@ -744,7 +745,31 @@ export const WatchPartyRoom: React.FC = () => {
     const isParticipatingCurrent = !!myParticipationCurrent?.is_participating
     const myWatchedCurrent = myParticipationCurrent?.episodes_watched ?? 0
     const groupTargetCurrent = currentWatchingAnime?.current_episode || 1
-    const totalEpisodesCurrent = currentWatchingAnime?.episodes_total || currentWatchingAnime?.anime?.episodes || 24
+    const baseEpisodesCurrent = currentWatchingAnime?.episodes_total || currentWatchingAnime?.anime?.episodes || 12
+    const isAiringCurrent = Boolean(currentWatchingAnime?.is_airing)
+    const totalEpisodesCurrent = Math.max(
+        baseEpisodesCurrent,
+        airingEpisodesAvailable ?? 0,
+        groupTargetCurrent,
+        myWatchedCurrent,
+    )
+
+    // Sincronizar draft de Meta cuando cambia la meta desde la banderita o WebSocket
+    useEffect(() => {
+        setMetaDraft(null)
+    }, [groupTargetCurrent, currentWatchingAnime?.id])
+
+    const handleCommitMetaInput = (raw: string) => {
+        setMetaDraft(null)
+        if (!currentWatchingAnime) return
+        const parsed = parseInt(raw.trim(), 10)
+        if (Number.isNaN(parsed)) return
+        const maxAllowed = isAiringCurrent ? Math.max(totalEpisodesCurrent, parsed) : totalEpisodesCurrent
+        const clamped = Math.max(1, Math.min(maxAllowed, parsed))
+        if (clamped !== groupTargetCurrent) {
+            handleSetAnimeTarget(currentWatchingAnime.id, clamped)
+        }
+    }
 
     // Acciones de Maratón y Tracker
     const handleJoinAnime = async (watchingAnimeId?: string, animeId?: number) => {
@@ -1587,200 +1612,159 @@ export const WatchPartyRoom: React.FC = () => {
                                     </div>
                                 </div>
 
-                                {/* Acciones de progreso y meta */}
+                                {/* Acciones de progreso y control numérico de Meta */}
                                 <div className="wp-marathon-controls ms-auto">
+                                    {isOwner && (
+                                        <div className="wp-meta-control-group" title="Define la meta de capítulos del grupo (o arrastra la bandera en la línea de tiempo)">
+                                            <span className="wp-meta-control-label">
+                                                <Flag size={13} className="text-warning" />
+                                                <span>Meta</span>
+                                            </span>
+                                            <div className="wp-score-input-group mid">
+                                                <button
+                                                    type="button"
+                                                    className="wp-score-step-btn"
+                                                    disabled={groupTargetCurrent <= 1}
+                                                    onClick={() =>
+                                                        handleSetAnimeTarget(
+                                                            currentWatchingAnime.id,
+                                                            Math.max(1, groupTargetCurrent - 1),
+                                                        )
+                                                    }
+                                                    title="Bajar meta en 1"
+                                                    aria-label="Disminuir meta en 1"
+                                                >
+                                                    <Minus size={12} />
+                                                </button>
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    maxLength={4}
+                                                    className="wp-score-number-input wp-meta-number-input"
+                                                    value={metaDraft !== null ? metaDraft : String(groupTargetCurrent)}
+                                                    onFocus={(e) => e.currentTarget.select()}
+                                                    onChange={(e) =>
+                                                        setMetaDraft(e.target.value.replace(/[^\d]/g, '').slice(0, 4))
+                                                    }
+                                                    onBlur={(e) => handleCommitMetaInput(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                            e.currentTarget.blur()
+                                                        } else if (e.key === 'Escape') {
+                                                            setMetaDraft(null)
+                                                            e.currentTarget.blur()
+                                                        } else if (e.key === 'ArrowUp') {
+                                                            e.preventDefault()
+                                                            const next = isAiringCurrent
+                                                                ? groupTargetCurrent + 1
+                                                                : Math.min(totalEpisodesCurrent, groupTargetCurrent + 1)
+                                                            handleSetAnimeTarget(currentWatchingAnime.id, next)
+                                                        } else if (e.key === 'ArrowDown') {
+                                                            e.preventDefault()
+                                                            handleSetAnimeTarget(
+                                                                currentWatchingAnime.id,
+                                                                Math.max(1, groupTargetCurrent - 1),
+                                                            )
+                                                        }
+                                                    }}
+                                                    aria-label="Meta de capítulo del grupo"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    className="wp-score-step-btn"
+                                                    disabled={!isAiringCurrent && groupTargetCurrent >= totalEpisodesCurrent}
+                                                    onClick={() =>
+                                                        handleSetAnimeTarget(
+                                                            currentWatchingAnime.id,
+                                                            isAiringCurrent
+                                                                ? groupTargetCurrent + 1
+                                                                : Math.min(totalEpisodesCurrent, groupTargetCurrent + 1),
+                                                        )
+                                                    }
+                                                    title="Subir meta en 1"
+                                                    aria-label="Aumentar meta en 1"
+                                                >
+                                                    <Plus size={12} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {isParticipatingCurrent ? (
                                         <button
                                             type="button"
                                             onClick={() => handleUpdateAnimeProgress(currentWatchingAnime.id, myWatchedCurrent + 1)}
-                                            disabled={myWatchedCurrent >= totalEpisodesCurrent}
-                                            className="wp-btn-catchup d-flex align-items-center gap-1.5"
+                                            disabled={!isAiringCurrent && myWatchedCurrent >= totalEpisodesCurrent}
+                                            className="ml-btn ml-btn-acento ml-btn-sm d-flex align-items-center gap-1.5"
                                         >
-                                            <Plus size={15} />
-                                            <span>¡Vi el Cap {myWatchedCurrent + 1}!</span>
+                                            <Check size={14} />
+                                            <span>Vi el Cap {myWatchedCurrent + 1}</span>
                                         </button>
                                     ) : (
                                         <button
                                             type="button"
                                             onClick={() => handleJoinAnime(currentWatchingAnime.id, currentWatchingAnime.anime.mal_id)}
                                             disabled={isJoiningAnime}
-                                            className="wp-btn-catchup d-flex align-items-center gap-1.5"
+                                            className="ml-btn ml-btn-acento ml-btn-sm d-flex align-items-center gap-1.5"
                                         >
-                                            <Plus size={15} />
-                                            <span>Participar</span>
-                                        </button>
-                                    )}
-
-                                    {isOwner && (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleSetAnimeTarget(currentWatchingAnime.id, groupTargetCurrent + 1)}
-                                            className="ml-btn ml-btn-sm d-flex align-items-center gap-1.5"
-                                            title="Avanzar la meta de maratón del grupo al siguiente episodio"
-                                        >
-                                            <span>Avanzar Meta (+1)</span>
+                                            <Plus size={14} />
+                                            <span>Sumarme</span>
                                         </button>
                                     )}
                                 </div>
                             </div>
 
-                            {/* Línea de Tiempo Dinámica de Capítulos según el anime */}
-                            <div className="wp-timeline-box">
-                                <div className="wp-timeline-header">
-                                    <div className="d-flex align-items-center gap-2">
-                                        <Layers size={16} style={{ color: 'var(--wp-acento)' }} />
-                                        <span className="fw-bold text-white small">Línea de Tiempo de Capítulos ({totalEpisodesCurrent} eps)</span>
-                                        <span className="small text-secondary font-mono">
-                                            (Haz click en un capítulo para sincronizar tu avance)
-                                        </span>
-                                    </div>
+                            {/* Línea de Tiempo Reactiva con Banderita Animada, Drag & Drop y Agrupación de 13 */}
+                            <MarathonTimeline
+                                watchingAnimeId={currentWatchingAnime.id}
+                                totalEpisodes={totalEpisodesCurrent}
+                                isAiring={isAiringCurrent}
+                                groupTarget={groupTargetCurrent}
+                                myWatched={myWatchedCurrent}
+                                participations={currentWatchingAnime.participations || []}
+                                roomMembers={roomMembers}
+                                currentUserName={userName}
+                                currentUserToken={userToken}
+                                isOwner={isOwner}
+                                onSelectEpisode={(ep) => handleUpdateAnimeProgress(currentWatchingAnime.id, ep)}
+                                onSetTarget={(ep) => handleSetAnimeTarget(currentWatchingAnime.id, ep)}
+                                onAddAiringEpisode={() => {
+                                    const next = totalEpisodesCurrent + 1
+                                    setAiringEpisodesAvailable(next)
+                                }}
+                            />
 
-                                    <div className="d-flex align-items-center gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const next = (airingEpisodesAvailable ?? totalEpisodesCurrent) + 1
-                                                setAiringEpisodesAvailable(next)
-                                            }}
-                                            className="ml-btn ml-btn-fantasma ml-btn-sm d-flex align-items-center gap-1"
-                                            title="Si la serie está en emisión, agrega el capítulo estrenado esta semana"
-                                        >
-                                            <Plus size={12} />
-                                            <span>+ Sumar capítulo emitido</span>
-                                        </button>
-                                    </div>
+                            {/* Banner de Sintonía Grupal */}
+                            <div className="d-flex align-items-center justify-content-between p-3 rounded-3" style={{ background: 'var(--wp-surface-3)', border: '1px solid var(--wp-border)' }}>
+                                <div className="d-flex align-items-center gap-2">
+                                    {currentAnimeCatchup.length > 0 ? (
+                                        <>
+                                            <Clock size={16} className="text-warning flex-shrink-0" />
+                                            <span className="small text-warning">
+                                                Poniéndose al día con la meta (Cap {groupTargetCurrent}):{' '}
+                                                <strong>
+                                                    {currentAnimeCatchup.map((c) => `${c.cleanName} (-${c.behind})`).join(', ')}
+                                                </strong>
+                                            </span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <CheckCircle2 size={16} className="text-success flex-shrink-0" />
+                                            <span className="small text-success fw-semibold">
+                                                ✨ ¡Todos los participantes están al día con la meta actual!
+                                            </span>
+                                        </>
+                                    )}
                                 </div>
 
-                                {/* Pista Horizontal de Hitos con Avatares */}
-                                <div className="wp-timeline-scroll">
-                                    <div className="wp-timeline-track">
-                                        {/* Barra conectora con progreso visual */}
-                                        <div className="wp-timeline-line">
-                                            <div
-                                                className="wp-timeline-line-progress"
-                                                style={{
-                                                    width: `${Math.min(100, (Math.max(groupTargetCurrent, myWatchedCurrent) / Math.max(1, totalEpisodesCurrent)) * 100)}%`,
-                                                }}
-                                            />
-                                        </div>
-
-                                        {/* Hito Cap 0 / Inicio */}
-                                        <div
-                                            className="wp-timeline-milestone"
-                                            onClick={() => handleUpdateAnimeProgress(currentWatchingAnime.id, 0)}
-                                            title="Punto de partida (Capítulo 0)"
-                                        >
-                                            {/* Participantes en 0 */}
-                                            {currentWatchingAnime.participations?.filter((p) => p.is_participating && p.episodes_watched === 0).length > 0 && (
-                                                <div className="wp-milestone-users-stack">
-                                                    {currentWatchingAnime.participations
-                                                        .filter((p) => p.is_participating && p.episodes_watched === 0)
-                                                        .map((p) => {
-                                                            const cleanName = cleanUserName(p.guest_name)
-                                                            const isMine = cleanName === userName || (userToken && p.guest_token === userToken)
-                                                            return (
-                                                                <div
-                                                                    key={p.id}
-                                                                    className={`wp-milestone-user-pin ${isMine ? 'is-mine' : ''}`}
-                                                                    title={`${cleanName} (Inicio / 0 eps)`}
-                                                                >
-                                                                    {cleanName.slice(0, 2).toUpperCase()}
-                                                                </div>
-                                                            )
-                                                        })}
-                                                </div>
-                                            )}
-                                            <div className={`wp-milestone-node ${myWatchedCurrent >= 0 ? 'is-watched' : ''}`}>
-                                                0
-                                            </div>
-                                            <span className="wp-milestone-label">Inicio</span>
-                                        </div>
-
-                                        {/* Hitos dinámicos para cada capítulo disponible de este anime */}
-                                        {Array.from({ length: totalEpisodesCurrent }, (_, i) => i + 1).map((ep) => {
-                                            const isWatchedByMe = myWatchedCurrent >= ep
-                                            const isTarget = groupTargetCurrent === ep
-                                            const isFuture = ep > (airingEpisodesAvailable ?? totalEpisodesCurrent)
-
-                                            // Participantes posicionados exactamente en este capítulo
-                                            const usersAtThisEp =
-                                                currentWatchingAnime.participations?.filter(
-                                                    (p) => p.is_participating && p.episodes_watched === ep
-                                                ) || []
-
-                                            return (
-                                                <div
-                                                    key={ep}
-                                                    className={`wp-timeline-milestone ${isTarget ? 'is-active' : ''}`}
-                                                    onClick={() => !isFuture && handleUpdateAnimeProgress(currentWatchingAnime.id, ep)}
-                                                    title={`Capítulo ${ep}${isTarget ? ' (Meta actual del grupo)' : ''}`}
-                                                >
-                                                    {usersAtThisEp.length > 0 && (
-                                                        <div className="wp-milestone-users-stack">
-                                                            {usersAtThisEp.map((p) => {
-                                                                const cleanName = cleanUserName(p.guest_name)
-                                                                const isBehind = p.episodes_watched < groupTargetCurrent
-                                                                const isMine = cleanName === userName || (userToken && p.guest_token === userToken)
-                                                                return (
-                                                                    <div
-                                                                        key={p.id}
-                                                                        className={`wp-milestone-user-pin ${isMine ? 'is-mine' : ''} ${isBehind ? 'is-behind' : ''}`}
-                                                                        title={`${cleanName} en Cap ${ep}${isBehind ? ' (Atrasado)' : ' (Al día)'}`}
-                                                                    >
-                                                                        {cleanName.slice(0, 2).toUpperCase()}
-                                                                    </div>
-                                                                )
-                                                            })}
-                                                        </div>
-                                                    )}
-
-                                                    <div
-                                                        className={`wp-milestone-node ${isWatchedByMe ? 'is-watched' : ''} ${isTarget ? 'is-target' : ''} ${isFuture ? 'is-future' : ''}`}
-                                                    >
-                                                        {isWatchedByMe && !isTarget ? <Check size={14} /> : ep}
-                                                    </div>
-
-                                                    <span className="wp-milestone-label">
-                                                        {isTarget ? `🎯 Meta ${ep}` : `Cap ${ep}`}
-                                                    </span>
-                                                </div>
-                                            )
-                                        })}
-                                    </div>
-                                </div>
-
-                                {/* Banner de Sintonía Grupal */}
-                                <div className="d-flex align-items-center justify-content-between p-3 rounded-3" style={{ background: 'var(--wp-surface-3)', border: '1px solid var(--wp-border)' }}>
-                                    <div className="d-flex align-items-center gap-2">
-                                        {currentAnimeCatchup.length > 0 ? (
-                                            <>
-                                                <Clock size={16} className="text-warning flex-shrink-0" />
-                                                <span className="small text-warning">
-                                                    Poniéndose al día con la meta (Cap {groupTargetCurrent}):{' '}
-                                                    <strong>
-                                                        {currentAnimeCatchup.map((c) => `${c.cleanName} (-${c.behind})`).join(', ')}
-                                                    </strong>
-                                                </span>
-                                            </>
+                                <div className="d-flex align-items-center gap-2">
+                                    <span className="small text-secondary">
+                                        {isParticipatingCurrent ? (
+                                            <>Tu avance: <strong>Cap {myWatchedCurrent}</strong> de {totalEpisodesCurrent}</>
                                         ) : (
-                                            <>
-                                                <CheckCircle2 size={16} className="text-success flex-shrink-0" />
-                                                <span className="small text-success fw-semibold">
-                                                    ✨ ¡Todos los participantes están al día con la meta actual!
-                                                </span>
-                                            </>
+                                            <span className="text-secondary opacity-75">No estás participando aún</span>
                                         )}
-                                    </div>
-
-                                    <div className="d-flex align-items-center gap-2">
-                                        <span className="small text-secondary">
-                                            {isParticipatingCurrent ? (
-                                                <>Tu avance: <strong>Cap {myWatchedCurrent}</strong> de {totalEpisodesCurrent}</>
-                                            ) : (
-                                                <span className="text-secondary opacity-75">No estás participando aún</span>
-                                            )}
-                                        </span>
-                                    </div>
+                                    </span>
                                 </div>
                             </div>
                         </div>

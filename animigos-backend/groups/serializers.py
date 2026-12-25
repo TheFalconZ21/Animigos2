@@ -254,6 +254,7 @@ class SharedListWatchingAnimeSerializer(serializers.ModelSerializer):
     participations = SharedListAnimeParticipationSerializer(many=True, read_only=True)
     participants_count = serializers.SerializerMethodField()
     episodes_total = serializers.SerializerMethodField()
+    is_airing = serializers.SerializerMethodField()
 
     class Meta:
         model = SharedListWatchingAnime
@@ -263,6 +264,7 @@ class SharedListWatchingAnimeSerializer(serializers.ModelSerializer):
             'anime',
             'current_episode',
             'episodes_total',
+            'is_airing',
             'is_active',
             'started_at',
             'completed_at',
@@ -273,8 +275,16 @@ class SharedListWatchingAnimeSerializer(serializers.ModelSerializer):
     def get_participants_count(self, obj):
         return obj.participations.filter(is_participating=True).count()
 
+    def get_is_airing(self, obj):
+        st = (getattr(obj.anime, 'status', '') or '').upper()
+        return ('RELEASING' in st) or ('AIRING' in st) or (obj.anime.episodes is None)
+
     def get_episodes_total(self, obj):
-        return obj.anime.episodes or 24
+        base_eps = obj.anime.episodes or 0
+        max_part = max((p.episodes_watched for p in obj.participations.all()), default=0)
+        if self.get_is_airing(obj):
+            return max(base_eps, obj.current_episode or 1, max_part, 1)
+        return max(base_eps or 12, obj.current_episode or 1, max_part)
 
 
 class SharedListSerializer(serializers.ModelSerializer):

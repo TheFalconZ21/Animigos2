@@ -94,6 +94,7 @@ export interface WatchingAnimeItem {
     anime: RoomSelectedAnime
     current_episode: number
     episodes_total: number
+    is_airing?: boolean
     is_active: boolean
     participants_count: number
     participations: WatchingAnimeParticipation[]

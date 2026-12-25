@@ -2515,3 +2515,176 @@
     flex-shrink: 0;
     margin-top: 1px;
 }
+
+
+/* ============================================================
+   CONTROL DE META + LÍNEA DE TIEMPO REACTIVA CON BANDERITA DND
+   ============================================================ */
+.wp-meta-control-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.4rem 0.25rem 0.7rem;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.wp-meta-control-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #e2e2f2;
+    white-space: nowrap;
+}
+
+.wp-meta-number-input {
+    width: 48px !important;
+}
+
+.wp-tl-breadcrumbs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-left: 0.45rem;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.wp-tl-crumb {
+    border: none;
+    background: transparent;
+    color: #9a9ab4;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.08rem 0.28rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.wp-tl-crumb:hover:not(.is-active) {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.wp-tl-crumb.is-active {
+    color: #ffffff;
+    cursor: default;
+}
+
+.wp-timeline-grid-track {
+    position: relative;
+    display: grid;
+    align-items: center;
+    width: 100%;
+    min-width: fit-content;
+    padding: 4.6rem 0.25rem 0.85rem;
+}
+
+.wp-tl-rail-line {
+    position: absolute;
+    top: calc(4.6rem + 18px);
+    height: 4px;
+    background: var(--wp-surface-3);
+    border-radius: 9999px;
+    z-index: 0;
+    transform: translateY(-50%);
+}
+
+/* Banderita animada de Meta que se desliza horizontalmente */
+.wp-tl-flag-anchor {
+    position: absolute;
+    top: 0.35rem;
+    transform: translateX(-50%);
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: left 0.44s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s ease, opacity 0.18s ease;
+    user-select: none;
+}
+
+.wp-tl-flag-anchor.is-draggable {
+    cursor: grab;
+}
+
+.wp-tl-flag-anchor.is-draggable:active,
+.wp-tl-flag-anchor.is-dragging {
+    cursor: grabbing;
+    opacity: 0.75;
+    transform: translateX(-50%) scale(1.06);
+}
+
+.wp-tl-flag-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%);
+    color: #14120b;
+    font-size: 0.69rem;
+    font-weight: 800;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(251, 191, 36, 0.42);
+}
+
+.wp-tl-flag-stem {
+    width: 2px;
+    height: 16px;
+    background: linear-gradient(180deg, #fbbf24 0%, rgba(251, 191, 36, 0.15) 100%);
+}
+
+.wp-tl-node-cell {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    transition: transform 0.18s ease;
+}
+
+.wp-tl-node-cell:hover {
+    transform: translateY(-2px);
+}
+
+.wp-tl-avatars-stack {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 4;
+}
+
+.wp-milestone-user-pin {
+    overflow: hidden;
+}
+
+.wp-milestone-node.is-cluster {
+    width: 44px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 0.76rem;
+    letter-spacing: 0.02em;
+}
+
+.wp-milestone-node.is-partial {
+    background: color-mix(in srgb, var(--wp-acento) 14%, var(--wp-surface-3));
+    border-color: color-mix(in srgb, var(--wp-acento) 55%, transparent);
+    color: #ffffff;
+}
+
+.wp-milestone-node.is-drop-target {
+    border-color: #fbbf24 !important;
+    background: rgba(251, 191, 36, 0.22) !important;
+    color: #fde047 !important;
+    transform: scale(1.18);
+    box-shadow: 0 0 18px rgba(251, 191, 36, 0.55);
+}
