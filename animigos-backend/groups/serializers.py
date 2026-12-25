@@ -283,7 +283,14 @@ class SharedListWatchingAnimeSerializer(serializers.ModelSerializer):
         base_eps = obj.anime.episodes or 0
         max_part = max((p.episodes_watched for p in obj.participations.all()), default=0)
         if self.get_is_airing(obj):
-            return max(base_eps, obj.current_episode or 1, max_part, 1)
+            aired_eps = 0
+            try:
+                from core.services.fuentes_externas import obtener_episodios_emitidos_anime
+                live = obtener_episodios_emitidos_anime(obj.anime.mal_id) or {}
+                aired_eps = int(live.get('aired_episodes') or live.get('episodes') or 0)
+            except Exception:
+                aired_eps = 0
+            return max(aired_eps, base_eps, obj.current_episode or 1, max_part, 1)
         return max(base_eps or 12, obj.current_episode or 1, max_part)
 
 

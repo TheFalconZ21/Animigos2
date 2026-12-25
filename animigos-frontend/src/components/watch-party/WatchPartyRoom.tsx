@@ -1560,32 +1560,50 @@ export const WatchPartyRoom: React.FC = () => {
                                 </div>
                             )}
 
-                            {/* Hero Banner del Anime en Maratón */}
+                            {/* Hero Banner del Anime en Maratón (clic en póster o título para ver ficha completa) */}
                             <div className="wp-marathon-header-banner">
-                                <img
-                                    src={currentWatchingAnime.anime.image_url}
-                                    alt={currentWatchingAnime.anime.title}
-                                    className="wp-marathon-poster-thumb"
-                                />
+                                <button
+                                    type="button"
+                                    className="wp-cand-poster-btn"
+                                    onClick={() =>
+                                        currentWatchingAnime.anime.mal_id &&
+                                        setInspectAnimeMalId(currentWatchingAnime.anime.mal_id)
+                                    }
+                                    title={`Ver ficha completa de ${currentWatchingAnime.anime.title}`}
+                                >
+                                    <img
+                                        src={currentWatchingAnime.anime.image_url}
+                                        alt={currentWatchingAnime.anime.title}
+                                        className="wp-marathon-poster-thumb"
+                                    />
+                                </button>
                                 <div className="wp-marathon-meta-block">
                                     <div className="d-flex align-items-center gap-2 mb-1">
                                         <span className="small text-secondary fw-semibold text-uppercase" style={{ fontSize: '0.72rem', letterSpacing: '0.04em' }}>
                                             Anime en Maratón Grupal
                                         </span>
                                     </div>
-                                    <h2 className="h5 fw-bold text-white mb-1">{currentWatchingAnime.anime.title}</h2>
+                                    <button
+                                        type="button"
+                                        className="wp-cand-title-btn h5 fw-bold mb-1 d-block"
+                                        style={{ fontSize: '1.2rem' }}
+                                        onClick={() =>
+                                            currentWatchingAnime.anime.mal_id &&
+                                            setInspectAnimeMalId(currentWatchingAnime.anime.mal_id)
+                                        }
+                                        title={`Ver ficha completa de ${currentWatchingAnime.anime.title}`}
+                                    >
+                                        {currentWatchingAnime.anime.title}
+                                    </button>
                                     <div className="d-flex align-items-center gap-3 text-secondary small font-mono">
                                         <span className="d-flex align-items-center gap-1 text-warning">
                                             <Star size={13} /> {currentWatchingAnime.anime.score || '8.5'}
                                         </span>
                                         <span>·</span>
-                                        <span>{totalEpisodesCurrent} capítulos estimados</span>
-                                        {airingEpisodesAvailable !== null && (
-                                            <>
-                                                <span>·</span>
-                                                <span className="text-info">🟢 En emisión: {airingEpisodesAvailable} emitidos</span>
-                                            </>
-                                        )}
+                                        <span>
+                                            {totalEpisodesCurrent}{' '}
+                                            {isAiringCurrent ? 'capítulos emitidos' : 'capítulos'}
+                                        </span>
                                     </div>
                                 </div>
 
