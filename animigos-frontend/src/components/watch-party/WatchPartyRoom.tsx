@@ -1238,15 +1238,22 @@ export const WatchPartyRoom: React.FC = () => {
                     </button>
                 </div>
 
-                {/* Feedback Toast de Votación */}
+                {/* Feedback Toast flotante (sin desplazar el layout ni el gráfico) */}
                 {voteFeedback && (
                     <div
-                        className="py-1.5 px-3 rounded-pill text-center mx-auto small fw-bold"
+                        className="py-2 px-3.5 rounded-pill small fw-bold"
                         style={{
-                            background: 'rgba(52, 211, 153, 0.15)',
-                            color: '#34d399',
-                            border: '1px solid rgba(52, 211, 153, 0.3)',
-                            animation: 'wp-fade-in 0.2s ease',
+                            position: 'fixed',
+                            bottom: '24px',
+                            right: '24px',
+                            zIndex: 1090,
+                            pointerEvents: 'none',
+                            background: 'rgba(14, 18, 26, 0.94)',
+                            color: '#6ee7b7',
+                            border: '1px solid rgba(52, 211, 153, 0.42)',
+                            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.55)',
+                            backdropFilter: 'blur(8px)',
+                            animation: 'wp-fade-in 0.18s ease-out',
                         }}
                     >
                         {voteFeedback}
