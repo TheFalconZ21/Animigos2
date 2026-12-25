@@ -64,6 +64,7 @@ import type { ApiAnimeData } from '../../services/userListApi'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import { Dialogo } from '../mi-lista/piezas'
 import { AnimeProfileView } from '../catalogo/AnimeProfileView'
+import { WatchPartyKpiModals, type KpiModalType } from './WatchPartyKpiModals'
 import '../mi-lista/mi-lista.css'
 import './watch-party.css'
 
@@ -112,6 +113,7 @@ export const WatchPartyRoom: React.FC = () => {
 
     // Miembro seleccionado para ver su tarjeta de usuario (popover/modal)
     const [selectedMemberCard, setSelectedMemberCard] = useState<RoomMember | null>(null)
+    const [activeKpiModal, setActiveKpiModal] = useState<KpiModalType>(null)
 
     // Adaptabilidad a series en emisión: episodios emitidos disponibles
     const [airingEpisodesAvailable, setAiringEpisodesAvailable] = useState<number | null>(null)
@@ -1185,28 +1187,25 @@ export const WatchPartyRoom: React.FC = () => {
                     </div>
                 </header>
 
-                {/* 2. Cinta de KPIs: Amigos · Fase · Quórum % · Favorito actual */}
+                {/* 2. Cinta de KPIs interactivos: Animigos · Fase · Quórum % · Favorito actual */}
                 <div className="wp-kpi-strip" role="region" aria-label="Resumen de la lista grupal">
                     <button
                         type="button"
-                        onClick={() => {
-                            if (roomMembers.length > 0) setSelectedMemberCard(roomMembers[0])
-                        }}
+                        onClick={() => setActiveKpiModal('animigos')}
                         className="wp-kpi-pill"
-                        title="Ver integrantes de la sala"
+                        title="Ver todos los animigos de la lista, perfiles y solicitudes de amistad"
                     >
                         <Users size={14} />
-                        <strong>{totalMembers} {totalMembers === 1 ? 'amigo' : 'amigos'}</strong>
+                        <strong>{totalMembers} {totalMembers === 1 ? 'animigo' : 'animigos'}</strong>
                     </button>
 
                     <div className="wp-kpi-divider" />
 
                     <button
                         type="button"
-                        onClick={() => !isDeciding && setRoomTab('sesion')}
+                        onClick={() => setActiveKpiModal('fase')}
                         className={`wp-kpi-pill ${isDeciding ? '' : 'is-success'}`}
-                        title={isDeciding ? 'En fase de votación' : 'Ir a Sesión & Tracker'}
-                        disabled={isDeciding}
+                        title="Ver diagrama del ciclo de votación y tracking"
                     >
                         <Tv size={14} style={{ color: isDeciding ? '#facc15' : '#34d399' }} />
                         <span>Fase:</span>
@@ -1219,9 +1218,9 @@ export const WatchPartyRoom: React.FC = () => {
 
                     <button
                         type="button"
-                        onClick={() => setRoomTab('votacion')}
+                        onClick={() => setActiveKpiModal('quorum')}
                         className="wp-kpi-pill is-success"
-                        title="Porcentaje de votos emitidos"
+                        title="Ver gráfico de participación y desglose de votos"
                     >
                         <Sparkles size={14} />
                         <span>Quórum:</span>
@@ -1232,9 +1231,9 @@ export const WatchPartyRoom: React.FC = () => {
 
                     <button
                         type="button"
-                        onClick={() => setRoomTab('votacion')}
+                        onClick={() => setActiveKpiModal('favorito')}
                         className="wp-kpi-pill is-gold"
-                        title="Ver detalles del anime candidato favorito"
+                        title="Ver por qué es el favorito según el Algoritmo de Felicidad"
                     >
                         <Trophy size={14} />
                         <span>Favorito:</span>
@@ -2694,6 +2693,26 @@ export const WatchPartyRoom: React.FC = () => {
             {/* ==============================================================
                 MODALES Y TARJETA POPOVER DE USUARIO
                ============================================================== */}
+            {/* Modales interactivos de KPIs (Animigos, Fase, Quórum, Favorito) */}
+            <WatchPartyKpiModals
+                activeModal={activeKpiModal}
+                onClose={() => setActiveKpiModal(null)}
+                roomName={room?.name || 'Lista Grupal'}
+                roomMembers={roomMembers}
+                candidates={candidates}
+                isDeciding={isDeciding}
+                quorumPct={quorumPct}
+                currentUserName={userName}
+                currentUserToken={userToken}
+                currentUsername={user?.username}
+                isAuthenticated={Boolean(user)}
+                activeWatchingAnimes={activeWatchingAnimes}
+                isParticipatingCurrent={isParticipatingCurrent}
+                myWatchedCurrent={myWatchedCurrent}
+                onSelectAnime={(malId) => setInspectAnimeMalId(malId)}
+                onGoToTab={(tab) => setRoomTab(tab)}
+            />
+
             {/* Modal Tarjeta de Usuario (Al clickear un icono de usuario en la matriz) */}
             <Dialogo
                 abierto={selectedMemberCard !== null}

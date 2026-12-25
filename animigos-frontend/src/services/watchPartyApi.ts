@@ -60,6 +60,8 @@ export interface RoomMember {
     guest_name: string
     guest_token: string
     avatar_url?: string | null
+    username?: string | null
+    user_id?: number | null
     role: 'owner' | 'member' | 'guest'
     episodes_watched: number
     episodes_behind: number
