@@ -426,20 +426,30 @@ class SharedListViewSet(viewsets.ModelViewSet):
                 watching_entry.is_active = True
                 watching_entry.save(update_fields=['is_active'])
 
-            # Registrar al creador automáticamente como participante
-            owner_member = shared_list.members.filter(role='owner').first()
-            if owner_member:
-                SharedListAnimeParticipation.objects.get_or_create(
-                    watching_anime=watching_entry,
-                    member=owner_member,
-                    defaults={'is_participating': True, 'episodes_watched': 0}
-                )
-                if request.user.is_authenticated:
-                    UserAnimeEntry.objects.get_or_create(
-                        user=request.user,
-                        anime=anime,
-                        defaults={'status': 'viendo', 'episodes_watched': 0}
+            # Registrar automáticamente en tracking al creador y a los miembros que participaron votando.
+            # Quienes NO votaron quedan sin participar inicialmente, pero podrán acceder al anime elegido y sumarse.
+            import urllib.parse
+            room_votes = SharedListVote.objects.filter(candidate__shared_list=shared_list).values_list('voter_id', 'voter_name')
+            voter_tokens = {str(vid).strip() for vid, _ in room_votes if vid}
+            voter_names = {urllib.parse.unquote_plus(str(vname)).strip().lower() for _, vname in room_votes if vname}
+
+            for member in shared_list.members.all():
+                m_token = (member.guest_token or '').strip()
+                m_name = urllib.parse.unquote_plus(member.guest_name or '').strip().lower()
+                did_vote = (m_token and m_token in voter_tokens) or (m_name and m_name in voter_names)
+                if member.role == 'owner' or did_vote:
+                    SharedListAnimeParticipation.objects.get_or_create(
+                        watching_anime=watching_entry,
+                        member=member,
+                        defaults={'is_participating': True, 'episodes_watched': 0}
                     )
+
+            if request.user.is_authenticated:
+                UserAnimeEntry.objects.get_or_create(
+                    user=request.user,
+                    anime=anime,
+                    defaults={'status': 'viendo', 'episodes_watched': 0}
+                )
 
         # Actualizar estado de la sala
         active_animes = shared_list.watching_animes.filter(is_active=True)

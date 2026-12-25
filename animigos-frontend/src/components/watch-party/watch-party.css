@@ -72,11 +72,12 @@
 }
 
 .wp-room-title {
-    font-size: 1.4rem;
+    font-size: 1.75rem;
     font-weight: 800;
     color: var(--wp-text);
     margin: 0;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1106,6 +1107,25 @@
     margin-top: 0.75rem;
 }
 
+.wp-cand-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 1.1rem 0.1rem;
+}
+
+.wp-cand-col-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #8f8fa8;
+}
+
+.wp-cand-col-score {
+    padding-right: 2.3rem;
+}
+
 .wp-cand-card {
     display: flex;
     flex-direction: column;
@@ -1261,21 +1281,21 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.03);
-    color: #9393ad;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: #7d7d96;
     cursor: pointer;
     flex-shrink: 0;
-    transition: all 0.16s ease;
+    transition: color 0.16s ease, transform 0.14s ease;
 }
 
 .wp-cand-delete-btn:hover:not(:disabled) {
-    background: rgba(239, 68, 68, 0.14);
-    border-color: rgba(239, 68, 68, 0.4);
+    background: transparent;
     color: #f87171;
+    transform: scale(1.08);
 }
 
 .wp-members-votes-row {
@@ -1315,6 +1335,7 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1322,6 +1343,15 @@
     font-weight: 800;
     background: rgba(255, 255, 255, 0.1);
     color: #e4e4f4;
+    flex-shrink: 0;
+}
+
+.wp-mini-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    display: block;
 }
 
 .wp-mini-avatar.is-owner {

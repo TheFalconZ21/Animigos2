@@ -283,8 +283,6 @@ export const WatchPartyRoom: React.FC = () => {
 
     // Hook principal de tiempo real para la sala seleccionada
     const {
-        connectionStatus,
-        latencyMs,
         room,
         setRoom,
         chatMessages,
@@ -835,32 +833,26 @@ export const WatchPartyRoom: React.FC = () => {
 
     const totalMembers = roomMembers.length || 1
 
-    // Sintonía y quórum amigables
-    const dispersionDesc = useMemo(() => {
-        if (!candidates.length) return 'Sin votos aún'
-        const dispersions = candidates
-            .map((c) => c.happiness_result?.interest_dispersion ?? 0)
-            .filter((d) => d > 0)
-        const avg = dispersions.length ? dispersions.reduce((a, b) => a + b, 0) / dispersions.length : 0.8
-
-        if (avg <= 1.0) return 'Alta sintonía'
-        if (avg <= 1.8) return 'Gustos divididos'
-        return 'Dispersión alta'
-    }, [candidates])
-
-    const quorumDesc = useMemo(() => {
-        if (!room?.members?.length || !candidates.length) return 'Todo listo'
+    const quorumPct = useMemo(() => {
+        if (!room?.members?.length || !candidates.length) return 0
         const totalExpected = room.members.length * candidates.length
         let totalVotes = 0
         candidates.forEach((c) => {
             totalVotes += c.votes?.length || 0
         })
-        const pct = Math.min(100, Math.round((totalVotes / Math.max(1, totalExpected)) * 100))
-
-        if (pct >= 80) return '100% quórum'
-        if (pct >= 40) return `${pct}% votado`
-        return `${pct}% quórum`
+        return Math.min(100, Math.round((totalVotes / Math.max(1, totalExpected)) * 100))
     }, [room?.members, candidates])
+
+    const handleFinishVoting = () => {
+        if (!topCandidate) return
+        const topTitle = topCandidate.title || (topCandidate as any).anime?.title || 'el anime ganador'
+        const msg =
+            quorumPct < 100
+                ? `El quórum actual es del ${quorumPct}% (aún faltan votos). ¿Terminar la votación y pasar a tracking con "${topTitle}"? Quienes no votaron podrán acceder al anime elegido y sumarse luego.`
+                : `¿Terminar la votación y pasar a tracking con "${topTitle}"?`
+        if (!window.confirm(msg)) return
+        handleToggleWatchingAnime(topCandidate.anime_id)
+    }
 
     const groupTarget = currentWatchingAnime?.current_episode || room?.current_episode || 1
     const totalEpisodes = currentWatchingAnime?.episodes_total || totalEpisodesCurrent || 24
@@ -1108,7 +1100,7 @@ export const WatchPartyRoom: React.FC = () => {
             style={{ '--wp-acento': acento, '--ml-acento': acento } as React.CSSProperties}
         >
             <div className="wp-viewport-room">
-                {/* 1. Cabecera Redondeada y Limpia */}
+                {/* 1. Cabecera Principal Limpia: Volver a Listas + Nombre en grande */}
                 <header className="wp-room-header">
                     <div className="wp-room-header-left">
                         <button
@@ -1125,28 +1117,6 @@ export const WatchPartyRoom: React.FC = () => {
                         </button>
 
                         <h1 className="wp-room-title">{room?.name || 'Lista Grupal'}</h1>
-
-                        <span className="wp-pill-badge is-live">
-                            <Radio size={11} className={connectionStatus === 'connected' ? 'text-success' : 'text-warning'} />
-                            <span>{connectionStatus === 'connected' ? `En vivo (${latencyMs ?? 15}ms)` : 'Reconectando'}</span>
-                        </span>
-
-                        <span
-                            className={`wp-pill-badge ${!isDeciding ? 'is-live' : ''}`}
-                            style={{
-                                background: !isDeciding ? 'rgba(52, 211, 153, 0.12)' : 'rgba(234, 179, 8, 0.12)',
-                                color: !isDeciding ? '#34d399' : '#facc15',
-                                borderColor: !isDeciding ? 'rgba(52, 211, 153, 0.3)' : 'rgba(234, 179, 8, 0.3)',
-                            }}
-                        >
-                            <Tv size={11} />
-                            <span>{isDeciding ? 'Decidiendo' : 'Viendo'}</span>
-                        </span>
-
-                        <span className="wp-pill-badge">
-                            <Users size={12} />
-                            <span>{totalMembers} amigos</span>
-                        </span>
                     </div>
 
                     <div className="wp-room-header-actions">
@@ -1215,8 +1185,51 @@ export const WatchPartyRoom: React.FC = () => {
                     </div>
                 </header>
 
-                {/* 2. Cinta de KPIs Interactivos (Conducen reactivamente a la subvista especializada) */}
+                {/* 2. Cinta de KPIs: Amigos · Fase · Quórum % · Favorito actual */}
                 <div className="wp-kpi-strip" role="region" aria-label="Resumen de la lista grupal">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (roomMembers.length > 0) setSelectedMemberCard(roomMembers[0])
+                        }}
+                        className="wp-kpi-pill"
+                        title="Ver integrantes de la sala"
+                    >
+                        <Users size={14} />
+                        <strong>{totalMembers} {totalMembers === 1 ? 'amigo' : 'amigos'}</strong>
+                    </button>
+
+                    <div className="wp-kpi-divider" />
+
+                    <button
+                        type="button"
+                        onClick={() => !isDeciding && setRoomTab('sesion')}
+                        className={`wp-kpi-pill ${isDeciding ? '' : 'is-success'}`}
+                        title={isDeciding ? 'En fase de votación' : 'Ir a Sesión & Tracker'}
+                        disabled={isDeciding}
+                    >
+                        <Tv size={14} style={{ color: isDeciding ? '#facc15' : '#34d399' }} />
+                        <span>Fase:</span>
+                        <strong style={{ color: isDeciding ? '#facc15' : '#34d399' }}>
+                            {isDeciding ? 'Decidiendo' : 'Viendo'}
+                        </strong>
+                    </button>
+
+                    <div className="wp-kpi-divider" />
+
+                    <button
+                        type="button"
+                        onClick={() => setRoomTab('votacion')}
+                        className="wp-kpi-pill is-success"
+                        title="Porcentaje de votos emitidos"
+                    >
+                        <Sparkles size={14} />
+                        <span>Quórum:</span>
+                        <strong>{quorumPct}%</strong>
+                    </button>
+
+                    <div className="wp-kpi-divider" />
+
                     <button
                         type="button"
                         onClick={() => setRoomTab('votacion')}
@@ -1226,67 +1239,6 @@ export const WatchPartyRoom: React.FC = () => {
                         <Trophy size={14} />
                         <span>Favorito:</span>
                         <strong>{topCandidate ? topCandidate.title : 'Por definir'}</strong>
-                    </button>
-
-                    <div className="wp-kpi-divider" />
-
-                    <button
-                        type="button"
-                        onClick={() => setRoomTab('analisis')}
-                        className="wp-kpi-pill is-accent"
-                        title="Ver matriz de sintonía y dispersión de gustos"
-                    >
-                        <Target size={14} />
-                        <span>Sintonía:</span>
-                        <strong>{dispersionDesc}</strong>
-                    </button>
-
-                    <div className="wp-kpi-divider" />
-
-                    <button
-                        type="button"
-                        onClick={() => setRoomTab('votacion')}
-                        className="wp-kpi-pill is-success"
-                        title="Ver quórum y votos emitidos por usuario"
-                    >
-                        <Sparkles size={14} />
-                        <span>Quórum:</span>
-                        <strong>{quorumDesc}</strong>
-                    </button>
-
-                    <div className="wp-kpi-divider" />
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            if (roomMembers.length > 0) setSelectedMemberCard(roomMembers[0])
-                        }}
-                        className="wp-kpi-pill"
-                        title="Ver tarjeta de integrantes de la sala"
-                    >
-                        <Users size={14} />
-                        <span>Grupo:</span>
-                        <strong>{totalMembers} amigos</strong>
-                    </button>
-
-                    <div className="wp-kpi-divider" />
-
-                    <button
-                        type="button"
-                        onClick={() => !isDeciding && setRoomTab('sesion')}
-                        className={`wp-kpi-pill ${isDeciding ? 'opacity-60' : ''}`}
-                        title={isDeciding ? 'Se habilitará al elegir un anime ganador' : 'Ir a Sesión Tracker para ver avance de maratón'}
-                        disabled={isDeciding}
-                    >
-                        <Tv size={14} style={{ color: '#60a5fa' }} />
-                        <span>{isDeciding ? 'Fase:' : 'Meta de Maratón:'}</span>
-                        <strong>
-                            {isDeciding
-                                ? 'Decidiendo anime'
-                                : currentWatchingAnime
-                                    ? `Capítulo ${groupTargetCurrent} de ${totalEpisodesCurrent}`
-                                    : `${activeWatchingAnimes.length} animes en maratón`}
-                        </strong>
                     </button>
                 </div>
 
@@ -1557,7 +1509,7 @@ export const WatchPartyRoom: React.FC = () => {
                                 </div>
                             )}
 
-                            {/* Banner de Invitación a Participar (si no está participando aún) */}
+                            {/* Banner de Invitación a Sumarse (para quienes no votaron o aún no participan) */}
                             {!isParticipatingCurrent && (
                                 <div
                                     className="p-3 mb-3 rounded-3 d-flex align-items-center justify-content-between flex-wrap gap-2"
@@ -1569,7 +1521,7 @@ export const WatchPartyRoom: React.FC = () => {
                                     <div className="d-flex align-items-center gap-2">
                                         <Sparkles size={16} className="text-warning flex-shrink-0" />
                                         <span className="small text-white">
-                                            <strong>¿Te sumas a ver este anime?</strong> Haz click en "Participar" para sincronizar tus capítulos. Si estás registrado, se añadirá automáticamente a tu lista personal en <em>"Viendo"</em>.
+                                            <strong>Este anime fue elegido por el grupo.</strong> ¿Quieres sumarte al tracking? Al aceptar sincronizarás tus capítulos y se añadirá a tu lista personal en <em>"Viendo"</em>.
                                         </span>
                                     </div>
                                     <button
@@ -1579,7 +1531,7 @@ export const WatchPartyRoom: React.FC = () => {
                                         className="ml-btn ml-btn-acento ml-btn-sm d-flex align-items-center gap-1.5"
                                     >
                                         <Check size={14} />
-                                        <span>Participar en este Anime</span>
+                                        <span>Sumarme a este anime</span>
                                     </button>
                                 </div>
                             )}
@@ -1854,6 +1806,22 @@ export const WatchPartyRoom: React.FC = () => {
                                         <Star size={12} />
                                         <span>Escala 0 – 10</span>
                                     </span>
+                                    {isOwner && isDeciding && candidates.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={handleFinishVoting}
+                                            className="ml-btn ml-btn-sm d-flex align-items-center gap-1.5"
+                                            style={{
+                                                background: 'rgba(52, 211, 153, 0.14)',
+                                                borderColor: 'rgba(52, 211, 153, 0.38)',
+                                                color: '#6ee7b7',
+                                            }}
+                                            title="Cerrar la votación con el favorito actual y pasar a tracking (aunque falten integrantes por votar)"
+                                        >
+                                            <Crown size={13} />
+                                            <span>Terminar votación</span>
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -1889,6 +1857,11 @@ export const WatchPartyRoom: React.FC = () => {
                                 </div>
                             ) : (
                                 <div className="wp-cand-list">
+                                    {/* Cabecera de columnas */}
+                                    <div className="wp-cand-list-header">
+                                        <span className="wp-cand-col-label">Anime</span>
+                                        <span className="wp-cand-col-label wp-cand-col-score">Puntuación</span>
+                                    </div>
                                     {votingCandidates.map((cand, index) => {
                                         const rankNum = realRankById[String(cand.id || cand.anime_id)] ?? index + 1
                                         const happinessScore = cand.happiness_result?.final_score ?? cand.avg_interest ?? 0
@@ -1989,10 +1962,9 @@ export const WatchPartyRoom: React.FC = () => {
                                                         </div>
                                                     </div>
 
-                                                    {/* 2. Tu voto (Ganas 0 a 10, paso entero 1) + Acción */}
+                                                    {/* 2. Tu voto (0 a 10) + Acción */}
                                                     <div className="wp-cand-controls">
                                                         <div className="wp-my-vote-control">
-                                                            <span className="wp-my-vote-label">Tus ganas</span>
                                                             <div className={`wp-score-input-group ${myScoreClass}`}>
                                                                 <button
                                                                     type="button"
@@ -2092,11 +2064,7 @@ export const WatchPartyRoom: React.FC = () => {
                                                                     <Check size={11} />
                                                                     <span>En Maratón</span>
                                                                 </span>
-                                                            ) : (
-                                                                <span className="small text-secondary font-mono" style={{ fontSize: '0.74rem' }}>
-                                                                    Candidato
-                                                                </span>
-                                                            )}
+                                                            ) : null}
                                                             {canRemoveCand && (
                                                                 <button
                                                                     type="button"
@@ -2149,7 +2117,15 @@ export const WatchPartyRoom: React.FC = () => {
                                                                 title={`${m.cleanName}: ${mScore !== null ? `${mScore}/10 ganas` : 'Sin voto aún'}`}
                                                             >
                                                                 <span className={`wp-mini-avatar ${m.role === 'owner' ? 'is-owner' : ''}`}>
-                                                                    {m.cleanName.slice(0, 2).toUpperCase()}
+                                                                    {m.avatar_url ? (
+                                                                        <img
+                                                                            src={resolveMediaUrl(m.avatar_url)}
+                                                                            alt={m.cleanName}
+                                                                            className="wp-mini-avatar-img"
+                                                                        />
+                                                                    ) : (
+                                                                        m.cleanName.slice(0, 2).toUpperCase()
+                                                                    )}
                                                                 </span>
                                                                 <span className="wp-mini-name">{shortName}</span>
                                                                 <span className={`wp-mini-score score-${mClass}`}>
@@ -2729,7 +2705,15 @@ export const WatchPartyRoom: React.FC = () => {
                     <div className="p-4 d-flex flex-column gap-3.5">
                         <div className="wp-user-popover-header">
                             <div className="wp-user-popover-avatar-lg">
-                                {cleanUserName(selectedMemberCard.guest_name).slice(0, 2).toUpperCase()}
+                                {selectedMemberCard.avatar_url ? (
+                                    <img
+                                        src={resolveMediaUrl(selectedMemberCard.avatar_url)}
+                                        alt={cleanUserName(selectedMemberCard.guest_name)}
+                                        className="wp-mini-avatar-img"
+                                    />
+                                ) : (
+                                    cleanUserName(selectedMemberCard.guest_name).slice(0, 2).toUpperCase()
+                                )}
                             </div>
                             <div>
                                 <h3 className="h6 fw-bold text-white mb-0.5">

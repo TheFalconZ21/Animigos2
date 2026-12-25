@@ -1,3 +1,4 @@
+from django.db.models import Q
 from rest_framework import serializers
 from .models import (
     SharedList,
@@ -8,7 +9,76 @@ from .models import (
     SharedListAnimeParticipation,
 )
 from animes.serializers import AnimeSerializer
+from users.models import Profile
 from .services.happiness import calculate_happiness_score
+
+
+def build_member_avatar_map(members) -> dict[str, str]:
+    """Resuelve en lote la URL de avatar de cada SharedListMember a partir de su Profile."""
+    import urllib.parse
+    user_ids: set[int] = set()
+    profile_uuids: set[str] = set()
+    names_lower: set[str] = set()
+
+    parsed_members = []
+    for m in members:
+        token = (getattr(m, 'guest_token', '') or '').strip()
+        clean_name = urllib.parse.unquote_plus(getattr(m, 'guest_name', '') or '').strip()
+        uid = None
+        pid = None
+        if token.startswith('user_'):
+            suffix = token[5:]
+            if suffix.isdigit():
+                uid = int(suffix)
+                user_ids.add(uid)
+            elif len(suffix) >= 32:
+                pid = suffix
+                profile_uuids.add(pid)
+        elif token.isdigit():
+            uid = int(token)
+            user_ids.add(uid)
+        if clean_name:
+            names_lower.add(clean_name.lower())
+        parsed_members.append((m, uid, pid, clean_name.lower()))
+
+    query = Q()
+    if user_ids:
+        query |= Q(user_id__in=user_ids)
+    if profile_uuids:
+        query |= Q(id__in=profile_uuids)
+    if names_lower:
+        for n in names_lower:
+            query |= Q(display_name__iexact=n) | Q(user__username__iexact=n)
+
+    by_user_id: dict[int, str] = {}
+    by_profile_id: dict[str, str] = {}
+    by_name: dict[str, str] = {}
+
+    if query:
+        profiles = Profile.objects.select_related('user').filter(query)
+        for p in profiles:
+            av = (p.avatar_url or '').strip()
+            if not av:
+                continue
+            by_user_id[p.user_id] = av
+            by_profile_id[str(p.id)] = av
+            if p.display_name:
+                by_name[p.display_name.strip().lower()] = av
+            if p.user and p.user.username:
+                by_name[p.user.username.strip().lower()] = av
+
+    result: dict[str, str] = {}
+    for m, uid, pid, lname in parsed_members:
+        av = ''
+        if uid is not None and uid in by_user_id:
+            av = by_user_id[uid]
+        elif pid and pid in by_profile_id:
+            av = by_profile_id[pid]
+        elif lname and lname in by_name:
+            av = by_name[lname]
+        if av:
+            result[str(m.id)] = av
+    return result
 
 class SharedListVoteSerializer(serializers.ModelSerializer):
     class Meta:
@@ -19,12 +89,15 @@ class SharedListVoteSerializer(serializers.ModelSerializer):
 class SharedListMemberSerializer(serializers.ModelSerializer):
     sync_status = serializers.SerializerMethodField()
     episodes_behind = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
 
     class Meta:
         model = SharedListMember
         fields = [
             'id',
             'guest_name',
+            'guest_token',
+            'avatar_url',
             'role',
             'episodes_watched',
             'last_active_at',
@@ -32,6 +105,12 @@ class SharedListMemberSerializer(serializers.ModelSerializer):
             'sync_status',
             'episodes_behind',
         ]
+
+    def get_avatar_url(self, obj):
+        avatar_map = self.context.get('member_avatar_map')
+        if avatar_map is not None:
+            return avatar_map.get(str(obj.id), '')
+        return build_member_avatar_map([obj]).get(str(obj.id), '')
 
     def get_sync_status(self, obj):
         target = obj.shared_list.current_episode
@@ -231,7 +310,9 @@ class SharedListSerializer(serializers.ModelSerializer):
                 continue
             seen.add(dedup_key)
             deduped.append(m)
-        return SharedListMemberSerializer(deduped, many=True).data
+        avatar_map = build_member_avatar_map(deduped)
+        ctx = {**self.context, 'member_avatar_map': avatar_map}
+        return SharedListMemberSerializer(deduped, many=True, context=ctx).data
 
     def get_members_count(self, obj):
         return len(self.get_members(obj))

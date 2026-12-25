@@ -15,6 +15,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from asgiref.sync import sync_to_async
 from django.db.models import Q
 from .models import SharedList, SharedListMember, SharedListCandidate, SharedListVote
+from .serializers import build_member_avatar_map
 from animes.models import Anime
 from .services.happiness import calculate_happiness_score
 
@@ -592,6 +593,7 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
 
         # Ordenar para que 'owner' se procese primero y prevalezca ante duplicados
         raw_members = sorted(room.members.all(), key=lambda x: (0 if x.role == 'owner' else 1, getattr(x, 'joined_at', None)))
+        avatar_map = build_member_avatar_map(raw_members)
         for m in raw_members:
             clean_name = urllib.parse.unquote_plus(m.guest_name).strip()
             dedup_key = clean_name.lower()
@@ -611,6 +613,7 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
                 'id': str(m.id),
                 'guest_name': clean_name,
                 'guest_token': m.guest_token,
+                'avatar_url': avatar_map.get(str(m.id), ''),
                 'role': m.role,
                 'episodes_watched': m.episodes_watched,
                 'episodes_behind': behind,
