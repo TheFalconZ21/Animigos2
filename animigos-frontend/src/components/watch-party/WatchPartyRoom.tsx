@@ -7,7 +7,6 @@ import {
     Share2,
     Check,
     CheckCircle2,
-    Clock,
     ChevronLeft,
     SlidersHorizontal,
     Radio,
@@ -892,18 +891,6 @@ export const WatchPartyRoom: React.FC = () => {
     const groupTarget = currentWatchingAnime?.current_episode || room?.current_episode || 1
     const totalEpisodes = currentWatchingAnime?.episodes_total || totalEpisodesCurrent || 24
 
-    // Miembros que faltan por ponerse al día en el anime activo
-    const currentAnimeCatchup = useMemo(() => {
-        if (!currentWatchingAnime?.participations) return []
-        return currentWatchingAnime.participations
-            .filter((p) => p.is_participating && p.episodes_watched < groupTargetCurrent)
-            .map((p) => ({
-                ...p,
-                cleanName: cleanUserName(p.guest_name),
-                behind: groupTargetCurrent - p.episodes_watched,
-            }))
-    }, [currentWatchingAnime, groupTargetCurrent])
-
     // ==============================================================
     // VISTA 1: DASHBOARD / LOBBY (CUANDO NO HAY SALA SELECCIONADA)
     // ==============================================================
@@ -1585,16 +1572,6 @@ export const WatchPartyRoom: React.FC = () => {
                                         <span className="small text-secondary fw-semibold text-uppercase" style={{ fontSize: '0.72rem', letterSpacing: '0.04em' }}>
                                             Anime en Maratón Grupal
                                         </span>
-                                        <span className="wp-pill-badge is-live" style={{ fontSize: '0.7rem' }}>
-                                            <Tv size={11} />
-                                            <span>Meta actual: Cap {groupTargetCurrent} de {totalEpisodesCurrent}</span>
-                                        </span>
-                                        {isParticipatingCurrent && (
-                                            <span className="wp-pill-badge" style={{ fontSize: '0.7rem', color: '#34d399', borderColor: 'rgba(52, 211, 153, 0.3)' }}>
-                                                <Check size={10} />
-                                                <span>Participando (Cap {myWatchedCurrent})</span>
-                                            </span>
-                                        )}
                                     </div>
                                     <h2 className="h5 fw-bold text-white mb-1">{currentWatchingAnime.anime.title}</h2>
                                     <div className="d-flex align-items-center gap-3 text-secondary small font-mono">
@@ -1733,40 +1710,6 @@ export const WatchPartyRoom: React.FC = () => {
                                     setAiringEpisodesAvailable(next)
                                 }}
                             />
-
-                            {/* Banner de Sintonía Grupal */}
-                            <div className="d-flex align-items-center justify-content-between p-3 rounded-3" style={{ background: 'var(--wp-surface-3)', border: '1px solid var(--wp-border)' }}>
-                                <div className="d-flex align-items-center gap-2">
-                                    {currentAnimeCatchup.length > 0 ? (
-                                        <>
-                                            <Clock size={16} className="text-warning flex-shrink-0" />
-                                            <span className="small text-warning">
-                                                Poniéndose al día con la meta (Cap {groupTargetCurrent}):{' '}
-                                                <strong>
-                                                    {currentAnimeCatchup.map((c) => `${c.cleanName} (-${c.behind})`).join(', ')}
-                                                </strong>
-                                            </span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <CheckCircle2 size={16} className="text-success flex-shrink-0" />
-                                            <span className="small text-success fw-semibold">
-                                                ✨ ¡Todos los participantes están al día con la meta actual!
-                                            </span>
-                                        </>
-                                    )}
-                                </div>
-
-                                <div className="d-flex align-items-center gap-2">
-                                    <span className="small text-secondary">
-                                        {isParticipatingCurrent ? (
-                                            <>Tu avance: <strong>Cap {myWatchedCurrent}</strong> de {totalEpisodesCurrent}</>
-                                        ) : (
-                                            <span className="text-secondary opacity-75">No estás participando aún</span>
-                                        )}
-                                    </span>
-                                </div>
-                            </div>
                         </div>
                     )}
 

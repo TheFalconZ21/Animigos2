@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronRight, Flag, Layers, Plus } from 'lucide-react'
+import { Check, ChevronRight, Layers, Plus } from 'lucide-react'
 import type { RoomMember, WatchingAnimeParticipation } from '../../services/watchPartyApi'
 import { resolveMediaUrl } from '../../utils/mediaUrl'
 
@@ -259,17 +259,16 @@ export const MarathonTimeline: React.FC<MarathonTimelineProps> = ({
         return nodes.findIndex((n) => n.containsTarget)
     }, [nodes])
 
-    // Porcentaje de progreso de la barra conectora dentro de la vista actual
+    // Porcentaje de progreso de la barra conectora: refleja ÚNICAMENTE el avance del usuario actual
     const progressPct = useMemo(() => {
         if (nodes.length <= 1) return 0
-        const maxRef = Math.max(groupTarget, myWatched)
         let reachedIdx = -1
         nodes.forEach((n, idx) => {
-            if (maxRef >= n.start) reachedIdx = idx
+            if (myWatched >= n.start) reachedIdx = idx
         })
         if (reachedIdx <= 0) return 0
         return Math.min(100, (reachedIdx / (nodes.length - 1)) * 100)
-    }, [nodes, groupTarget, myWatched])
+    }, [nodes, myWatched])
 
     const handleNodeClick = (node: TimelineNode) => {
         if (node.kind === 'collective') {
@@ -375,12 +374,7 @@ export const MarathonTimeline: React.FC<MarathonTimelineProps> = ({
                     )}
                 </div>
 
-                <div className="d-flex align-items-center gap-2">
-                    {isOwner && (
-                        <span className="small text-secondary d-none d-md-inline" style={{ fontSize: '0.74rem' }}>
-                            Arrastra la bandera <Flag size={11} className="text-warning d-inline" /> para mover la meta
-                        </span>
-                    )}
+                <div className="d-flex align-items-center gap-2.5 flex-wrap">
                     {isAiring && onAddAiringEpisode && (
                         <button
                             type="button"
@@ -392,10 +386,31 @@ export const MarathonTimeline: React.FC<MarathonTimelineProps> = ({
                             <span>+ Cap emitido</span>
                         </button>
                     )}
+
+                    {/* Resumen compacto de estado personal en la esquina superior derecha */}
+                    <div className="wp-tl-status-callout">
+                        <div className="wp-tl-status-line">
+                            <span>VAS EN EL CAP</span>{' '}
+                            <strong className={myWatched < groupTarget ? 'is-behind' : 'is-ok'}>
+                                {myWatched}
+                            </strong>
+                        </div>
+                        <div className="wp-tl-status-line">
+                            {groupTarget > myWatched ? (
+                                <>
+                                    <span>TE {groupTarget - myWatched === 1 ? 'FALTA' : 'FALTAN'}</span>{' '}
+                                    <strong className="is-behind">{groupTarget - myWatched}</strong>{' '}
+                                    <span>{groupTarget - myWatched === 1 ? 'CAP' : 'CAPS'} PARA ESTAR AL DÍA</span>
+                                </>
+                            ) : (
+                                <strong className="is-ok">¡ESTÁS AL DÍA CON LA META!</strong>
+                            )}
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            {/* Riel interactivo con bandera animada y drag-and-drop */}
+            {/* Riel interactivo con bandera roja animada y drag-and-drop */}
             <div className="wp-timeline-scroll">
                 <div
                     className={`wp-timeline-grid-track ${isDraggingFlag ? 'is-dragging' : ''}`}
@@ -403,7 +418,7 @@ export const MarathonTimeline: React.FC<MarathonTimelineProps> = ({
                         gridTemplateColumns: `repeat(${nodes.length}, minmax(58px, 1fr))`,
                     }}
                 >
-                    {/* Línea horizontal de conexión y progreso */}
+                    {/* Línea horizontal de conexión y progreso del usuario */}
                     {nodes.length > 1 && (
                         <div
                             className="wp-tl-rail-line"
@@ -413,13 +428,13 @@ export const MarathonTimeline: React.FC<MarathonTimelineProps> = ({
                             }}
                         >
                             <div
-                                className="wp-timeline-line-progress"
+                                className="wp-timeline-line-progress is-user-only"
                                 style={{ width: `${progressPct}%` }}
                             />
                         </div>
                     )}
 
-                    {/* Banderita animada de Meta (se desliza suavemente al cambiar el input o arrastrar) */}
+                    {/* Banderita roja clara animada de Meta (se desliza suavemente y es arrastrable) */}
                     {flagNodeIndex >= 0 && (
                         <div
                             className={`wp-tl-flag-anchor ${isOwner ? 'is-draggable' : ''} ${isDraggingFlag ? 'is-dragging' : ''}`}
@@ -439,15 +454,30 @@ export const MarathonTimeline: React.FC<MarathonTimelineProps> = ({
                             }}
                             title={
                                 isOwner
-                                    ? `Meta actual: Cap ${groupTarget} (arrastra a otro nodo para moverla)`
+                                    ? `Meta actual: Cap ${groupTarget} (arrastra la bandera a otro capítulo para moverla)`
                                     : `Meta actual del grupo: Cap ${groupTarget}`
                             }
                         >
-                            <span className="wp-tl-flag-pill">
-                                <Flag size={11} fill="currentColor" />
-                                <span>Meta {groupTarget}</span>
-                            </span>
-                            <span className="wp-tl-flag-stem" />
+                            <svg
+                                width="32"
+                                height="34"
+                                viewBox="0 0 32 34"
+                                fill="none"
+                                className="wp-tl-red-flag-svg"
+                                aria-label={`Meta capítulo ${groupTarget}`}
+                            >
+                                <line x1="7" y1="3" x2="7" y2="33" stroke="#e2e8f0" strokeWidth="2" strokeLinecap="round" />
+                                <circle cx="7" cy="3" r="1.8" fill="#f8fafc" />
+                                <path
+                                    d="M8 4.2 L29 10.2 L8 17.2 Z"
+                                    fill="#ef4444"
+                                />
+                                <path
+                                    d="M8 4.2 L29 10.2 L8 11.2 Z"
+                                    fill="#f87171"
+                                    fillOpacity="0.45"
+                                />
+                            </svg>
                         </div>
                     )}
 
