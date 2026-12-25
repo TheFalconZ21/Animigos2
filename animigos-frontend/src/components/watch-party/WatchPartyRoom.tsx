@@ -2269,7 +2269,7 @@ export const WatchPartyRoom: React.FC = () => {
                                                             <button
                                                                 key={item.cand.id}
                                                                 type="button"
-                                                                className={`wp-plot-node ${isLeader ? 'is-leader' : ''} ${isSelected ? 'is-selected' : ''}`}
+                                                                className={`wp-plot-node is-quad-${item.quadClass} ${isLeader ? 'is-leader' : ''} ${isSelected ? 'is-selected' : ''}`}
                                                                 style={{
                                                                     left: `${item.xPct}%`,
                                                                     top: `${item.yPct}%`,
@@ -2353,13 +2353,13 @@ export const WatchPartyRoom: React.FC = () => {
 
                                                     <div className="wp-inspector-metric">
                                                         <div className="d-flex justify-content-between small mb-1">
-                                                            <span className="text-secondary">Sintonía grupal</span>
-                                                            <strong className="text-white font-mono">{Number(activeNode.happiness).toFixed(0)}%</strong>
+                                                            <span className="text-secondary">Índice de Felicidad</span>
+                                                            <strong className="text-white font-mono">{Number(activeNode.happiness).toFixed(1)} / 10</strong>
                                                         </div>
                                                         <div className="wp-inspector-bar">
                                                             <div
                                                                 className="wp-inspector-bar-fill is-harmony"
-                                                                style={{ width: `${Math.max(4, Math.min(100, Number(activeNode.happiness)))}%` }}
+                                                                style={{ width: `${Math.max(4, Math.min(100, Number(activeNode.happiness) * 10))}%` }}
                                                             />
                                                         </div>
                                                     </div>

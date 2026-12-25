@@ -1907,53 +1907,121 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0;
+    padding: 8px;
     border: none;
     background: transparent;
     cursor: pointer;
     z-index: 3;
     transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1),
         top 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        z-index 0s linear 0.15s;
+}
+
+.wp-plot-node.is-leader {
+    z-index: 5;
+}
+
+.wp-plot-node.is-selected {
+    z-index: 7;
 }
 
 .wp-plot-node:hover,
-.wp-plot-node.is-selected {
-    transform: translate(-50%, -50%) scale(1.12);
-    z-index: 12;
+.wp-plot-node:focus-visible {
+    z-index: 40;
+    outline: none;
+    transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        top 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        z-index 0s linear 0s;
 }
 
+/* En reposo: punto limpio con color de cuadrante (0 solapamiento entre muchos animes) */
 .wp-plot-node-frame {
     position: relative;
-    border-radius: 8px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #a78bfa;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+    overflow: visible;
+    transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.22s ease,
+        box-shadow 0.24s ease,
+        background 0.22s ease;
+}
+
+.wp-plot-node.is-quad-winner .wp-plot-node-frame {
+    background: #34d399;
+    box-shadow: 0 0 12px rgba(52, 211, 153, 0.55);
+}
+
+.wp-plot-node.is-quad-divided .wp-plot-node-frame {
+    background: #fbbf24;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.5);
+}
+
+.wp-plot-node.is-quad-safe .wp-plot-node-frame {
+    background: #38bdf8;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+
+.wp-plot-node.is-quad-low .wp-plot-node-frame {
+    background: #94a3b8;
+    box-shadow: 0 0 10px rgba(148, 163, 184, 0.35);
+}
+
+.wp-plot-node.is-leader .wp-plot-node-frame {
+    width: 20px;
+    height: 20px;
+    background: #facc15;
+    border-color: #fef08a;
+    box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.26), 0 0 16px rgba(250, 204, 21, 0.65);
+}
+
+.wp-plot-node.is-selected .wp-plot-node-frame {
+    box-shadow: 0 0 0 5px rgba(167, 139, 250, 0.38), 0 0 14px rgba(167, 139, 250, 0.65);
+}
+
+/* Al pasar el mouse: el punto se transforma suavemente en el póster completo */
+.wp-plot-node:hover .wp-plot-node-frame,
+.wp-plot-node:focus-visible .wp-plot-node-frame {
+    width: 54px;
+    height: 76px;
+    border-radius: 9px;
+    background: #141420;
+    border-color: var(--theme-acento, #a78bfa);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.85), 0 0 0 3px rgba(167, 139, 250, 0.32);
+}
+
+.wp-plot-node.is-leader:hover .wp-plot-node-frame,
+.wp-plot-node.is-leader:focus-visible .wp-plot-node-frame {
+    border-color: #facc15;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.85), 0 0 0 3px rgba(250, 204, 21, 0.35);
 }
 
 .wp-plot-node-img {
-    width: 42px;
-    height: 58px;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
-    border-radius: 8px;
-    border: 2px solid rgba(255, 255, 255, 0.38);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
+    border-radius: inherit;
     display: block;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    opacity: 0;
+    transform: scale(0.75);
+    transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.wp-plot-node.is-leader .wp-plot-node-img {
-    border-color: #facc15;
-    box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.24), 0 8px 20px rgba(0, 0, 0, 0.72);
-}
-
-.wp-plot-node.is-selected .wp-plot-node-img {
-    border-color: var(--theme-acento, #a78bfa);
-    box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.3), 0 10px 24px rgba(0, 0, 0, 0.78);
+.wp-plot-node:hover .wp-plot-node-img,
+.wp-plot-node:focus-visible .wp-plot-node-img {
+    opacity: 1;
+    transform: scale(1);
 }
 
 .wp-plot-rank-dot {
     position: absolute;
-    top: -8px;
-    right: -8px;
+    top: -9px;
+    right: -9px;
     min-width: 20px;
     height: 20px;
     padding: 0 4px;
@@ -1966,6 +2034,16 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    opacity: 0;
+    transform: scale(0.5);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wp-plot-node:hover .wp-plot-rank-dot,
+.wp-plot-node:focus-visible .wp-plot-rank-dot {
+    opacity: 1;
+    transform: scale(1);
 }
 
 .wp-plot-rank-dot.is-leader {
@@ -1975,17 +2053,31 @@
 }
 
 .wp-plot-node-label {
-    max-width: 92px;
-    padding: 0.1rem 0.42rem;
+    position: absolute;
+    top: calc(100% - 3px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-4px) scale(0.88);
+    max-width: 118px;
+    padding: 0.14rem 0.5rem;
     border-radius: 999px;
-    background: rgba(10, 10, 18, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(10, 10, 18, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     color: #f4f4fa;
-    font-size: 0.68rem;
+    font-size: 0.7rem;
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    opacity: 0;
+    pointer-events: none;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
+    transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wp-plot-node:hover .wp-plot-node-label,
+.wp-plot-node:focus-visible .wp-plot-node-label {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
 }
 
 /* Panel lateral Inspector (nunca tapa nada del gráfico) */
