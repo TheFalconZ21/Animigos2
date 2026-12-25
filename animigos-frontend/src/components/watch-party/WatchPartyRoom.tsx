@@ -123,6 +123,9 @@ export const WatchPartyRoom: React.FC = () => {
 
     const [showNominateModal, setShowNominateModal] = useState(false)
     const [nominateSearch, setNominateSearch] = useState('')
+    const [nominateError, setNominateError] = useState<string | null>(null)
+    const [isNominatingId, setIsNominatingId] = useState<number | null>(null)
+    const [expandedVoteCards, setExpandedVoteCards] = useState<Record<string, boolean>>({})
 
     // Modal de Ajustes (reemplaza modal de criterios suelto)
     const [showSettingsModal, setShowSettingsModal] = useState(false)
@@ -234,17 +237,23 @@ export const WatchPartyRoom: React.FC = () => {
         setSearchCodeError(null)
 
         try {
-            const joined = await joinRoomApi(cleanCode, userName, userToken)
-            if (joined) {
-                setSelectedRoomId(joined.id)
-                navigate(`/sala/${joined.invite_code}`)
-                setSearchCodeInput('')
-                loadRooms()
-            } else {
+            const found = await fetchRoomByCode(cleanCode)
+            if (!found || !found.id) {
                 setSearchCodeError('No encontramos una lista grupal con ese código.')
+                return
             }
+            const joined = await joinRoomApi(found.id, userName, userToken)
+            const targetId = joined?.id || found.id
+            const targetCode = joined?.invite_code || found.invite_code || cleanCode
+            setSelectedRoomId(targetId)
+            if (joined?.id) {
+                setRoom(joined)
+            }
+            navigate(`/sala/${targetCode}`)
+            setSearchCodeInput('')
+            loadRooms()
         } catch (err: any) {
-            setSearchCodeError(err.message || 'Código de lista inválido o no encontrado.')
+            setSearchCodeError(err?.message || 'Código de lista inválido o no encontrado.')
         } finally {
             setIsSearchingCode(false)
         }
@@ -455,21 +464,32 @@ export const WatchPartyRoom: React.FC = () => {
     const { data: catalogResults = [], isLoading: isSearchingCatalog } = useCatalogSearch(nominateSearch)
 
     const handleNominateAnime = async (animeId: number) => {
+        setNominateError(null)
+        setIsNominatingId(animeId)
         try {
             await nominateCandidate(animeId)
             setShowNominateModal(false)
             setNominateSearch('')
-        } catch (e) {
-            console.error('Error al postular anime:', e)
+            setVoteFeedback('¡Anime postulado a la sala!')
+            setTimeout(() => setVoteFeedback(null), 2400)
+        } catch (e: any) {
+            setNominateError(e?.message || 'No se pudo postular este anime.')
+        } finally {
+            setIsNominatingId(null)
         }
     }
 
-    const handleVoteScoreChange = (candidateId: string, score: number) => {
-        const clamped = Math.round(Math.max(0, Math.min(10, score)) * 10) / 10
+    const handleVoteScoreChange = async (candidateId: string, score: number) => {
+        const clamped = Math.max(0, Math.min(10, Math.round(score)))
         setLocalVotes((prev) => ({ ...prev, [candidateId]: clamped }))
-        voteCandidate(candidateId, clamped)
-        setVoteFeedback(`¡Nota ${clamped.toFixed(1)} guardada!`)
-        setTimeout(() => setVoteFeedback(null), 2000)
+        try {
+            await voteCandidate(candidateId, clamped)
+            setVoteFeedback(`¡Ganas ${clamped}/10 guardadas!`)
+            setTimeout(() => setVoteFeedback(null), 2000)
+        } catch (err: any) {
+            setVoteFeedback(err?.message || 'Error al guardar tu voto.')
+            setTimeout(() => setVoteFeedback(null), 2600)
+        }
     }
 
     const handleCommitDraftVote = (candidateId: string, raw: string) => {
@@ -482,12 +502,12 @@ export const WatchPartyRoom: React.FC = () => {
         if (!normalized) return
         const parsed = parseFloat(normalized)
         if (Number.isNaN(parsed)) return
-        handleVoteScoreChange(candidateId, parsed)
+        handleVoteScoreChange(candidateId, Math.round(parsed))
     }
 
     const handleStepVote = (candidateId: string, current: number | null, delta: number) => {
-        const base = current ?? 5
-        const nextVal = Math.round(Math.max(0, Math.min(10, base + delta)) * 10) / 10
+        const base = current !== null ? Math.round(current) : 5
+        const nextVal = Math.max(0, Math.min(10, base + delta))
         setDraftVotes((prev) => {
             const next = { ...prev }
             delete next[candidateId]
@@ -1650,23 +1670,34 @@ export const WatchPartyRoom: React.FC = () => {
                     )}
 
                     {/* ==============================================================
-                        SUB-VISTA 2: VOTACIÓN DE ANIMES (TABLA FILAS POR ANIME Y COLUMNAS POR USUARIO)
+                        SUB-VISTA 2: VOTACIÓN DE ANIMES (TARJETAS ESCALABLES SIN SCROLL HORIZONTAL)
                        ============================================================== */}
                     {roomTab === 'votacion' && (
                         <div className="wp-voting-matrix-card">
                             <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
                                 <div>
-                                    <h3 className="h6 fw-bold text-white mb-0.5">Matriz Comparativa de Votos</h3>
+                                    <h3 className="h6 fw-bold text-white mb-0.5">Votación de Animes</h3>
                                     <p className="small text-secondary mb-0">
-                                        Ingresa tu nota numérica del 0 al 10 en tu columna. Haz click en cualquier integrante para ver su tarjeta.
+                                        Califica tus ganas del 0 al 10 en cada candidato. Haz clic en cualquier integrante para ver su tarjeta.
                                     </p>
                                 </div>
 
-                                <div className="d-flex align-items-center gap-2">
+                                <div className="d-flex align-items-center gap-2 flex-wrap">
                                     <span className="wp-scale-hint-pill">
                                         <Star size={12} />
                                         <span>Escala 0 – 10</span>
                                     </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setNominateError(null)
+                                            setShowNominateModal(true)
+                                        }}
+                                        className="ml-btn ml-btn-acento ml-btn-sm d-flex align-items-center gap-1.5"
+                                    >
+                                        <Plus size={14} />
+                                        <span>Postular Anime</span>
+                                    </button>
                                 </div>
                             </div>
 
@@ -1679,7 +1710,10 @@ export const WatchPartyRoom: React.FC = () => {
                                     <p className="text-secondary mb-3">Aún no hay animes postulados en esta lista grupal.</p>
                                     <button
                                         type="button"
-                                        onClick={() => setShowNominateModal(true)}
+                                        onClick={() => {
+                                            setNominateError(null)
+                                            setShowNominateModal(true)
+                                        }}
                                         className="ml-btn ml-btn-acento d-flex align-items-center gap-1.5 mx-auto"
                                     >
                                         <Plus size={15} />
@@ -1687,259 +1721,257 @@ export const WatchPartyRoom: React.FC = () => {
                                     </button>
                                 </div>
                             ) : (
-                                <div className="wp-matrix-table-wrap">
-                                    <table className="wp-matrix-table">
-                                        <thead>
-                                            <tr>
-                                                <th style={{ width: '48px', textAlign: 'center' }}>#</th>
-                                                <th>Anime Candidato</th>
-                                                {/* Columna por cada Usuario de la sala */}
-                                                {roomMembers.map((m) => {
-                                                    const isMeHeader = m.cleanName === userName
-                                                    const shortLabel = isMeHeader
-                                                        ? 'Tú'
-                                                        : m.cleanName.split(/\s+/)[0].slice(0, 10)
-                                                    return (
-                                                        <th key={m.id} style={{ minWidth: '122px', textAlign: 'center' }}>
+                                <div className="wp-cand-list">
+                                    {candidates.map((cand, index) => {
+                                        const rankNum = index + 1
+                                        const happinessScore = cand.happiness_result?.final_score ?? cand.avg_interest ?? 0
+                                        const dispersion = cand.happiness_result?.interest_dispersion ?? 0.8
+                                        const isPolarized = dispersion >= 2.0
+                                        const isConsensusWinner = rankNum === 1 && !isPolarized
+                                        const isWatchingCand = activeWatchingAnimes.some(
+                                            (w) => w.anime_id === cand.anime_id
+                                        )
+
+                                        const myVoteObj = cand.votes?.find(
+                                            (v) =>
+                                                v.voter_id === userToken ||
+                                                cleanUserName(v.voter_name || (v as any).guest_name) === userName
+                                        )
+                                        const myScore: number | null =
+                                            localVotes[cand.id] !== undefined
+                                                ? Math.round(localVotes[cand.id])
+                                                : myVoteObj?.interest_score !== undefined
+                                                    ? Math.round(myVoteObj.interest_score)
+                                                    : null
+                                        const myScoreClass =
+                                            myScore === null
+                                                ? 'none'
+                                                : myScore >= 8
+                                                    ? 'high'
+                                                    : myScore >= 6
+                                                        ? 'mid'
+                                                        : 'low'
+
+                                        const maxVisibleMembers = 10
+                                        const isExpanded = Boolean(expandedVoteCards[cand.id])
+                                        const visibleMembers = isExpanded
+                                            ? roomMembers
+                                            : roomMembers.slice(0, maxVisibleMembers)
+                                        const hiddenCount = Math.max(0, roomMembers.length - visibleMembers.length)
+                                        const votedCount = roomMembers.filter((m) =>
+                                            cand.votes?.some(
+                                                (v) =>
+                                                    v.voter_id === m.guest_token ||
+                                                    cleanUserName(v.voter_name || (v as any).guest_name) === m.cleanName
+                                            )
+                                        ).length
+
+                                        return (
+                                            <div key={cand.id} className={`wp-cand-card ${isConsensusWinner ? 'is-leader' : ''}`}>
+                                                <div className="wp-cand-main">
+                                                    {/* 1. Puesto + Póster + Info */}
+                                                    <div className="wp-cand-identity">
+                                                        <div className="wp-cand-rank">
+                                                            {rankNum === 1 ? (
+                                                                <Crown size={18} className="text-warning" />
+                                                            ) : (
+                                                                <span>#{rankNum}</span>
+                                                            )}
+                                                        </div>
+                                                        <img
+                                                            src={cand.image_url}
+                                                            alt={cand.title}
+                                                            className="wp-cand-poster"
+                                                        />
+                                                        <div className="wp-cand-meta">
+                                                            <strong className="wp-cand-title">{cand.title}</strong>
+                                                            <span className="wp-cand-sub">
+                                                                ★ {cand.score || '8.5'} · {cand.episodes || 24} eps · por {cleanUserName(cand.suggested_by)}
+                                                            </span>
+                                                            <div className="wp-cand-badges">
+                                                                <span className={`wp-pill-badge ${isConsensusWinner ? 'is-live' : ''}`} style={{ fontSize: '0.7rem', padding: '0.14rem 0.52rem' }}>
+                                                                    {Number(happinessScore).toFixed(0)}% · {isConsensusWinner ? '👑 Favorito' : isPolarized ? '⚡ Dividido' : 'En sintonía'}
+                                                                </span>
+                                                                <span className="wp-cand-quorum-text">
+                                                                    {votedCount}/{roomMembers.length} votos
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* 2. Tu voto (Ganas 0 a 10, paso entero 1) + Acción */}
+                                                    <div className="wp-cand-controls">
+                                                        <div className="wp-my-vote-control">
+                                                            <span className="wp-my-vote-label">Tus ganas</span>
+                                                            <div className={`wp-score-input-group ${myScoreClass}`}>
+                                                                <button
+                                                                    type="button"
+                                                                    className="wp-score-step-btn"
+                                                                    onClick={() => handleStepVote(cand.id, myScore, -1)}
+                                                                    disabled={myScore !== null && myScore <= 0}
+                                                                    aria-label="Disminuir ganas en 1"
+                                                                    title="-1"
+                                                                >
+                                                                    <Minus size={12} />
+                                                                </button>
+                                                                <input
+                                                                    type="number"
+                                                                    min={0}
+                                                                    max={10}
+                                                                    step={1}
+                                                                    inputMode="numeric"
+                                                                    placeholder="—"
+                                                                    value={
+                                                                        draftVotes[cand.id] !== undefined
+                                                                            ? draftVotes[cand.id]
+                                                                            : myScore !== null
+                                                                                ? String(myScore)
+                                                                                : ''
+                                                                    }
+                                                                    onChange={(e) => {
+                                                                        const val = e.target.value
+                                                                        if (val === '' || /^\d{0,2}$/.test(val)) {
+                                                                            setDraftVotes((prev) => ({ ...prev, [cand.id]: val }))
+                                                                        }
+                                                                    }}
+                                                                    onBlur={(e) => handleCommitDraftVote(cand.id, e.target.value)}
+                                                                    onKeyDown={(e) => {
+                                                                        if (e.key === 'Enter') {
+                                                                            e.currentTarget.blur()
+                                                                        } else if (e.key === 'Escape') {
+                                                                            setDraftVotes((prev) => {
+                                                                                const next = { ...prev }
+                                                                                delete next[cand.id]
+                                                                                return next
+                                                                            })
+                                                                            e.currentTarget.blur()
+                                                                        }
+                                                                    }}
+                                                                    className="wp-score-number-input"
+                                                                    aria-label={`Tus ganas para ${cand.title} (0 a 10)`}
+                                                                />
+                                                                <button
+                                                                    type="button"
+                                                                    className="wp-score-step-btn"
+                                                                    onClick={() => handleStepVote(cand.id, myScore, 1)}
+                                                                    disabled={myScore !== null && myScore >= 10}
+                                                                    aria-label="Aumentar ganas en 1"
+                                                                    title="+1"
+                                                                >
+                                                                    <Plus size={12} />
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="wp-cand-action">
+                                                            {isOwner ? (
+                                                                isWatchingCand ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleToggleWatchingAnime(cand.anime_id)}
+                                                                        className="ml-btn ml-btn-sm d-flex align-items-center gap-1.5"
+                                                                        style={{
+                                                                            background: 'rgba(52, 211, 153, 0.15)',
+                                                                            borderColor: 'rgba(52, 211, 153, 0.4)',
+                                                                            color: '#34d399',
+                                                                            fontSize: '0.78rem',
+                                                                        }}
+                                                                    >
+                                                                        <Check size={12} />
+                                                                        <span>Viendo (Quitar)</span>
+                                                                    </button>
+                                                                ) : (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleToggleWatchingAnime(cand.anime_id)}
+                                                                        className="ml-btn ml-btn-acento ml-btn-sm d-flex align-items-center gap-1.5"
+                                                                        style={{ fontSize: '0.78rem' }}
+                                                                    >
+                                                                        <Crown size={12} />
+                                                                        <span>Elegir para Ver</span>
+                                                                    </button>
+                                                                )
+                                                            ) : isWatchingCand ? (
+                                                                <span className="wp-pill-badge is-live" style={{ fontSize: '0.74rem', padding: '0.24rem 0.6rem' }}>
+                                                                    <Check size={11} />
+                                                                    <span>En Maratón</span>
+                                                                </span>
+                                                            ) : (
+                                                                <span className="small text-secondary font-mono" style={{ fontSize: '0.74rem' }}>
+                                                                    Candidato
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* 3. Votos de todos los integrantes en grid envolvente (0 scroll lateral) */}
+                                                <div className="wp-members-votes-row">
+                                                    {visibleMembers.map((m) => {
+                                                        const isMe = m.cleanName === userName
+                                                        const memberVote = cand.votes?.find(
+                                                            (v) =>
+                                                                v.voter_id === m.guest_token ||
+                                                                cleanUserName(v.voter_name || (v as any).guest_name) === m.cleanName
+                                                        )
+                                                        const mScore = isMe
+                                                            ? myScore
+                                                            : memberVote?.interest_score !== undefined
+                                                                ? Math.round(memberVote.interest_score)
+                                                                : null
+                                                        const mClass =
+                                                            mScore === null
+                                                                ? 'none'
+                                                                : mScore >= 8
+                                                                    ? 'high'
+                                                                    : mScore >= 6
+                                                                        ? 'mid'
+                                                                        : 'low'
+                                                        const shortName = isMe ? 'Tú' : m.cleanName.split(/\s+/)[0].slice(0, 12)
+                                                        return (
                                                             <button
+                                                                key={m.id}
                                                                 type="button"
                                                                 onClick={() => setSelectedMemberCard(m)}
-                                                                className={`wp-user-th-btn ${isMeHeader ? 'is-me' : ''}`}
-                                                                title={`Click para ver perfil de ${m.cleanName} (${m.role})`}
+                                                                className={`wp-member-vote-pill ${isMe ? 'is-me' : ''} score-${mClass}`}
+                                                                title={`${m.cleanName}: ${mScore !== null ? `${mScore}/10 ganas` : 'Sin voto aún'}`}
                                                             >
-                                                                <div className={`wp-user-avatar-circle ${m.role === 'owner' ? 'is-owner' : ''}`}>
+                                                                <span className={`wp-mini-avatar ${m.role === 'owner' ? 'is-owner' : ''}`}>
                                                                     {m.cleanName.slice(0, 2).toUpperCase()}
-                                                                </div>
-                                                                <span className={`wp-user-th-name ${isMeHeader ? 'is-me' : ''}`}>
-                                                                    {shortLabel}
+                                                                </span>
+                                                                <span className="wp-mini-name">{shortName}</span>
+                                                                <span className={`wp-mini-score score-${mClass}`}>
+                                                                    {mScore !== null ? mScore : '—'}
                                                                 </span>
                                                             </button>
-                                                        </th>
-                                                    )
-                                                })}
-                                                <th style={{ width: '130px', textAlign: 'center' }}>Sintonía</th>
-                                                <th style={{ width: '150px', textAlign: 'right' }}>Acción</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {candidates.map((cand, index) => {
-                                                const rankNum = index + 1
-                                                const happinessScore = cand.happiness_result?.final_score ?? cand.avg_interest ?? 10
-                                                const dispersion = cand.happiness_result?.interest_dispersion ?? 0.8
-                                                const isPolarized = dispersion >= 2.0
-                                                const isConsensusWinner = rankNum === 1 && !isPolarized
-
-                                                return (
-                                                    <tr key={cand.id}>
-                                                        {/* 1. Ranking */}
-                                                        <td style={{ textAlign: 'center' }}>
-                                                            {rankNum === 1 ? (
-                                                                <Crown size={18} className="text-warning mx-auto" />
-                                                            ) : (
-                                                                <span className="font-mono text-secondary fw-bold">#{rankNum}</span>
-                                                            )}
-                                                        </td>
-
-                                                        {/* 2. Anime */}
-                                                        <td>
-                                                            <div className="d-flex align-items-center gap-3">
-                                                                <img
-                                                                    src={cand.image_url}
-                                                                    alt={cand.title}
-                                                                    style={{
-                                                                        width: '42px',
-                                                                        height: '60px',
-                                                                        objectFit: 'cover',
-                                                                        borderRadius: '8px',
-                                                                        border: '1px solid var(--wp-border)',
-                                                                        flexShrink: 0,
-                                                                    }}
-                                                                />
-                                                                <div className="overflow-hidden">
-                                                                    <strong className="d-block text-white text-truncate" style={{ maxWidth: '280px' }}>
-                                                                        {cand.title}
-                                                                    </strong>
-                                                                    <span className="small text-secondary font-mono d-block" style={{ fontSize: '0.75rem' }}>
-                                                                        ★ {cand.score || '8.5'} · {cand.episodes || 24} eps · por {cleanUserName(cand.suggested_by)}
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                        </td>
-
-                                                        {/* 3. Columna con la nota para cada usuario */}
-                                                        {roomMembers.map((m) => {
-                                                            const isMe = m.cleanName === userName
-                                                            // Buscar voto de este usuario
-                                                            const userVote = cand.votes?.find(
-                                                                (v) => cleanUserName(v.voter_name || (v as any).guest_name) === m.cleanName
-                                                            )
-                                                            const score = isMe
-                                                                ? (localVotes[cand.id] ?? userVote?.interest_score ?? null)
-                                                                : userVote?.interest_score ?? null
-
-                                                            const scoreClass =
-                                                                score === null
-                                                                    ? 'none'
-                                                                    : score >= 8
-                                                                        ? 'high'
-                                                                        : score >= 6
-                                                                            ? 'mid'
-                                                                            : 'low'
-
-                                                            return (
-                                                                <td key={m.id} className="wp-vote-score-cell">
-                                                                    {isMe ? (
-                                                                        <div className={`wp-score-input-group ${scoreClass}`}>
-                                                                            <button
-                                                                                type="button"
-                                                                                className="wp-score-step-btn"
-                                                                                onClick={() => handleStepVote(cand.id, score, -0.5)}
-                                                                                disabled={score !== null && score <= 0}
-                                                                                aria-label="Disminuir nota en 0.5"
-                                                                                title="-0.5"
-                                                                            >
-                                                                                <Minus size={11} />
-                                                                            </button>
-                                                                            <input
-                                                                                type="number"
-                                                                                min={0}
-                                                                                max={10}
-                                                                                step={0.5}
-                                                                                inputMode="decimal"
-                                                                                placeholder="—"
-                                                                                value={
-                                                                                    draftVotes[cand.id] !== undefined
-                                                                                        ? draftVotes[cand.id]
-                                                                                        : score !== null
-                                                                                            ? String(Number(score.toFixed(1)))
-                                                                                            : ''
-                                                                                }
-                                                                                onChange={(e) => {
-                                                                                    const val = e.target.value
-                                                                                    if (val === '' || /^\d{0,2}([.,]\d?)?$/.test(val)) {
-                                                                                        setDraftVotes((prev) => ({ ...prev, [cand.id]: val }))
-                                                                                    }
-                                                                                }}
-                                                                                onBlur={(e) => handleCommitDraftVote(cand.id, e.target.value)}
-                                                                                onKeyDown={(e) => {
-                                                                                    if (e.key === 'Enter') {
-                                                                                        e.currentTarget.blur()
-                                                                                    } else if (e.key === 'Escape') {
-                                                                                        setDraftVotes((prev) => {
-                                                                                            const next = { ...prev }
-                                                                                            delete next[cand.id]
-                                                                                            return next
-                                                                                        })
-                                                                                        e.currentTarget.blur()
-                                                                                    }
-                                                                                }}
-                                                                                className="wp-score-number-input"
-                                                                                aria-label={`Tu nota para ${cand.title} (0 a 10)`}
-                                                                                title="Escribe una nota del 0 al 10 y presiona Enter"
-                                                                            />
-                                                                            <button
-                                                                                type="button"
-                                                                                className="wp-score-step-btn"
-                                                                                onClick={() => handleStepVote(cand.id, score, 0.5)}
-                                                                                disabled={score !== null && score >= 10}
-                                                                                aria-label="Aumentar nota en 0.5"
-                                                                                title="+0.5"
-                                                                            >
-                                                                                <Plus size={11} />
-                                                                            </button>
-                                                                        </div>
-                                                                    ) : (
-                                                                        <span
-                                                                            className={`wp-score-badge ${scoreClass}`}
-                                                                            title={`${m.cleanName}: ${score !== null ? `${score} pts` : 'Aún no ha votado'}`}
-                                                                        >
-                                                                            {score !== null ? score.toFixed(1).replace('.', ',') : '-'}
-                                                                        </span>
-                                                                    )}
-                                                                </td>
-                                                            )
-                                                        })}
-
-                                                        {/* 4. Sintonía Grupal */}
-                                                        <td style={{ textAlign: 'center' }}>
-                                                            <div className="d-flex flex-column align-items-center gap-1">
-                                                                <strong className="h6 mb-0 text-white font-mono">
-                                                                    {Number(happinessScore).toFixed(0)}%
-                                                                </strong>
-                                                                <span
-                                                                    className={`wp-pill-badge ${isConsensusWinner ? 'is-live' : ''}`}
-                                                                    style={{ fontSize: '0.68rem', padding: '0.15rem 0.5rem' }}
-                                                                >
-                                                                    {isConsensusWinner ? '👑 Favorito' : isPolarized ? '⚡ Dividido' : 'En sintonía'}
-                                                                </span>
-                                                            </div>
-                                                        </td>
-
-                                                        {/* 5. Acción (Solo el Creador puede coronar animes para maratón) */}
-                                                        <td style={{ textAlign: 'right' }}>
-                                                            {(() => {
-                                                                const isWatchingCand = activeWatchingAnimes.some(
-                                                                    (w) => w.anime_id === cand.anime_id
-                                                                )
-
-                                                                if (isOwner) {
-                                                                    if (isWatchingCand) {
-                                                                        return (
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() => handleToggleWatchingAnime(cand.anime_id)}
-                                                                                className="ml-btn ml-btn-sm d-flex align-items-center gap-1.5 ms-auto"
-                                                                                style={{
-                                                                                    background: 'rgba(52, 211, 153, 0.15)',
-                                                                                    borderColor: 'rgba(52, 211, 153, 0.4)',
-                                                                                    color: '#34d399',
-                                                                                    fontSize: '0.78rem',
-                                                                                }}
-                                                                                title="Anime activo en maratón. Haz click para desmarcar de la maratón grupal"
-                                                                            >
-                                                                                <Check size={12} />
-                                                                                <span>Viendo (Quitar)</span>
-                                                                            </button>
-                                                                        )
-                                                                    }
-                                                                    return (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => handleToggleWatchingAnime(cand.anime_id)}
-                                                                            className="ml-btn ml-btn-acento ml-btn-sm d-flex align-items-center gap-1.5 ms-auto"
-                                                                            style={{ fontSize: '0.78rem' }}
-                                                                            title="Elegir este anime como ganador / añadir a maratón grupal"
-                                                                        >
-                                                                            <Crown size={12} />
-                                                                            <span>Elegir para Ver</span>
-                                                                        </button>
-                                                                    )
-                                                                }
-
-                                                                if (isWatchingCand) {
-                                                                    return (
-                                                                        <span
-                                                                            className="wp-pill-badge is-live ms-auto"
-                                                                            style={{ fontSize: '0.75rem', padding: '0.25rem 0.6rem' }}
-                                                                        >
-                                                                            <Check size={11} />
-                                                                            <span>En Maratón</span>
-                                                                        </span>
-                                                                    )
-                                                                }
-
-                                                                return (
-                                                                    <span className="small text-secondary font-mono d-block text-end" style={{ fontSize: '0.75rem' }}>
-                                                                        Candidato
-                                                                    </span>
-                                                                )
-                                                            })()}
-                                                        </td>
-                                                    </tr>
-                                                )
-                                            })}
-                                        </tbody>
-                                    </table>
+                                                        )
+                                                    })}
+                                                    {hiddenCount > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            className="wp-member-more-btn"
+                                                            onClick={() =>
+                                                                setExpandedVoteCards((prev) => ({ ...prev, [cand.id]: true }))
+                                                            }
+                                                        >
+                                                            +{hiddenCount} más
+                                                        </button>
+                                                    )}
+                                                    {isExpanded && roomMembers.length > maxVisibleMembers && (
+                                                        <button
+                                                            type="button"
+                                                            className="wp-member-more-btn"
+                                                            onClick={() =>
+                                                                setExpandedVoteCards((prev) => ({ ...prev, [cand.id]: false }))
+                                                            }
+                                                        >
+                                                            Mostrar menos
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
                                 </div>
                             )}
                         </div>
@@ -2330,7 +2362,10 @@ export const WatchPartyRoom: React.FC = () => {
                             type="text"
                             placeholder="Buscar por título (ej: Frieren, Vinland)..."
                             value={nominateSearch}
-                            onChange={(e) => setNominateSearch(e.target.value)}
+                            onChange={(e) => {
+                                setNominateSearch(e.target.value)
+                                setNominateError(null)
+                            }}
                             className="form-control text-white"
                             style={{ background: 'var(--wp-surface-2)', border: '1px solid var(--wp-border)', borderRadius: '12px' }}
                         />
@@ -2339,36 +2374,52 @@ export const WatchPartyRoom: React.FC = () => {
                         )}
                     </div>
 
-                    <div className="d-flex flex-column gap-2 overflow-y-auto" style={{ maxHeight: '280px' }}>
-                        {catalogResults.map((anime: ApiAnimeData) => (
-                            <div
-                                key={anime.mal_id}
-                                className="p-2.5 rounded-3 d-flex align-items-center justify-content-between gap-3"
-                                style={{ background: 'var(--wp-surface-2)', border: '1px solid var(--wp-border)', borderRadius: '14px' }}
-                            >
-                                <div className="d-flex align-items-center gap-2.5 overflow-hidden">
-                                    <img
-                                        src={anime.image_url}
-                                        alt={anime.title}
-                                        style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: '8px' }}
-                                    />
-                                    <div className="overflow-hidden">
-                                        <strong className="d-block text-white small text-truncate">{anime.title}</strong>
-                                        <span className="small text-secondary font-mono" style={{ fontSize: '0.74rem' }}>
-                                            ★ {anime.score || '8.5'} · {anime.episodes || 24} eps
-                                        </span>
-                                    </div>
-                                </div>
+                    {nominateError && (
+                        <div className="small text-danger px-2 py-1.5 rounded-3" style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
+                            {nominateError}
+                        </div>
+                    )}
 
-                                <button
-                                    type="button"
-                                    onClick={() => handleNominateAnime(anime.mal_id)}
-                                    className="ml-btn ml-btn-acento ml-btn-sm text-nowrap"
-                                >
-                                    Postular
-                                </button>
+                    <div className="d-flex flex-column gap-2 overflow-y-auto" style={{ maxHeight: '280px' }}>
+                        {nominateSearch.trim().length >= 2 && !isSearchingCatalog && catalogResults.length === 0 && (
+                            <div className="text-center text-secondary small py-3">
+                                No encontramos animes con "{nominateSearch}".
                             </div>
-                        ))}
+                        )}
+                        {catalogResults.map((anime: ApiAnimeData) => {
+                            const alreadyNominated = candidates.some((c) => c.anime_id === anime.mal_id)
+                            const isBusy = isNominatingId === anime.mal_id
+                            return (
+                                <div
+                                    key={anime.mal_id}
+                                    className="p-2.5 rounded-3 d-flex align-items-center justify-content-between gap-3"
+                                    style={{ background: 'var(--wp-surface-2)', border: '1px solid var(--wp-border)', borderRadius: '14px' }}
+                                >
+                                    <div className="d-flex align-items-center gap-2.5 overflow-hidden">
+                                        <img
+                                            src={anime.image_url}
+                                            alt={anime.title}
+                                            style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: '8px' }}
+                                        />
+                                        <div className="overflow-hidden">
+                                            <strong className="d-block text-white small text-truncate">{anime.title}</strong>
+                                            <span className="small text-secondary font-mono" style={{ fontSize: '0.74rem' }}>
+                                                ★ {anime.score || '8.5'} · {anime.episodes || 24} eps
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        disabled={alreadyNominated || isBusy}
+                                        onClick={() => handleNominateAnime(anime.mal_id)}
+                                        className="ml-btn ml-btn-acento ml-btn-sm text-nowrap"
+                                    >
+                                        {alreadyNominated ? 'Ya postulado' : isBusy ? 'Postulando...' : 'Postular'}
+                                    </button>
+                                </div>
+                            )
+                        })}
                     </div>
                 </div>
             </Dialogo>

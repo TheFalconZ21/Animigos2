@@ -142,11 +142,26 @@ class SharedListViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def join(self, request, pk=None):
-        """Une a un usuario/invitado a la sala."""
+        """Une a un usuario/invitado a la sala usando su UUID o su invite_code."""
         import urllib.parse
-        shared_list = self.get_object()
+        import uuid as _uuid
+
+        raw_pk = str(pk or '').strip()
+        shared_list = None
+        try:
+            _uuid.UUID(raw_pk)
+            shared_list = SharedList.objects.prefetch_related('members', 'candidates__votes', 'candidates__anime').filter(id=raw_pk).first()
+        except ValueError:
+            shared_list = None
+        if not shared_list and raw_pk:
+            shared_list = SharedList.objects.prefetch_related('members', 'candidates__votes', 'candidates__anime').filter(
+                invite_code__iexact=raw_pk
+            ).first()
+        if not shared_list:
+            return Response({'error': 'Sala no encontrada con ese código o identificador.'}, status=status.HTTP_404_NOT_FOUND)
+
         user = request.user
-        guest_token = request.data.get('guest_token', '').strip()
+        guest_token = (request.data.get('guest_token') or '').strip()
 
         if user.is_authenticated:
             guest_name = getattr(getattr(user, 'profile', None), 'display_name', None) or user.username
@@ -154,7 +169,7 @@ class SharedListViewSet(viewsets.ModelViewSet):
             if not guest_token:
                 guest_token = f"user_{profile_id}" if profile_id else f"user_{user.id}"
         else:
-            guest_name = request.data.get('guest_name', '').strip()
+            guest_name = (request.data.get('guest_name') or '').strip()
 
         guest_name = urllib.parse.unquote_plus(guest_name)
 
@@ -190,14 +205,35 @@ class SharedListViewSet(viewsets.ModelViewSet):
                 member.guest_token = guest_token
                 member.save(update_fields=['guest_token'])
 
-        return Response(SharedListMemberSerializer(member).data, status=status.HTTP_200_OK if not created else status.HTTP_201_CREATED)
+        room_payload = self.get_serializer(shared_list).data
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    f"room_{shared_list.id}",
+                    {
+                        'type': 'broadcast_event',
+                        'event': {
+                            'type': 'member_joined',
+                            'member_name': guest_name,
+                            'room': room_payload,
+                        }
+                    }
+                )
+        except Exception:
+            pass
+
+        return Response(room_payload, status=status.HTTP_200_OK if not created else status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
     def nominate(self, request, pk=None):
-        """Postula un anime como candidato para la votación grupal."""
+        """Postula un anime como candidato para la votación grupal y devuelve la sala actualizada."""
         shared_list = self.get_object()
         mal_id = request.data.get('anime_id') or request.data.get('mal_id')
-        suggested_by = request.data.get('suggested_by', 'Anónimo')
+        suggested_by = request.data.get('suggested_by') or (
+            getattr(getattr(request.user, 'profile', None), 'display_name', None)
+            or (request.user.username if request.user.is_authenticated else 'Anónimo')
+        )
 
         if not mal_id:
             return Response({'error': 'anime_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
@@ -207,34 +243,67 @@ class SharedListViewSet(viewsets.ModelViewSet):
         if SharedListCandidate.objects.filter(shared_list=shared_list, anime=anime).exists():
             return Response({'error': 'Este anime ya fue postulado a la sala'}, status=status.HTTP_400_BAD_REQUEST)
 
-        candidate = SharedListCandidate.objects.create(
+        SharedListCandidate.objects.create(
             shared_list=shared_list,
             anime=anime,
             suggested_by=suggested_by
         )
 
-        return Response(SharedListCandidateSerializer(candidate).data, status=status.HTTP_201_CREATED)
+        shared_list.refresh_from_db()
+        room_payload = self.get_serializer(shared_list).data
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    f"room_{shared_list.id}",
+                    {
+                        'type': 'broadcast_event',
+                        'event': {
+                            'type': 'room_state_updated',
+                            'room': room_payload,
+                        }
+                    }
+                )
+        except Exception:
+            pass
+
+        return Response(room_payload, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
     def vote(self, request, pk=None):
-        """Emite o actualiza un voto de interés (0 a 10) para un candidato."""
+        """Emite o actualiza un voto de interés (0 a 10) para un candidato y devuelve la sala actualizada."""
         shared_list = self.get_object()
         candidate_id = request.data.get('candidate_id')
         voter_id = request.data.get('voter_id')
-        voter_name = request.data.get('voter_name', 'Invitado')
+        voter_name = request.data.get('voter_name') or (
+            getattr(getattr(request.user, 'profile', None), 'display_name', None)
+            or (request.user.username if request.user.is_authenticated else 'Invitado')
+        )
         interest_score = request.data.get('interest_score')
 
-        if candidate_id is None or voter_id is None or interest_score is None:
+        if request.user.is_authenticated and not voter_id:
+            profile_id = getattr(getattr(request.user, 'profile', None), 'id', None)
+            voter_id = f"user_{profile_id}" if profile_id else f"user_{request.user.id}"
+
+        if candidate_id is None or not voter_id or interest_score is None:
             return Response({'error': 'candidate_id, voter_id y interest_score son requeridos'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            score_val = int(interest_score)
+            score_val = int(round(float(interest_score)))
             if score_val < 0 or score_val > 10:
                 raise ValueError()
-        except ValueError:
-            return Response({'error': 'interest_score debe ser un entero entre 0 y 10'}, status=status.HTTP_400_BAD_REQUEST)
+        except (ValueError, TypeError):
+            return Response({'error': 'interest_score debe ser un número entre 0 y 10'}, status=status.HTTP_400_BAD_REQUEST)
 
         candidate = get_object_or_404(SharedListCandidate, id=candidate_id, shared_list=shared_list)
+
+        # Unificar voto previo del mismo usuario si cambió de token pero mantiene el mismo nombre
+        existing_by_name = SharedListVote.objects.filter(
+            candidate=candidate,
+            voter_name__iexact=voter_name,
+        ).exclude(voter_id=voter_id).first()
+        if existing_by_name:
+            existing_by_name.delete()
 
         vote, created = SharedListVote.objects.update_or_create(
             candidate=candidate,
@@ -245,7 +314,25 @@ class SharedListViewSet(viewsets.ModelViewSet):
             }
         )
 
-        return Response(SharedListVoteSerializer(vote).data, status=status.HTTP_200_OK if not created else status.HTTP_201_CREATED)
+        shared_list.refresh_from_db()
+        room_payload = self.get_serializer(shared_list).data
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    f"room_{shared_list.id}",
+                    {
+                        'type': 'broadcast_event',
+                        'event': {
+                            'type': 'room_state_updated',
+                            'room': room_payload,
+                        }
+                    }
+                )
+        except Exception:
+            pass
+
+        return Response(room_payload, status=status.HTTP_200_OK if not created else status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
     def select_winner(self, request, pk=None):

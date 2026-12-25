@@ -357,21 +357,27 @@ export function useWatchParty({
 
     const voteCandidate = useCallback(
         async (candidateId: string, score: number) => {
-            const sent = sendJson({
-                action: 'vote_anime',
-                candidate_id: candidateId,
-                interest_score: score,
-                voter_id: userToken,
-                voter_name: userName,
-            })
-            if (!sent && roomId) {
-                try {
-                    await voteCandidateApi(roomId, candidateId, score, userToken, userName)
-                    const updated = await fetchRoomById(roomId)
+            if (!roomId) return
+            const cleanScore = Math.max(0, Math.min(10, Math.round(score)))
+            try {
+                const updated = await voteCandidateApi(roomId, candidateId, cleanScore, userToken, userName)
+                if (updated && updated.id) {
                     setRoom(updated)
-                } catch (e) {
-                    console.error('Error emitiendo voto vía HTTP:', e)
+                } else {
+                    const fresh = await fetchRoomById(roomId)
+                    setRoom(fresh)
                 }
+            } catch (e) {
+                console.error('Error emitiendo voto vía HTTP:', e)
+                // Fallback a WebSocket si HTTP fallara por sesión temporal
+                sendJson({
+                    action: 'vote_anime',
+                    candidate_id: candidateId,
+                    interest_score: cleanScore,
+                    voter_id: userToken,
+                    voter_name: userName,
+                })
+                throw e
             }
         },
         [sendJson, roomId, userToken, userName]
@@ -379,22 +385,16 @@ export function useWatchParty({
 
     const nominateCandidate = useCallback(
         async (animeId: number) => {
-            const sent = sendJson({
-                action: 'nominate_anime',
-                anime_id: animeId,
-                suggested_by: userName,
-            })
-            if (!sent && roomId) {
-                try {
-                    await nominateCandidateApi(roomId, animeId, userName)
-                    const updated = await fetchRoomById(roomId)
-                    setRoom(updated)
-                } catch (e) {
-                    console.error('Error postulando anime vía HTTP:', e)
-                }
+            if (!roomId) return
+            const updated = await nominateCandidateApi(roomId, animeId, userName)
+            if (updated && updated.id) {
+                setRoom(updated)
+            } else {
+                const fresh = await fetchRoomById(roomId)
+                setRoom(fresh)
             }
         },
-        [sendJson, roomId, userName]
+        [roomId, userName]
     )
 
     const refreshRoom = useCallback(() => {

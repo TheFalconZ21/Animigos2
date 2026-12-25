@@ -138,7 +138,10 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
         # 3. Votación de candidatos en tiempo real (Algoritmo de Felicidad)
         if action == 'vote_anime':
             candidate_id = content.get('candidate_id')
-            score = max(1, min(10, int(content.get('interest_score', 5))))
+            try:
+                score = max(0, min(10, int(round(float(content.get('interest_score', 5))))))
+            except (TypeError, ValueError):
+                score = 5
             voter_id = self.user_token or self.user_name
             voter_name = self.user_name
             await self.vote_candidate_db(candidate_id, score, voter_id, voter_name)

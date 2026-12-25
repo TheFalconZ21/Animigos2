@@ -202,10 +202,11 @@ export async function joinRoomApi(roomId: string, guestName: string, guestToken:
     return res.json()
 }
 
-export async function nominateCandidateApi(roomId: string, animeId: number, suggestedBy?: string): Promise<any> {
+export async function nominateCandidateApi(roomId: string, animeId: number, suggestedBy?: string): Promise<RoomSummary> {
     const res = await fetch(`${API_BASE}/${roomId}/nominate/`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({ anime_id: animeId, suggested_by: suggestedBy }),
     })
     if (!res.ok) {
@@ -221,18 +222,22 @@ export async function voteCandidateApi(
     score: number,
     voterId: string,
     voterName: string
-): Promise<any> {
+): Promise<RoomSummary> {
     const res = await fetch(`${API_BASE}/${roomId}/vote/`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({
             candidate_id: candidateId,
-            interest_score: score,
+            interest_score: Math.round(score),
             voter_id: voterId,
             voter_name: voterName,
         }),
     })
-    if (!res.ok) throw new Error('No se pudo emitir el voto')
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || 'No se pudo emitir el voto')
+    }
     return res.json()
 }
 
@@ -242,7 +247,8 @@ export async function updateMyProgressApi(
 ): Promise<RoomSummary> {
     const res = await fetch(`${API_BASE}/${roomId}/update_my_progress/`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify(data),
     })
     if (!res.ok) throw new Error('No se pudo actualizar el progreso individual')
@@ -252,7 +258,8 @@ export async function updateMyProgressApi(
 export async function setGroupEpisodeApi(roomId: string, episode: number): Promise<RoomSummary> {
     const res = await fetch(`${API_BASE}/${roomId}/set_group_episode/`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({ episode }),
     })
     if (!res.ok) throw new Error('No se pudo actualizar la meta grupal')
@@ -265,7 +272,8 @@ export async function scheduleGroupSessionApi(
 ): Promise<RoomSummary> {
     const res = await fetch(`${API_BASE}/${roomId}/schedule_session/`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify(data),
     })
     if (!res.ok) throw new Error('No se pudo agendar la sesión')

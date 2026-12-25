@@ -1089,3 +1089,226 @@
         overflow-x: auto;
     }
 }
+
+/* ============================================================
+   TARJETAS DE VOTACIÓN ESCALABLES (0 SCROLL HORIZONTAL PARA N USUARIOS)
+   ============================================================ */
+.wp-cand-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin-top: 0.75rem;
+}
+
+.wp-cand-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    padding: 0.95rem 1.1rem;
+    border-radius: 14px;
+    background: var(--wp-surface-2, rgba(20, 20, 32, 0.85));
+    border: 1px solid var(--wp-border, rgba(255, 255, 255, 0.08));
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.wp-cand-card.is-leader {
+    border-color: rgba(250, 204, 21, 0.35);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.25);
+}
+
+.wp-cand-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.wp-cand-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-width: 0;
+    flex: 1 1 280px;
+}
+
+.wp-cand-rank {
+    width: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono, monospace);
+    font-weight: 800;
+    font-size: 0.9rem;
+    color: #9a9ab4;
+    flex-shrink: 0;
+}
+
+.wp-cand-poster {
+    width: 48px;
+    height: 68px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid var(--wp-border, rgba(255, 255, 255, 0.1));
+    flex-shrink: 0;
+}
+
+.wp-cand-meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.wp-cand-title {
+    color: #ffffff;
+    font-size: 0.98rem;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wp-cand-sub {
+    font-size: 0.75rem;
+    color: #9a9ab4;
+    font-family: var(--font-mono, monospace);
+}
+
+.wp-cand-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    margin-top: 0.12rem;
+}
+
+.wp-cand-quorum-text {
+    font-size: 0.72rem;
+    color: #8f8fa8;
+    font-weight: 600;
+}
+
+.wp-cand-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+}
+
+.wp-my-vote-control {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.wp-my-vote-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #c4c4dc;
+    white-space: nowrap;
+}
+
+.wp-cand-action {
+    display: flex;
+    align-items: center;
+}
+
+.wp-members-votes-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.wp-member-vote-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.24rem 0.55rem 0.24rem 0.3rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #d4d4e8;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.wp-member-vote-pill:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.wp-member-vote-pill.is-me {
+    border-color: rgba(167, 139, 250, 0.45);
+    background: rgba(167, 139, 250, 0.1);
+}
+
+.wp-mini-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.64rem;
+    font-weight: 800;
+    background: rgba(255, 255, 255, 0.1);
+    color: #e4e4f4;
+}
+
+.wp-mini-avatar.is-owner {
+    border: 1px solid rgba(250, 204, 21, 0.65);
+    color: #fde047;
+}
+
+.wp-mini-name {
+    font-weight: 600;
+    color: #d4d4e8;
+}
+
+.wp-mini-score {
+    font-family: var(--font-mono, monospace);
+    font-weight: 800;
+    padding: 0.05rem 0.36rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+}
+
+.wp-mini-score.score-high {
+    background: rgba(52, 211, 153, 0.18);
+    color: #6ee7b7;
+}
+
+.wp-mini-score.score-mid {
+    background: rgba(250, 204, 21, 0.18);
+    color: #fde047;
+}
+
+.wp-mini-score.score-low {
+    background: rgba(248, 113, 113, 0.18);
+    color: #fca5a5;
+}
+
+.wp-mini-score.score-none {
+    color: #7c7c96;
+}
+
+.wp-member-more-btn {
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    background: transparent;
+    color: #b4b4ce;
+    border-radius: 999px;
+    padding: 0.22rem 0.6rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wp-member-more-btn:hover {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.4);
+}
