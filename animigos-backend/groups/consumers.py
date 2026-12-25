@@ -15,7 +15,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from asgiref.sync import sync_to_async
 from django.db.models import Q
 from .models import SharedList, SharedListMember, SharedListCandidate, SharedListVote
-from .serializers import build_member_profile_map
+from .serializers import build_member_profile_map, resolve_anime_episodes
 from animes.models import Anime
 from .services.happiness import calculate_happiness_score
 
@@ -546,13 +546,14 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
                 }
                 for v in votes
             ]
+            real_eps = resolve_anime_episodes(c.anime)
             happiness = calculate_happiness_score(
                 votes=votes_data,
                 mal_score=float(c.anime.score) if c.anime.score else None,
                 mal_scored_by=c.anime.scored_by,
                 title=c.anime.title,
                 total_members_count=total_members_count if total_members_count > 0 else 4,
-                episodes_count=c.anime.episodes or 24
+                episodes_count=real_eps if real_eps is not None else 0
             )
 
             candidates_data.append({
@@ -561,7 +562,7 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
                 'title': c.anime.title,
                 'image_url': c.anime.image_url,
                 'score': float(c.anime.score) if c.anime.score is not None else None,
-                'episodes': c.anime.episodes,
+                'episodes': real_eps,
                 'avg_interest': avg_score,
                 'votes_count': len(votes),
                 'suggested_by': c.suggested_by,

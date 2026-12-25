@@ -145,13 +145,33 @@ class SharedListMemberSerializer(serializers.ModelSerializer):
         return max(0, target - obj.episodes_watched)
 
 
+def resolve_anime_episodes(anime) -> int | None:
+    """Devuelve el número real de episodios (incluyendo emitidos en vivo si está en emisión / episodes=None)."""
+    if not anime:
+        return None
+    base_eps = anime.episodes or 0
+    st = (getattr(anime, 'status', '') or '').upper()
+    is_airing = ('RELEASING' in st) or ('AIRING' in st) or (anime.episodes is None)
+    if is_airing:
+        aired_eps = 0
+        try:
+            from core.services.fuentes_externas import obtener_episodios_emitidos_anime
+            live = obtener_episodios_emitidos_anime(anime.mal_id) or {}
+            aired_eps = int(live.get('aired_episodes') or live.get('episodes') or 0)
+        except Exception:
+            aired_eps = 0
+        best = max(aired_eps, base_eps)
+        return best if best > 0 else None
+    return base_eps if base_eps > 0 else None
+
+
 class SharedListCandidateSerializer(serializers.ModelSerializer):
     anime = AnimeSerializer(read_only=True)
     anime_id = serializers.IntegerField(source='anime.mal_id', read_only=True)
     title = serializers.CharField(source='anime.title', read_only=True)
     image_url = serializers.CharField(source='anime.image_url', read_only=True)
     score = serializers.SerializerMethodField()
-    episodes = serializers.IntegerField(source='anime.episodes', read_only=True)
+    episodes = serializers.SerializerMethodField()
     avg_interest = serializers.SerializerMethodField()
     votes_count = serializers.SerializerMethodField()
     votes = SharedListVoteSerializer(many=True, read_only=True)
@@ -180,6 +200,9 @@ class SharedListCandidateSerializer(serializers.ModelSerializer):
     def get_score(self, obj):
         return float(obj.anime.score) if obj.anime and obj.anime.score is not None else None
 
+    def get_episodes(self, obj):
+        return resolve_anime_episodes(obj.anime)
+
     def get_avg_interest(self, obj):
         scores = [v.interest_score for v in obj.votes.all()]
         return round(sum(scores) / len(scores), 1) if scores else 0.0
@@ -199,6 +222,7 @@ class SharedListCandidateSerializer(serializers.ModelSerializer):
         
         total_members = obj.shared_list.members.count()
         anime = obj.anime
+        real_eps = resolve_anime_episodes(anime)
 
         return calculate_happiness_score(
             votes=votes_data,
@@ -206,7 +230,7 @@ class SharedListCandidateSerializer(serializers.ModelSerializer):
             mal_scored_by=anime.scored_by,
             title=anime.title,
             total_members_count=total_members if total_members > 0 else 4,
-            episodes_count=anime.episodes or 24
+            episodes_count=real_eps if real_eps is not None else 0
         )
 
 

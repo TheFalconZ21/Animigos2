@@ -42,7 +42,7 @@ export const CandidateHappinessModal: React.FC<CandidateHappinessModalProps> = (
     const imageUrl = candidate.image_url || (candidate as any).anime?.image_url || ''
     const malId = candidate.anime_id || (candidate as any).anime?.mal_id || 0
     const malScore = candidate.score ?? (candidate as any).anime?.score ?? null
-    const episodes = candidate.episodes ?? (candidate as any).anime?.episodes ?? 24
+    const episodes = candidate.episodes ?? (candidate as any).anime?.episodes ?? null
 
     const hr = candidate.happiness_result
     const votesCount = hr?.votes_count ?? candidate.votes?.length ?? 0
