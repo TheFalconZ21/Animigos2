@@ -23,6 +23,7 @@ import {
     scheduleGroupSessionApi,
     voteCandidateApi,
     nominateCandidateApi,
+    removeCandidateApi,
     fetchRoomById,
 } from '../services/watchPartyApi'
 
@@ -469,6 +470,20 @@ export function useWatchParty({
         [roomId, userName]
     )
 
+    const removeCandidate = useCallback(
+        async (candidateId: string) => {
+            if (!roomId) return
+            const updated = await removeCandidateApi(roomId, candidateId, userToken, userName)
+            if (updated && updated.id) {
+                setRoom(updated)
+            } else {
+                const fresh = await fetchRoomById(roomId)
+                setRoom(fresh)
+            }
+        },
+        [roomId, userToken, userName]
+    )
+
     const refreshRoom = useCallback(() => {
         sendJson({ action: 'sync_request' })
     }, [sendJson])
@@ -485,6 +500,7 @@ export function useWatchParty({
         scheduleSession,
         voteCandidate,
         nominateCandidate,
+        removeCandidate,
         sendChat,
         sendReaction,
         refreshRoom,

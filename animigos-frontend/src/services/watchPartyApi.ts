@@ -216,6 +216,29 @@ export async function nominateCandidateApi(roomId: string, animeId: number, sugg
     return res.json()
 }
 
+export async function removeCandidateApi(
+    roomId: string,
+    candidateId: string,
+    guestToken?: string,
+    guestName?: string
+): Promise<RoomSummary> {
+    const res = await fetch(`${API_BASE}/${roomId}/remove_candidate/`, {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
+        body: JSON.stringify({
+            candidate_id: candidateId,
+            guest_token: guestToken,
+            guest_name: guestName,
+        }),
+    })
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || 'No se pudo eliminar el candidato')
+    }
+    return res.json()
+}
+
 export async function voteCandidateApi(
     roomId: string,
     candidateId: string,

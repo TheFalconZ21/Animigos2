@@ -270,6 +270,56 @@ class SharedListViewSet(viewsets.ModelViewSet):
         return Response(room_payload, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
+    def remove_candidate(self, request, pk=None):
+        """Elimina un anime candidato de la lista grupal (permitido al creador de la sala o a quien lo postuló)."""
+        import urllib.parse
+        shared_list = self.get_object()
+        candidate_id = request.data.get('candidate_id')
+        if not candidate_id:
+            return Response({'error': 'candidate_id es requerido'}, status=status.HTTP_400_BAD_REQUEST)
+
+        candidate = get_object_or_404(SharedListCandidate, id=candidate_id, shared_list=shared_list)
+
+        is_owner = self._is_owner(shared_list, request)
+        cand_suggester = urllib.parse.unquote_plus(str(candidate.suggested_by or '')).strip().lower()
+        caller_names = set()
+        if request.user and request.user.is_authenticated:
+            caller_names.add(request.user.username.strip().lower())
+            dn = getattr(getattr(request.user, 'profile', None), 'display_name', '')
+            if dn:
+                caller_names.add(dn.strip().lower())
+        req_name = urllib.parse.unquote_plus(str(request.data.get('guest_name') or '')).strip().lower()
+        if req_name:
+            caller_names.add(req_name)
+
+        if not is_owner and (not cand_suggester or cand_suggester not in caller_names):
+            return Response(
+                {'error': 'Solo el creador de la sala o quien postuló este anime puede eliminarlo.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        candidate.delete()
+        shared_list.refresh_from_db()
+        room_payload = self.get_serializer(shared_list).data
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    f"room_{shared_list.id}",
+                    {
+                        'type': 'broadcast_event',
+                        'event': {
+                            'type': 'room_state_updated',
+                            'room': room_payload,
+                        }
+                    }
+                )
+        except Exception:
+            pass
+
+        return Response(room_payload, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
     def vote(self, request, pk=None):
         """Emite o actualiza un voto de interés (0 a 10) para un candidato y devuelve la sala actualizada."""
         shared_list = self.get_object()

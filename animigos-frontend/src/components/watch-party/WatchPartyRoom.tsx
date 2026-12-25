@@ -63,6 +63,7 @@ import { useCatalogQuery, useGenresQuery, useYearsQuery } from '../../hooks/useC
 import type { ApiAnimeData } from '../../services/userListApi'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import { Dialogo } from '../mi-lista/piezas'
+import { AnimeProfileView } from '../catalogo/AnimeProfileView'
 import '../mi-lista/mi-lista.css'
 import './watch-party.css'
 
@@ -136,6 +137,8 @@ export const WatchPartyRoom: React.FC = () => {
     const [nominatePage, setNominatePage] = useState(1)
     const [nominateError, setNominateError] = useState<string | null>(null)
     const [isNominatingId, setIsNominatingId] = useState<number | null>(null)
+    const [removingCandidateId, setRemovingCandidateId] = useState<string | null>(null)
+    const [inspectAnimeMalId, setInspectAnimeMalId] = useState<number | null>(null)
     const [expandedVoteCards, setExpandedVoteCards] = useState<Record<string, boolean>>({})
 
     // Modal de Ajustes (reemplaza modal de criterios suelto)
@@ -288,6 +291,7 @@ export const WatchPartyRoom: React.FC = () => {
         scheduleSession,
         voteCandidate,
         nominateCandidate,
+        removeCandidate,
         sendChat,
         sendReaction,
     } = useWatchParty({ roomId: selectedRoomId || '', userName, userToken })
@@ -564,6 +568,21 @@ export const WatchPartyRoom: React.FC = () => {
             setNominateError(e?.message || 'No se pudo postular este anime.')
         } finally {
             setIsNominatingId(null)
+        }
+    }
+
+    const handleRemoveCandidate = async (candidateId: string, title: string) => {
+        if (!window.confirm(`¿Eliminar "${title}" de los candidatos de esta lista grupal?`)) return
+        setRemovingCandidateId(candidateId)
+        try {
+            await removeCandidate(candidateId)
+            setVoteFeedback(`"${title}" eliminado de los candidatos.`)
+            setTimeout(() => setVoteFeedback(null), 2400)
+        } catch (err: any) {
+            setVoteFeedback(err?.message || 'No se pudo eliminar el candidato.')
+            setTimeout(() => setVoteFeedback(null), 2600)
+        } finally {
+            setRemovingCandidateId(null)
         }
     }
 
@@ -1854,10 +1873,19 @@ export const WatchPartyRoom: React.FC = () => {
                                             )
                                         ).length
 
+                                        const candTitle = cand.title || (cand as any).anime?.title || 'Anime'
+                                        const candImage = cand.image_url || (cand as any).anime?.image_url || ''
+                                        const candScore = cand.score ?? (cand as any).anime?.score ?? null
+                                        const candEpisodes = cand.episodes ?? (cand as any).anime?.episodes ?? null
+                                        const candMalId = cand.anime_id || (cand as any).anime?.mal_id || 0
+                                        const canRemoveCand =
+                                            isOwner ||
+                                            cleanUserName(cand.suggested_by).toLowerCase() === userName.trim().toLowerCase()
+
                                         return (
                                             <div key={cand.id} className={`wp-cand-card ${isConsensusWinner ? 'is-leader' : ''}`}>
                                                 <div className="wp-cand-main">
-                                                    {/* 1. Puesto + Póster + Info */}
+                                                    {/* 1. Puesto + Póster + Info (clicables para ver ficha del anime) */}
                                                     <div className="wp-cand-identity">
                                                         <div className="wp-cand-rank">
                                                             {rankNum === 1 ? (
@@ -1866,15 +1894,29 @@ export const WatchPartyRoom: React.FC = () => {
                                                                 <span>#{rankNum}</span>
                                                             )}
                                                         </div>
-                                                        <img
-                                                            src={cand.image_url}
-                                                            alt={cand.title}
-                                                            className="wp-cand-poster"
-                                                        />
+                                                        <button
+                                                            type="button"
+                                                            className="wp-cand-poster-btn"
+                                                            onClick={() => candMalId && setInspectAnimeMalId(candMalId)}
+                                                            title={`Ver información completa de ${candTitle}`}
+                                                        >
+                                                            <img
+                                                                src={candImage}
+                                                                alt={candTitle}
+                                                                className="wp-cand-poster"
+                                                            />
+                                                        </button>
                                                         <div className="wp-cand-meta">
-                                                            <strong className="wp-cand-title">{cand.title}</strong>
+                                                            <button
+                                                                type="button"
+                                                                className="wp-cand-title-btn"
+                                                                onClick={() => candMalId && setInspectAnimeMalId(candMalId)}
+                                                                title={`Ver información completa de ${candTitle}`}
+                                                            >
+                                                                {candTitle}
+                                                            </button>
                                                             <span className="wp-cand-sub">
-                                                                ★ {cand.score || '8.5'} · {cand.episodes || 24} eps · por {cleanUserName(cand.suggested_by)}
+                                                                ★ {candScore ? Number(candScore).toFixed(2) : '—'} · {candEpisodes || '?'} eps · por {cleanUserName(cand.suggested_by)}
                                                             </span>
                                                             <div className="wp-cand-badges">
                                                                 <span className={`wp-pill-badge ${isConsensusWinner ? 'is-live' : ''}`} style={{ fontSize: '0.7rem', padding: '0.14rem 0.52rem' }}>
@@ -1988,6 +2030,22 @@ export const WatchPartyRoom: React.FC = () => {
                                                                 <span className="small text-secondary font-mono" style={{ fontSize: '0.74rem' }}>
                                                                     Candidato
                                                                 </span>
+                                                            )}
+                                                            {canRemoveCand && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="wp-cand-delete-btn"
+                                                                    disabled={removingCandidateId === cand.id}
+                                                                    onClick={() => handleRemoveCandidate(cand.id, candTitle)}
+                                                                    title={`Eliminar "${candTitle}" de la lista grupal`}
+                                                                    aria-label={`Eliminar ${candTitle}`}
+                                                                >
+                                                                    {removingCandidateId === cand.id ? (
+                                                                        <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} />
+                                                                    ) : (
+                                                                        <Trash2 size={14} />
+                                                                    )}
+                                                                </button>
                                                             )}
                                                         </div>
                                                     </div>
@@ -3378,6 +3436,20 @@ export const WatchPartyRoom: React.FC = () => {
             </Dialogo>
 
             <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
+
+            {inspectAnimeMalId && (
+                <div
+                    className="position-fixed top-0 start-0 w-100 h-100 overflow-auto"
+                    style={{ zIndex: 1080, background: 'var(--bg-body, #0b0b10)' }}
+                >
+                    <AnimeProfileView
+                        malId={inspectAnimeMalId}
+                        onBack={() => setInspectAnimeMalId(null)}
+                        backLabel="Volver a la Lista Grupal"
+                        onSelectAnime={(nextMalId) => setInspectAnimeMalId(nextMalId)}
+                    />
+                </div>
+            )}
         </div>
     )
 }

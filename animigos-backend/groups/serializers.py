@@ -48,14 +48,45 @@ class SharedListMemberSerializer(serializers.ModelSerializer):
 
 class SharedListCandidateSerializer(serializers.ModelSerializer):
     anime = AnimeSerializer(read_only=True)
-    anime_id = serializers.IntegerField(write_only=True)
+    anime_id = serializers.IntegerField(source='anime.mal_id', read_only=True)
+    title = serializers.CharField(source='anime.title', read_only=True)
+    image_url = serializers.CharField(source='anime.image_url', read_only=True)
+    score = serializers.SerializerMethodField()
+    episodes = serializers.IntegerField(source='anime.episodes', read_only=True)
+    avg_interest = serializers.SerializerMethodField()
+    votes_count = serializers.SerializerMethodField()
     votes = SharedListVoteSerializer(many=True, read_only=True)
     happiness_result = serializers.SerializerMethodField()
 
     class Meta:
         model = SharedListCandidate
-        fields = ['id', 'shared_list', 'anime', 'anime_id', 'suggested_by', 'added_at', 'votes', 'happiness_result']
+        fields = [
+            'id',
+            'shared_list',
+            'anime',
+            'anime_id',
+            'title',
+            'image_url',
+            'score',
+            'episodes',
+            'avg_interest',
+            'votes_count',
+            'suggested_by',
+            'added_at',
+            'votes',
+            'happiness_result',
+        ]
         read_only_fields = ['id', 'added_at']
+
+    def get_score(self, obj):
+        return float(obj.anime.score) if obj.anime and obj.anime.score is not None else None
+
+    def get_avg_interest(self, obj):
+        scores = [v.interest_score for v in obj.votes.all()]
+        return round(sum(scores) / len(scores), 1) if scores else 0.0
+
+    def get_votes_count(self, obj):
+        return obj.votes.count()
 
     def get_happiness_result(self, obj):
         votes_data = [
