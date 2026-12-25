@@ -1122,15 +1122,6 @@ export const WatchPartyRoom: React.FC = () => {
                     </div>
 
                     <div className="wp-room-header-actions">
-                        <button
-                            type="button"
-                            onClick={() => setShowNominateModal(true)}
-                            className="ml-btn ml-btn-acento ml-btn-sm d-flex align-items-center gap-1.5"
-                        >
-                            <Plus size={14} />
-                            <span>Postular Anime</span>
-                        </button>
-
                         {isOwner && user && (
                             <button
                                 type="button"
