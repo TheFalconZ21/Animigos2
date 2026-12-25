@@ -1129,8 +1129,69 @@
     color: #8f8fa8;
 }
 
+.wp-cand-col-right-group {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.wp-cand-col-happiness {
+    width: 72px;
+    text-align: center;
+}
+
 .wp-cand-col-score {
-    padding-right: 2.3rem;
+    width: 112px;
+    text-align: center;
+    margin-right: 2.35rem;
+}
+
+.wp-happiness-col-btn {
+    width: 72px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #e4e4f4;
+    font-family: var(--font-heading), monospace;
+    font-size: 0.84rem;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wp-happiness-col-btn:hover {
+    transform: translateY(-1px);
+    border-color: var(--wp-acento, #a78bfa);
+    box-shadow: 0 4px 14px rgba(167, 139, 250, 0.22);
+}
+
+.wp-happiness-col-btn.is-high {
+    background: rgba(52, 211, 153, 0.12);
+    border-color: rgba(52, 211, 153, 0.36);
+    color: #6ee7b7;
+}
+
+.wp-happiness-col-btn.is-mid {
+    background: rgba(167, 139, 250, 0.12);
+    border-color: rgba(167, 139, 250, 0.34);
+    color: #c4b5fd;
+}
+
+.wp-happiness-col-btn.is-low {
+    background: rgba(250, 204, 21, 0.1);
+    border-color: rgba(250, 204, 21, 0.3);
+    color: #fde047;
+}
+
+.wp-happiness-col-btn.is-empty {
+    color: #7c7c96;
+    border-style: dashed;
 }
 
 .wp-cand-card {
@@ -2733,4 +2794,127 @@
     color: #fde047 !important;
     transform: scale(1.18);
     box-shadow: 0 0 18px rgba(251, 191, 36, 0.55);
+}
+
+
+/* ============================================================
+   MODAL DE INSIGHTS DEL ÍNDICE DE FELICIDAD POR CANDIDATO
+   ============================================================ */
+.wp-hap-hero {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 14px;
+    background: var(--wp-surface-2, rgba(20, 20, 32, 0.88));
+    border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.wp-hap-score-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 78px;
+    padding: 0.55rem 0.7rem;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    flex-shrink: 0;
+}
+
+.wp-hap-score-box.is-high {
+    background: rgba(52, 211, 153, 0.14);
+    border-color: rgba(52, 211, 153, 0.38);
+    color: #6ee7b7;
+}
+
+.wp-hap-score-box.is-mid {
+    background: rgba(167, 139, 250, 0.14);
+    border-color: rgba(167, 139, 250, 0.36);
+    color: #c4b5fd;
+}
+
+.wp-hap-score-box.is-low {
+    background: rgba(250, 204, 21, 0.12);
+    border-color: rgba(250, 204, 21, 0.32);
+    color: #fde047;
+}
+
+.wp-hap-score-val {
+    font-size: 1.45rem;
+    font-weight: 800;
+    line-height: 1;
+    font-family: var(--font-heading), monospace;
+}
+
+.wp-hap-score-max {
+    font-size: 0.68rem;
+    opacity: 0.75;
+    font-family: var(--font-mono, monospace);
+}
+
+.wp-hap-score-lbl {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-top: 0.15rem;
+    opacity: 0.9;
+}
+
+.wp-hap-insights-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.wp-hap-insight-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.5rem 0.72rem;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: #e2e2f2;
+}
+
+.wp-hap-insight-row.is-good {
+    background: rgba(52, 211, 153, 0.1);
+    border-color: rgba(52, 211, 153, 0.28);
+    color: #a7f3d0;
+}
+
+.wp-hap-insight-row.is-warn,
+.wp-hap-insight-row.is-bad {
+    background: rgba(250, 204, 21, 0.1);
+    border-color: rgba(250, 204, 21, 0.28);
+    color: #fde68a;
+}
+
+.wp-hap-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+}
+
+.wp-hap-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.8rem;
+    color: #b4b4ce;
+}
+
+.wp-hap-row.is-total {
+    margin-top: 0.35rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.86rem;
 }

@@ -64,6 +64,7 @@ import { useThemeAccent } from '../../hooks/useThemeAccent'
 import { Dialogo } from '../mi-lista/piezas'
 import { AnimeProfileView } from '../catalogo/AnimeProfileView'
 import { WatchPartyKpiModals, type KpiModalType } from './WatchPartyKpiModals'
+import { CandidateHappinessModal } from './CandidateHappinessModal'
 import { MarathonTimeline } from './MarathonTimeline'
 import '../mi-lista/mi-lista.css'
 import './watch-party.css'
@@ -115,6 +116,7 @@ export const WatchPartyRoom: React.FC = () => {
     // Miembro seleccionado para ver su tarjeta de usuario (popover/modal)
     const [selectedMemberCard, setSelectedMemberCard] = useState<RoomMember | null>(null)
     const [activeKpiModal, setActiveKpiModal] = useState<KpiModalType>(null)
+    const [insightCandidateId, setInsightCandidateId] = useState<string | null>(null)
 
     // Borrador del input numérico de Meta
     const [metaDraft, setMetaDraft] = useState<string | null>(null)
@@ -1794,7 +1796,10 @@ export const WatchPartyRoom: React.FC = () => {
                                     {/* Cabecera de columnas */}
                                     <div className="wp-cand-list-header">
                                         <span className="wp-cand-col-label">Anime</span>
-                                        <span className="wp-cand-col-label wp-cand-col-score">Puntuación</span>
+                                        <div className="wp-cand-col-right-group">
+                                            <span className="wp-cand-col-label wp-cand-col-happiness">Felicidad</span>
+                                            <span className="wp-cand-col-label wp-cand-col-score">Puntuación</span>
+                                        </div>
                                     </div>
                                     {votingCandidates.map((cand, index) => {
                                         const rankNum = realRankById[String(cand.id || cand.anime_id)] ?? index + 1
@@ -1887,7 +1892,7 @@ export const WatchPartyRoom: React.FC = () => {
                                                             </span>
                                                             <div className="wp-cand-badges">
                                                                 <span className={`wp-pill-badge ${isConsensusWinner ? 'is-live' : ''}`} style={{ fontSize: '0.7rem', padding: '0.14rem 0.52rem' }}>
-                                                                    {Number(happinessScore).toFixed(0)}% · {isConsensusWinner ? '👑 Favorito' : isPolarized ? '⚡ Dividido' : 'En sintonía'}
+                                                                    {isConsensusWinner ? '👑 Favorito' : isPolarized ? '⚡ Dividido' : 'En sintonía'}
                                                                 </span>
                                                                 <span className="wp-cand-quorum-text">
                                                                     {votedCount}/{roomMembers.length} votos
@@ -1896,8 +1901,26 @@ export const WatchPartyRoom: React.FC = () => {
                                                         </div>
                                                     </div>
 
-                                                    {/* 2. Tu voto (0 a 10) + Acción */}
+                                                    {/* 2. Columna Índice de Felicidad (clickeable para Insights) + Tu voto (0 a 10) + Acción */}
                                                     <div className="wp-cand-controls">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setInsightCandidateId(cand.id)}
+                                                            className={`wp-happiness-col-btn ${
+                                                                votedCount === 0
+                                                                    ? 'is-empty'
+                                                                    : Number(happinessScore) >= 8
+                                                                        ? 'is-high'
+                                                                        : Number(happinessScore) >= 6
+                                                                            ? 'is-mid'
+                                                                            : 'is-low'
+                                                            }`}
+                                                            title="Haz clic para ver los insights y el desglose del Índice de Felicidad"
+                                                        >
+                                                            <Sparkles size={12} />
+                                                            <span>{votedCount > 0 ? Number(happinessScore).toFixed(1) : '—'}</span>
+                                                        </button>
+
                                                         <div className="wp-my-vote-control">
                                                             <div className={`wp-score-input-group ${myScoreClass}`}>
                                                                 <button
@@ -2628,6 +2651,24 @@ export const WatchPartyRoom: React.FC = () => {
             {/* ==============================================================
                 MODALES Y TARJETA POPOVER DE USUARIO
                ============================================================== */}
+            {/* Modal de Insights del Índice de Felicidad por candidato */}
+            <CandidateHappinessModal
+                candidate={
+                    insightCandidateId
+                        ? candidates.find((c) => c.id === insightCandidateId) || null
+                        : null
+                }
+                rankNum={
+                    insightCandidateId
+                        ? realRankById[String(insightCandidateId)] ?? 1
+                        : 1
+                }
+                topCandidate={topCandidate}
+                totalMembers={roomMembers.length}
+                onClose={() => setInsightCandidateId(null)}
+                onOpenAnime={(malId) => setInspectAnimeMalId(malId)}
+            />
+
             {/* Modales interactivos de KPIs (Animigos, Fase, Quórum, Favorito) */}
             <WatchPartyKpiModals
                 activeModal={activeKpiModal}
