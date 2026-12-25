@@ -2531,10 +2531,6 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.25rem 0.4rem 0.25rem 0.7rem;
-    border-radius: 11px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .wp-meta-control-label {
