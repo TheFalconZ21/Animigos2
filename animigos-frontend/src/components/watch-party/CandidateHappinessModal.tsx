@@ -58,9 +58,6 @@ export const CandidateHappinessModal: React.FC<CandidateHappinessModalProps> = (
     const quorumPct = hr?.quorum_percentage ?? Math.round((votesCount / Math.max(1, totalMembers)) * 100)
     const explanations = hr?.explanations || []
 
-    const rawTotal = interestMean - dispPenalty + malContrib + popContrib + durContrib
-    const wasCapped = rawTotal > 10.0
-
     // Generar insights legibles y accionables
     const insights: InsightChip[] = []
 
@@ -220,8 +217,8 @@ export const CandidateHappinessModal: React.FC<CandidateHappinessModalProps> = (
                     </div>
 
                     <div className={`wp-hap-score-box ${!hasVotes ? 'is-empty' : finalScore >= 8 ? 'is-high' : finalScore >= 6 ? 'is-mid' : 'is-low'}`}>
-                        <span className="wp-hap-score-val">{hasVotes ? finalScore.toFixed(1) : '—'}</span>
-                        <span className="wp-hap-score-max">/ 10</span>
+                        <span className="wp-hap-score-val">{hasVotes ? finalScore.toFixed(2) : '—'}</span>
+                        <span className="wp-hap-score-max">pts</span>
                         <span className="wp-hap-score-lbl">Felicidad</span>
                     </div>
                 </div>
@@ -260,7 +257,7 @@ export const CandidateHappinessModal: React.FC<CandidateHappinessModalProps> = (
                 {hasVotes && (
                     <div className="wp-algo-box">
                         <div className="small fw-bold text-white mb-2.5">
-                            Desglose exacto de la nota (0 a 10)
+                            Desglose exacto del Índice de Felicidad
                         </div>
                         <div className="wp-hap-breakdown">
                             <div className="wp-hap-row">
@@ -288,16 +285,9 @@ export const CandidateHappinessModal: React.FC<CandidateHappinessModalProps> = (
                                 </strong>
                             </div>
                             <div className="wp-hap-row is-total">
-                                <span>
-                                    Índice de Felicidad final
-                                    {wasCapped && (
-                                        <span className="small text-secondary fw-normal ms-1">
-                                            (tope máximo 10.0)
-                                        </span>
-                                    )}
-                                </span>
+                                <span>Índice de Felicidad final</span>
                                 <strong className="font-mono" style={{ color: '#c4b5fd' }}>
-                                    {finalScore.toFixed(1)} / 10
+                                    {finalScore.toFixed(2)} pts
                                 </strong>
                             </div>
                         </div>

@@ -1918,7 +1918,7 @@ export const WatchPartyRoom: React.FC = () => {
                                                             title="Haz clic para ver los insights y el desglose del Índice de Felicidad"
                                                         >
                                                             <Sparkles size={12} />
-                                                            <span>{votedCount > 0 ? Number(happinessScore).toFixed(1) : '—'}</span>
+                                                            <span>{votedCount > 0 ? Number(happinessScore).toFixed(2) : '—'}</span>
                                                         </button>
 
                                                         <div className="wp-my-vote-control">
@@ -2354,12 +2354,12 @@ export const WatchPartyRoom: React.FC = () => {
                                                     <div className="wp-inspector-metric">
                                                         <div className="d-flex justify-content-between small mb-1">
                                                             <span className="text-secondary">Índice de Felicidad</span>
-                                                            <strong className="text-white font-mono">{Number(activeNode.happiness).toFixed(1)} / 10</strong>
+                                                            <strong className="text-white font-mono">{Number(activeNode.happiness).toFixed(2)} pts</strong>
                                                         </div>
                                                         <div className="wp-inspector-bar">
                                                             <div
                                                                 className="wp-inspector-bar-fill is-harmony"
-                                                                style={{ width: `${Math.max(4, Math.min(100, Number(activeNode.happiness) * 10))}%` }}
+                                                                style={{ width: `${Math.max(4, Math.min(100, (Number(activeNode.happiness) / 12.4) * 100))}%` }}
                                                             />
                                                         </div>
                                                     </div>

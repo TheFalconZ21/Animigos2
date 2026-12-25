@@ -75,9 +75,9 @@ def calculate_happiness_score(
     total_members = max(votes_count, total_members_count)
     quorum_percentage = round((votes_count / total_members) * 100)
 
-    # 7. Cálculo final normalizado (0 a 10)
+    # 7. Cálculo final sin tope superior (mínimo 0.0) para evitar empates artificiales en 10.0
     raw_score = interest_mean - dispersion_penalty + mal_score_contribution + popularity_contribution + duration_contribution
-    final_score = round(max(0.0, min(10.0, raw_score)), 1)
+    final_score = round(max(0.0, raw_score), 2)
 
     # 8. Explicabilidad en lenguaje natural
     if interest_dispersion <= 1.2 and interest_mean >= 7.0:

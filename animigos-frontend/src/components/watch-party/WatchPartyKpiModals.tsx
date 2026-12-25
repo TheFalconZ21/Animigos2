@@ -217,7 +217,7 @@ export const WatchPartyKpiModals: React.FC<WatchPartyKpiModalsProps> = ({
 
         const tied = candidates.filter((c) => {
             const sc = c.happiness_result?.final_score ?? c.avg_interest ?? 0
-            return Math.abs(sc - topScore) < 0.5 && (c.votes?.length || 0) > 0
+            return Math.abs(sc - topScore) < 0.05 && (c.votes?.length || 0) > 0
         })
 
         const dispersion = top.happiness_result?.interest_dispersion ?? 0
@@ -751,7 +751,7 @@ export const WatchPartyKpiModals: React.FC<WatchPartyKpiModalsProps> = ({
                                     ¡Hay un empate en el primer lugar!
                                 </strong>
                                 <p className="small text-secondary mb-2">
-                                    Estos candidatos tienen prácticamente el mismo índice de felicidad grupal ({Number(favoriteAnalysis.topScore).toFixed(1)}/10). Otro voto o la decisión del anfitrión definirá al ganador.
+                                    Estos candidatos tienen el mismo índice de felicidad grupal ({Number(favoriteAnalysis.topScore).toFixed(2)} pts). Otro voto o la decisión del anfitrión definirá al ganador.
                                 </p>
                                 <div className="d-flex flex-column gap-2">
                                     {favoriteAnalysis.tied.map((cand) => {
@@ -820,7 +820,7 @@ export const WatchPartyKpiModals: React.FC<WatchPartyKpiModalsProps> = ({
                                             <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
                                                 <span className="wp-pill-badge is-live" style={{ fontSize: '0.7rem' }}>
                                                     <Crown size={11} />
-                                                    <span>Índice de Felicidad: {Number(finalScore).toFixed(1)} / 10</span>
+                                                    <span>Índice de Felicidad: {Number(finalScore).toFixed(2)} pts</span>
                                                 </span>
                                             </div>
                                             <h4 className="h6 fw-bold text-white mb-1 text-truncate">{title}</h4>
