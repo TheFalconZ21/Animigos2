@@ -123,6 +123,7 @@ export interface RoomSummary {
     catchup_members: CatchupMember[]
     candidates: RoomCandidate[]
     selected_anime: RoomSelectedAnime | null
+    selected_anime_detail?: RoomSelectedAnime | null
     watching_animes?: WatchingAnimeItem[]
 }
 

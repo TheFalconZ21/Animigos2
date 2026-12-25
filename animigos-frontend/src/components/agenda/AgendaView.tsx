@@ -7,6 +7,7 @@
  */
 
 import { useState, useMemo, useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
     BookMarked,
     CalendarCheck,
@@ -26,12 +27,20 @@ import {
     Calendar,
     Play,
     ExternalLink,
+    Users,
 } from 'lucide-react'
 import { useAgenda } from '../../hooks/useAgenda'
+import { useAuth } from '../../context/AuthContext'
 import { useAssociatedLinks } from '../../hooks/useAssociatedLinks'
 import { alFallarPoster } from '../mi-lista/mi-lista-data'
 import { dentroDe, aFecha, fechaLarga, horaLocal } from '../../shared/tiempo'
 import { fetchWatchGuides, type WatchGuide } from '../../services/guidesApi'
+import {
+    fetchAllRooms,
+    updateAnimeProgressApi,
+    joinWatchingAnimeApi,
+    type RoomSummary,
+} from '../../services/watchPartyApi'
 import { navigate } from '../../utils/navigation'
 import type { AgendaItem, SuggestedAiringAnime } from '../../services/agendaApi'
 import './agenda.css'
@@ -83,6 +92,10 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
     } = useAgenda()
 
     const { openAnimeLink, isEnabled: isLinksEnabled } = useAssociatedLinks()
+    const { user } = useAuth()
+    const queryClient = useQueryClient()
+    const userToken = user ? `user_${user.id}` : ''
+    const userName = user?.display_name || user?.username || 'Invitado'
 
     // Sub-vista activa seleccionada a través de los KPIs
     const [subvista, setSubvista] = useState<SubvistaAgenda>('atrasados')
@@ -102,6 +115,138 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
     // Guías activadas por el usuario (mini resumen en Agenda)
     const [activeGuides, setActiveGuides] = useState<WatchGuide[]>([])
     const [loadingGuides, setLoadingGuides] = useState(false)
+
+    // Salas grupales del usuario para la subsección "Animes viendo en grupo"
+    const [groupRooms, setGroupRooms] = useState<RoomSummary[]>([])
+    const [updatingGroupKey, setUpdatingGroupKey] = useState<string | null>(null)
+
+    useEffect(() => {
+        if (!isAuthenticated || !userToken) {
+            setGroupRooms([])
+            return
+        }
+        let cancelled = false
+        fetchAllRooms(userToken)
+            .then((rooms) => {
+                if (!cancelled) setGroupRooms(Array.isArray(rooms) ? rooms : [])
+            })
+            .catch(() => {
+                if (!cancelled) setGroupRooms([])
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [isAuthenticated, userToken])
+
+    const groupWatchingItems = useMemo(() => {
+        const clean = (raw: string) => {
+            try {
+                return decodeURIComponent((raw || '').replace(/\+/g, ' ')).trim().toLowerCase()
+            } catch {
+                return (raw || '').replace(/\+/g, ' ').trim().toLowerCase()
+            }
+        }
+        const myNames = [clean(user?.display_name || ''), clean(user?.username || '')].filter(Boolean)
+
+        const list: Array<{
+            key: string
+            roomId: string
+            roomName: string
+            inviteCode: string
+            watchingAnimeId: string
+            malId: number
+            title: string
+            imageUrl: string
+            targetEp: number
+            totalEps: number
+            myEp: number
+            behind: number
+            isParticipating: boolean
+        }> = []
+
+        groupRooms
+            .filter((r) => r.status !== 'completed')
+            .forEach((room) => {
+                const activeWatches = (room.watching_animes || []).filter((w) => w.is_active)
+                activeWatches.forEach((w) => {
+                    const myPart = (w.participations || []).find((p) => {
+                        if (userToken && p.guest_token && p.guest_token === userToken) return true
+                        const pn = clean(p.guest_name)
+                        return pn && myNames.includes(pn)
+                    })
+                    const targetEp = w.current_episode || 1
+                    const myEp = myPart?.episodes_watched ?? 0
+                    const behind = Math.max(0, targetEp - myEp)
+                    list.push({
+                        key: `${room.id}_${w.id}`,
+                        roomId: room.id,
+                        roomName: room.name,
+                        inviteCode: room.invite_code,
+                        watchingAnimeId: w.id,
+                        malId: w.anime?.mal_id || w.anime_id,
+                        title: w.anime?.title || 'Anime',
+                        imageUrl: w.anime?.image_url || '',
+                        targetEp,
+                        totalEps: w.episodes_total || w.anime?.episodes || 24,
+                        myEp,
+                        behind,
+                        isParticipating: Boolean(myPart?.is_participating),
+                    })
+                })
+            })
+
+        return list
+    }, [groupRooms, userToken, user?.display_name, user?.username])
+
+    const handleGroupProgressStep = async (
+        roomId: string,
+        watchingAnimeId: string,
+        nextEp: number,
+        itemKey: string,
+    ) => {
+        if (nextEp < 0 || updatingGroupKey === itemKey) return
+        setUpdatingGroupKey(itemKey)
+        try {
+            const updated = await updateAnimeProgressApi(roomId, {
+                watching_anime_id: watchingAnimeId,
+                episodes_watched: nextEp,
+                guest_token: userToken,
+                guest_name: userName,
+            })
+            setGroupRooms((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+            queryClient.invalidateQueries({ queryKey: ['my-list'] })
+            queryClient.invalidateQueries({ queryKey: ['agenda'] })
+        } catch (err) {
+            console.error('Error actualizando avance grupal desde Agenda:', err)
+        } finally {
+            setUpdatingGroupKey(null)
+        }
+    }
+
+    const handleGroupJoinFromAgenda = async (
+        roomId: string,
+        watchingAnimeId: string,
+        malId: number,
+        itemKey: string,
+    ) => {
+        if (updatingGroupKey === itemKey) return
+        setUpdatingGroupKey(itemKey)
+        try {
+            const updated = await joinWatchingAnimeApi(roomId, {
+                watching_anime_id: watchingAnimeId,
+                anime_id: malId,
+                guest_token: userToken,
+                guest_name: userName,
+            })
+            setGroupRooms((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+            queryClient.invalidateQueries({ queryKey: ['my-list'] })
+            queryClient.invalidateQueries({ queryKey: ['agenda'] })
+        } catch (err) {
+            console.error('Error sumándose al anime grupal desde Agenda:', err)
+        } finally {
+            setUpdatingGroupKey(null)
+        }
+    }
 
     useEffect(() => {
         if (!isAuthenticated) {
@@ -358,7 +503,7 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
                     {subvista === 'atrasados' && (
                         <>
                             <Flame size={18} className="text-warning" />
-                            <span>Animes con Atraso y Próximo Capítulo a Ver</span>
+                            <span>Animes seguidos en emisión</span>
                             <span className="agenda-subview-badge">{animesConAtraso.length} series</span>
                         </>
                     )}
@@ -751,8 +896,182 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
                 </div>
             )}
 
-            {/* Sección 2: Colecciones Activas del Usuario (Mini Resumen) */}
-            {isAuthenticated && (
+            {/* Sección: Animes viendo en grupo (solo visible si el usuario está en una lista grupal con anime activo) */}
+            {isAuthenticated && groupWatchingItems.length > 0 && (
+                <section className="agenda-guides-section">
+                    <div className="agenda-guides-heading">
+                        <div className="d-flex align-items-center gap-2">
+                            <h3 className="h6 text-white mb-0 d-flex align-items-center gap-2">
+                                <Users size={16} style={{ color: 'var(--theme-acento, #a78bfa)' }} />
+                                Animes viendo en grupo
+                            </h3>
+                            <span className="agenda-section-badge">{groupWatchingItems.length}</span>
+                        </div>
+                        <button
+                            type="button"
+                            className="agenda-guides-manage-btn"
+                            onClick={() => navigate('/listas')}
+                        >
+                            Ver Listas Grupales <ChevronRight size={14} />
+                        </button>
+                    </div>
+
+                    <div className="agenda-cards-list">
+                        {groupWatchingItems.map((gItem) => {
+                            const isSevere = gItem.behind >= 4
+                            const busy = updatingGroupKey === gItem.key
+                            return (
+                                <article
+                                    key={gItem.key}
+                                    className={`agenda-card ${gItem.behind > 0 ? (isSevere ? 'card-severe' : 'card-behind') : ''}`}
+                                >
+                                    <img
+                                        src={gItem.imageUrl}
+                                        alt={gItem.title}
+                                        className="agenda-card-poster"
+                                        onError={alFallarPoster}
+                                        onClick={() => onOpenAnimeDetail?.(gItem.malId)}
+                                        title="Ver ficha del anime"
+                                    />
+
+                                    <div className="agenda-card-content">
+                                        <div className="agenda-card-header-row">
+                                            <h3
+                                                className="agenda-card-title"
+                                                onClick={() => onOpenAnimeDetail?.(gItem.malId)}
+                                                title={gItem.title}
+                                            >
+                                                {gItem.title}
+                                            </h3>
+
+                                            {gItem.isParticipating ? (
+                                                gItem.behind > 0 ? (
+                                                    <span className={`agenda-delay-badge ${isSevere ? 'badge-danger' : 'badge-warning'}`}>
+                                                        <AlertCircle size={12} />
+                                                        {gItem.behind} de atraso
+                                                    </span>
+                                                ) : (
+                                                    <span
+                                                        className="agenda-delay-badge"
+                                                        style={{
+                                                            background: 'rgba(52, 211, 153, 0.14)',
+                                                            color: '#6ee7b7',
+                                                            borderColor: 'rgba(52, 211, 153, 0.35)',
+                                                        }}
+                                                    >
+                                                        <Check size={12} />
+                                                        Al día
+                                                    </span>
+                                                )
+                                            ) : (
+                                                <span className="agenda-delay-badge badge-warning">
+                                                    Sin sumarte
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="agenda-card-action-row">
+                                            <div className="agenda-next-focus-tag">
+                                                <Users size={13} style={{ color: 'var(--theme-acento, #a78bfa)' }} />
+                                                <span>Sala: <strong>{gItem.roomName}</strong></span>
+                                                <span className="agenda-meta-sep">·</span>
+                                                <span>Meta: <strong className="agenda-next-focus-cap">Cap {gItem.targetEp}</strong></span>
+                                            </div>
+
+                                            <div className="agenda-action-buttons-group">
+                                                {gItem.isParticipating ? (
+                                                    <div className="agenda-counter-controls">
+                                                        <button
+                                                            type="button"
+                                                            className="agenda-btn-counter"
+                                                            title="Restar 1 capítulo"
+                                                            disabled={busy || gItem.myEp <= 0}
+                                                            onClick={() =>
+                                                                handleGroupProgressStep(
+                                                                    gItem.roomId,
+                                                                    gItem.watchingAnimeId,
+                                                                    gItem.myEp - 1,
+                                                                    gItem.key,
+                                                                )
+                                                            }
+                                                        >
+                                                            <Minus size={13} />
+                                                        </button>
+                                                        <span className="agenda-counter-current" title="Tu capítulo actual en el grupo">
+                                                            {gItem.myEp}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            className="agenda-btn-counter"
+                                                            title="Sumar 1 capítulo"
+                                                            disabled={busy || gItem.myEp >= gItem.totalEps}
+                                                            onClick={() =>
+                                                                handleGroupProgressStep(
+                                                                    gItem.roomId,
+                                                                    gItem.watchingAnimeId,
+                                                                    gItem.myEp + 1,
+                                                                    gItem.key,
+                                                                )
+                                                            }
+                                                        >
+                                                            <Plus size={13} />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        className="agenda-btn-uptodate"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            handleGroupJoinFromAgenda(
+                                                                gItem.roomId,
+                                                                gItem.watchingAnimeId,
+                                                                gItem.malId,
+                                                                gItem.key,
+                                                            )
+                                                        }
+                                                    >
+                                                        <Plus size={12} />
+                                                        <span>Sumarme</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="agenda-card-footer-row">
+                                            <div className="agenda-footer-meta">
+                                                <span>Vas: <strong>Cap {gItem.myEp}</strong></span>
+                                                <span className="agenda-meta-sep">·</span>
+                                                <span>Meta grupal: <strong>Cap {gItem.targetEp}</strong></span>
+                                                {gItem.behind > 0 && (
+                                                    <>
+                                                        <span className="agenda-meta-sep">·</span>
+                                                        <span>Faltan: <strong className="text-warning">{gItem.behind}</strong></span>
+                                                    </>
+                                                )}
+                                            </div>
+
+                                            <div className="agenda-footer-right">
+                                                <button
+                                                    type="button"
+                                                    className="agenda-btn-uptodate"
+                                                    onClick={() => navigate(`/sala/${gItem.inviteCode}`)}
+                                                >
+                                                    <span>Entrar a la sala</span>
+                                                    <ChevronRight size={12} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </article>
+                            )
+                        })}
+                    </div>
+                </section>
+            )}
+
+            {/* Sección 2: Colecciones Activas del Usuario (solo visible si tiene al menos 1 colección activa) */}
+            {isAuthenticated && !loadingGuides && activeGuides.length > 0 && (
                 <section className="agenda-guides-section">
                     <div className="agenda-guides-heading">
                         <div className="d-flex align-items-center gap-2">
@@ -771,76 +1090,57 @@ export function AgendaView({ onOpenAnimeDetail }: AgendaViewProps) {
                         </button>
                     </div>
 
-                    {loadingGuides ? (
-                        <div className="agenda-guides-empty">
-                            <span className="small text-secondary">Cargando tus colecciones activas...</span>
-                        </div>
-                    ) : activeGuides.length === 0 ? (
-                        <div className="agenda-guides-empty">
-                            <p className="small text-secondary mb-2">
-                                No tienes colecciones activas todavía. Activa cualquiera de tus colecciones creadas o guardadas para seguir tu avance desde aquí.
-                            </p>
-                            <button
-                                type="button"
-                                className="agenda-btn-carousel-add"
-                                onClick={() => navigate('/colecciones')}
-                            >
-                                <BookMarked size={13} /> Explorar mis Colecciones
-                            </button>
-                        </div>
-                    ) : (
-                        <div className="agenda-guides-grid">
-                            {activeGuides.map((g) => {
-                                const prog = g.progress
-                                const pct = prog?.percent ?? 0
-                                const cur = prog?.current_step || null
-                                const thumb = cur?.image_url || g.items[0]?.image_url || ''
+                    <div className="agenda-guides-grid">
+                        {activeGuides.map((g) => {
+                            const prog = g.progress
+                            const pct = prog?.percent ?? 0
+                            const cur = prog?.current_step || null
+                            const thumb = cur?.image_url || g.items[0]?.image_url || ''
 
-                                return (
-                                    <button
-                                        key={g.id}
-                                        type="button"
-                                        className="agenda-guide-mini-card"
-                                        onClick={() => navigate(`/colecciones/${g.id}`)}
-                                        title="Abrir colección completa"
-                                    >
-                                        {thumb && (
-                                            <img
-                                                src={thumb}
-                                                alt={cur?.title || g.title}
-                                                className="agenda-guide-mini-poster"
-                                                onError={alFallarPoster}
-                                            />
-                                        )}
-                                        <div className="agenda-guide-mini-body">
-                                            <div className="agenda-guide-mini-top">
-                                                <span className="agenda-guide-mini-title">{g.title}</span>
-                                                <span className={`agenda-guide-mini-pct ${pct === 100 ? 'is-done' : ''}`}>
-                                                    {pct}%
-                                                </span>
-                                            </div>
-                                            <div className="agenda-guide-mini-bar">
-                                                <div
-                                                    className="agenda-guide-mini-bar-fill"
-                                                    style={{ width: `${pct}%` }}
-                                                />
-                                            </div>
-                                            <div className="agenda-guide-mini-status">
-                                                {cur ? (
-                                                    <>
-                                                        Vas en: <strong>{cur.title}</strong> · Cap <strong>{cur.raw_watched_eps}</strong>
-                                                    </>
-                                                ) : (
-                                                    <span className="text-success fw-semibold">✓ Colección completada</span>
-                                                )}
-                                            </div>
+                            return (
+                                <button
+                                    key={g.id}
+                                    type="button"
+                                    className="agenda-guide-mini-card"
+                                    onClick={() => navigate(`/colecciones/${g.id}`)}
+                                    title="Abrir colección completa"
+                                >
+                                    {thumb && (
+                                        <img
+                                            src={thumb}
+                                            alt={cur?.title || g.title}
+                                            className="agenda-guide-mini-poster"
+                                            onError={alFallarPoster}
+                                        />
+                                    )}
+                                    <div className="agenda-guide-mini-body">
+                                        <div className="agenda-guide-mini-top">
+                                            <span className="agenda-guide-mini-title">{g.title}</span>
+                                            <span className={`agenda-guide-mini-pct ${pct === 100 ? 'is-done' : ''}`}>
+                                                {pct}%
+                                            </span>
                                         </div>
-                                        <ChevronRight size={16} className="agenda-guide-mini-arrow" />
-                                    </button>
-                                )
-                            })}
-                        </div>
-                    )}
+                                        <div className="agenda-guide-mini-bar">
+                                            <div
+                                                className="agenda-guide-mini-bar-fill"
+                                                style={{ width: `${pct}%` }}
+                                            />
+                                        </div>
+                                        <div className="agenda-guide-mini-status">
+                                            {cur ? (
+                                                <>
+                                                    Vas en: <strong>{cur.title}</strong> · Cap <strong>{cur.raw_watched_eps}</strong>
+                                                </>
+                                            ) : (
+                                                <span className="text-success fw-semibold">✓ Colección completada</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <ChevronRight size={16} className="agenda-guide-mini-arrow" />
+                                </button>
+                            )
+                        })}
+                    </div>
                 </section>
             )}
 

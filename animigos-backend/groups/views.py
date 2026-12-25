@@ -429,27 +429,55 @@ class SharedListViewSet(viewsets.ModelViewSet):
             # Registrar automáticamente en tracking al creador y a los miembros que participaron votando.
             # Quienes NO votaron quedan sin participar inicialmente, pero podrán acceder al anime elegido y sumarse.
             import urllib.parse
+            from users.models import Profile
             room_votes = SharedListVote.objects.filter(candidate__shared_list=shared_list).values_list('voter_id', 'voter_name')
             voter_tokens = {str(vid).strip() for vid, _ in room_votes if vid}
             voter_names = {urllib.parse.unquote_plus(str(vname)).strip().lower() for _, vname in room_votes if vname}
 
             for member in shared_list.members.all():
                 m_token = (member.guest_token or '').strip()
-                m_name = urllib.parse.unquote_plus(member.guest_name or '').strip().lower()
-                did_vote = (m_token and m_token in voter_tokens) or (m_name and m_name in voter_names)
+                m_name = urllib.parse.unquote_plus(member.guest_name or '').strip()
+                m_name_lower = m_name.lower()
+                did_vote = (m_token and m_token in voter_tokens) or (m_name_lower and m_name_lower in voter_names)
                 if member.role == 'owner' or did_vote:
-                    SharedListAnimeParticipation.objects.get_or_create(
+                    part, _ = SharedListAnimeParticipation.objects.get_or_create(
                         watching_anime=watching_entry,
                         member=member,
                         defaults={'is_participating': True, 'episodes_watched': 0}
                     )
+                    # Resolver usuario registrado para agregar el anime a su 'Mi Lista' en estado 'viendo'
+                    target_user = None
+                    if m_token.startswith('user_'):
+                        suffix = m_token[5:]
+                        if suffix.isdigit():
+                            prof = Profile.objects.select_related('user').filter(user_id=int(suffix)).first()
+                            target_user = prof.user if prof else None
+                        elif len(suffix) >= 32:
+                            prof = Profile.objects.select_related('user').filter(id=suffix).first()
+                            target_user = prof.user if prof else None
+                    elif m_token.isdigit():
+                        prof = Profile.objects.select_related('user').filter(user_id=int(m_token)).first()
+                        target_user = prof.user if prof else None
+                    if not target_user and m_name:
+                        prof = Profile.objects.select_related('user').filter(
+                            Q(display_name__iexact=m_name) | Q(user__username__iexact=m_name)
+                        ).first()
+                        target_user = prof.user if prof else None
+                    if not target_user and member.role == 'owner' and request.user.is_authenticated:
+                        target_user = request.user
 
-            if request.user.is_authenticated:
-                UserAnimeEntry.objects.get_or_create(
-                    user=request.user,
-                    anime=anime,
-                    defaults={'status': 'viendo', 'episodes_watched': 0}
-                )
+                    if target_user:
+                        entry, created_entry = UserAnimeEntry.objects.get_or_create(
+                            user=target_user,
+                            anime=anime,
+                            defaults={'status': 'viendo', 'episodes_watched': part.episodes_watched}
+                        )
+                        if not created_entry and entry.status != 'viendo':
+                            entry.status = 'viendo'
+                            entry.save(update_fields=['status'])
+                        if not created_entry and entry.episodes_watched > part.episodes_watched:
+                            part.episodes_watched = entry.episodes_watched
+                            part.save(update_fields=['episodes_watched'])
 
         # Actualizar estado de la sala
         active_animes = shared_list.watching_animes.filter(is_active=True)

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
     Users,
     Plus,
@@ -83,6 +84,7 @@ function cleanUserName(name: string): string {
 export const WatchPartyRoom: React.FC = () => {
     const { acento } = useThemeAccent()
     const { user } = useAuth()
+    const queryClient = useQueryClient()
     const rawUserName = user?.display_name || user?.username || 'Invitado'
     const userName = cleanUserName(rawUserName)
     const userToken = user ? `user_${user.id}` : 'guest_anon'
@@ -757,6 +759,8 @@ export const WatchPartyRoom: React.FC = () => {
                 guest_name: userName,
             })
             setRoom(updated)
+            queryClient.invalidateQueries({ queryKey: ['my-list'] })
+            queryClient.invalidateQueries({ queryKey: ['agenda'] })
             setParticipationFeedback('✓ ¡Te has sumado a la maratón! El anime se agregó a tu lista personal en "Viendo".')
             setTimeout(() => setParticipationFeedback(null), 4000)
         } catch (e: any) {
@@ -777,6 +781,8 @@ export const WatchPartyRoom: React.FC = () => {
                 guest_name: userName,
             })
             setRoom(updated)
+            queryClient.invalidateQueries({ queryKey: ['my-list'] })
+            queryClient.invalidateQueries({ queryKey: ['agenda'] })
         } catch (e: any) {
             console.error('Error al actualizar avance:', e)
         }
@@ -801,6 +807,8 @@ export const WatchPartyRoom: React.FC = () => {
         try {
             const updated = await selectWinningAnimeApi(room.id, animeId, 'toggle', userToken)
             setRoom(updated)
+            queryClient.invalidateQueries({ queryKey: ['my-list'] })
+            queryClient.invalidateQueries({ queryKey: ['agenda'] })
             const active = updated.watching_animes?.filter((w) => w.is_active) || []
             if (active.length > 0) {
                 setRoomTab('sesion')
