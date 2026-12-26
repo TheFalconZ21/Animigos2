@@ -1132,11 +1132,11 @@
 .wp-cand-col-right-group {
     display: flex;
     align-items: center;
-    gap: 0.9rem;
+    gap: 2.25rem;
 }
 
 .wp-cand-col-happiness {
-    width: 108px;
+    width: 118px;
     text-align: center;
     white-space: nowrap;
 }
@@ -1144,7 +1144,7 @@
 .wp-cand-col-score {
     width: 112px;
     text-align: center;
-    margin-right: 2.35rem;
+    margin-right: 3.5rem;
     white-space: nowrap;
 }
 
@@ -1207,7 +1207,7 @@
 }
 
 .wp-happiness-col-btn {
-    width: 108px;
+    width: 118px;
     height: 32px;
     display: inline-flex;
     align-items: center;
@@ -1346,7 +1346,7 @@
 .wp-cand-controls {
     display: flex;
     align-items: center;
-    gap: 0.9rem;
+    gap: 2.25rem;
     flex-wrap: wrap;
 }
 
