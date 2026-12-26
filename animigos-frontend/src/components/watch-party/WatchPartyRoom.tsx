@@ -147,14 +147,18 @@ export const WatchPartyRoom: React.FC = () => {
     const [focusedChartCandId, setFocusedChartCandId] = useState<string | null>(null)
     const [expandedVoteCards, setExpandedVoteCards] = useState<Record<string, boolean>>({})
 
-    // Modal de Ajustes (reemplaza modal de criterios suelto)
+    // Modal de Ajustes (criterios que alteran el Índice de Felicidad sin bloquear postulaciones)
     const [showSettingsModal, setShowSettingsModal] = useState(false)
     const [settingsTab, setSettingsTab] = useState<'criterios' | 'sala'>('criterios')
-    const [criteriaDuration, setCriteriaDuration] = useState('1-28 caps')
-    const [criteriaGenres, setCriteriaGenres] = useState('Sci-Fi, Fantasía, Misterio')
-    const [criteriaYears, setCriteriaYears] = useState('2010-2026')
+    const [criteriaMinEps, setCriteriaMinEps] = useState('')
+    const [criteriaMaxEps, setCriteriaMaxEps] = useState('')
+    const [criteriaPreferredGenres, setCriteriaPreferredGenres] = useState<string[]>([])
+    const [criteriaGenreInput, setCriteriaGenreInput] = useState('')
+    const [showGenreSuggestions, setShowGenreSuggestions] = useState(false)
+    const [criteriaMinYear, setCriteriaMinYear] = useState('')
+    const [criteriaMaxYear, setCriteriaMaxYear] = useState('')
     const [criteriaFormat, setCriteriaFormat] = useState('Cualquiera')
-    const [criteriaMinScore, setCriteriaMinScore] = useState('7.0')
+    const [criteriaMinScore, setCriteriaMinScore] = useState('0')
     const [roomMaxMembers, setRoomMaxMembers] = useState(10)
     const [isSavingSettings, setIsSavingSettings] = useState(false)
     const [settingsFeedback, setSettingsFeedback] = useState<string | null>(null)
@@ -317,11 +321,30 @@ export const WatchPartyRoom: React.FC = () => {
     useEffect(() => {
         if (room) {
             if (room.criteria_data) {
-                if (room.criteria_data.duration) setCriteriaDuration(room.criteria_data.duration)
-                if (room.criteria_data.genres) setCriteriaGenres(room.criteria_data.genres)
-                if (room.criteria_data.years) setCriteriaYears(room.criteria_data.years)
-                if (room.criteria_data.format) setCriteriaFormat(room.criteria_data.format)
-                if (room.criteria_data.min_score) setCriteriaMinScore(room.criteria_data.min_score)
+                const cd = room.criteria_data
+                if (cd.min_episodes !== undefined && cd.min_episodes !== null) {
+                    setCriteriaMinEps(String(cd.min_episodes))
+                } else {
+                    setCriteriaMinEps('')
+                }
+                if (cd.max_episodes !== undefined && cd.max_episodes !== null) {
+                    setCriteriaMaxEps(String(cd.max_episodes))
+                } else {
+                    setCriteriaMaxEps('')
+                }
+                if (Array.isArray(cd.preferred_genres)) {
+                    setCriteriaPreferredGenres(cd.preferred_genres.filter(Boolean))
+                } else if (typeof cd.genres === 'string' && cd.genres.trim()) {
+                    setCriteriaPreferredGenres(
+                        cd.genres.split(',').map((g) => g.trim()).filter(Boolean)
+                    )
+                } else {
+                    setCriteriaPreferredGenres([])
+                }
+                setCriteriaMinYear(cd.min_year ? String(cd.min_year) : '')
+                setCriteriaMaxYear(cd.max_year ? String(cd.max_year) : '')
+                setCriteriaFormat(cd.format || 'Cualquiera')
+                setCriteriaMinScore(cd.min_score ? String(cd.min_score) : '0')
             }
             if (room.max_members) {
                 setRoomMaxMembers(room.max_members)
@@ -329,24 +352,37 @@ export const WatchPartyRoom: React.FC = () => {
         }
     }, [room?.id, room?.criteria_data, room?.max_members])
 
-    // Guardar criterios de postulación
+    // Guardar criterios de puntuación de la sala (alteran el Índice de Felicidad sin bloquear postulaciones)
     const handleSaveCriteria = async () => {
         if (!room) return
         setIsSavingSettings(true)
         setSettingsFeedback(null)
+        const minEpsVal = criteriaMinEps.trim() ? parseInt(criteriaMinEps.trim(), 10) : null
+        const maxEpsVal = criteriaMaxEps.trim() ? parseInt(criteriaMaxEps.trim(), 10) : null
+        const minYearVal = criteriaMinYear ? parseInt(criteriaMinYear, 10) : null
+        const maxYearVal = criteriaMaxYear ? parseInt(criteriaMaxYear, 10) : null
+        const durationLabel =
+            minEpsVal || maxEpsVal ? `${minEpsVal ?? 1}-${maxEpsVal ?? '∞'} caps` : ''
+        const yearsLabel =
+            minYearVal || maxYearVal ? `${minYearVal ?? ''}–${maxYearVal ?? ''}` : ''
         try {
             const updated = await updateRoomSettingsApi(room.id, {
                 criteria_data: {
-                    duration: criteriaDuration,
-                    genres: criteriaGenres,
-                    years: criteriaYears,
+                    duration: durationLabel,
+                    min_episodes: Number.isFinite(minEpsVal as number) ? minEpsVal : null,
+                    max_episodes: Number.isFinite(maxEpsVal as number) ? maxEpsVal : null,
+                    preferred_genres: criteriaPreferredGenres,
+                    genres: criteriaPreferredGenres.join(', '),
+                    years: yearsLabel,
+                    min_year: Number.isFinite(minYearVal as number) ? minYearVal : null,
+                    max_year: Number.isFinite(maxYearVal as number) ? maxYearVal : null,
                     format: criteriaFormat,
                     min_score: criteriaMinScore,
                 },
                 guest_token: userToken,
             })
             setRoom(updated)
-            setSettingsFeedback('✓ Criterios guardados correctamente.')
+            setSettingsFeedback('✓ Criterios guardados y aplicados al Índice de Felicidad.')
             setTimeout(() => setSettingsFeedback(null), 3500)
         } catch (e: any) {
             setSettingsFeedback(`❌ Error: ${e.message || 'No se pudieron guardar los criterios'}`)
@@ -3148,55 +3184,176 @@ export const WatchPartyRoom: React.FC = () => {
                         </div>
                     )}
 
-                    {/* SUBVISTA 1: CRITERIOS */}
+                    {/* SUBVISTA 1: CRITERIOS (BONIFICAN / AJUSTAN FELICIDAD GRUPAL SIN BLOQUEAR) */}
                     {settingsTab === 'criterios' && (
                         <div className="d-flex flex-column gap-3">
                             <p className="small text-secondary mb-0" style={{ fontSize: '0.82rem' }}>
-                                Configura qué tipos de animes se deben postular para que los miembros sigan esta guía al nominar.
+                                Estos criterios ajustan el <strong>Índice de Felicidad Grupal</strong> a favor de lo que busca la sala, sin bloquear a los animigos para postular cualquier anime.
                             </p>
 
+                            {/* 1. Duración de Capítulos: Desde / Hasta */}
                             <div>
                                 <label className="form-label small text-white fw-semibold mb-1">
                                     Duración de Capítulos
                                 </label>
-                                <input
-                                    type="text"
-                                    value={criteriaDuration}
-                                    onChange={(e) => setCriteriaDuration(e.target.value)}
-                                    placeholder="Ej: 1-13 caps, 1-28 caps, Series cortas"
-                                    className="form-control text-white wp-input"
-                                />
+                                <div className="row g-2">
+                                    <div className="col-6">
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            max={2000}
+                                            value={criteriaMinEps}
+                                            onChange={(e) => setCriteriaMinEps(e.target.value)}
+                                            placeholder="Desde (ej: 1)"
+                                            className="form-control text-white wp-input"
+                                            aria-label="Capítulos desde"
+                                        />
+                                    </div>
+                                    <div className="col-6">
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            max={2000}
+                                            value={criteriaMaxEps}
+                                            onChange={(e) => setCriteriaMaxEps(e.target.value)}
+                                            placeholder="Hasta (ej: 28)"
+                                            className="form-control text-white wp-input"
+                                            aria-label="Capítulos hasta"
+                                        />
+                                    </div>
+                                </div>
                             </div>
 
+                            {/* 2. Géneros Preferidos con autocompletado de géneros existentes */}
                             <div>
                                 <label className="form-label small text-white fw-semibold mb-1">
-                                    Géneros Preferidos / Permitidos
+                                    Géneros Preferidos
                                 </label>
-                                <input
-                                    type="text"
-                                    value={criteriaGenres}
-                                    onChange={(e) => setCriteriaGenres(e.target.value)}
-                                    placeholder="Ej: Sci-Fi, Fantasía, Romance, Misterio"
-                                    className="form-control text-white wp-input"
-                                />
+                                {criteriaPreferredGenres.length > 0 && (
+                                    <div className="wp-crit-chips-wrap mb-1.5">
+                                        {criteriaPreferredGenres.map((g) => (
+                                            <span key={g} className="wp-crit-chip">
+                                                <span>{g}</span>
+                                                <button
+                                                    type="button"
+                                                    className="wp-crit-chip-remove"
+                                                    onClick={() =>
+                                                        setCriteriaPreferredGenres((prev) => prev.filter((item) => item !== g))
+                                                    }
+                                                    aria-label={`Quitar ${g}`}
+                                                >
+                                                    <X size={11} />
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="wp-crit-autocomplete-wrap">
+                                    <input
+                                        type="text"
+                                        value={criteriaGenreInput}
+                                        onFocus={() => setShowGenreSuggestions(true)}
+                                        onBlur={() => window.setTimeout(() => setShowGenreSuggestions(false), 160)}
+                                        onChange={(e) => {
+                                            setCriteriaGenreInput(e.target.value)
+                                            setShowGenreSuggestions(true)
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault()
+                                                const q = criteriaGenreInput.trim().toLowerCase()
+                                                const match = catalogGenres.find(
+                                                    (g) =>
+                                                        g.toLowerCase().includes(q) &&
+                                                        !criteriaPreferredGenres.some((p) => p.toLowerCase() === g.toLowerCase())
+                                                )
+                                                const toAdd = match || criteriaGenreInput.trim()
+                                                if (toAdd && !criteriaPreferredGenres.some((p) => p.toLowerCase() === toAdd.toLowerCase())) {
+                                                    setCriteriaPreferredGenres((prev) => [...prev, toAdd])
+                                                }
+                                                setCriteriaGenreInput('')
+                                            }
+                                        }}
+                                        placeholder="Escribe para buscar géneros (ej: Action, Sci-Fi, Mystery)..."
+                                        className="form-control text-white wp-input"
+                                    />
+                                    {showGenreSuggestions && (() => {
+                                        const q = criteriaGenreInput.trim().toLowerCase()
+                                        const suggestions = catalogGenres
+                                            .filter(
+                                                (g) =>
+                                                    (!q || g.toLowerCase().includes(q)) &&
+                                                    !criteriaPreferredGenres.some((p) => p.toLowerCase() === g.toLowerCase())
+                                            )
+                                            .slice(0, 8)
+                                        if (suggestions.length === 0) return null
+                                        return (
+                                            <div className="wp-crit-suggestions" role="listbox">
+                                                {suggestions.map((g) => (
+                                                    <button
+                                                        key={g}
+                                                        type="button"
+                                                        className="wp-crit-suggestion-item"
+                                                        onMouseDown={(e) => {
+                                                            e.preventDefault()
+                                                            setCriteriaPreferredGenres((prev) => [...prev, g])
+                                                            setCriteriaGenreInput('')
+                                                        }}
+                                                    >
+                                                        <Plus size={12} />
+                                                        <span>{g}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )
+                                    })()}
+                                </div>
                             </div>
 
+                            {/* 3. Rango de Años (selectores estilo Catálogo) */}
+                            <div>
+                                <label className="form-label small text-white fw-semibold mb-1">
+                                    Años de Estreno
+                                </label>
+                                <div className="row g-2">
+                                    <div className="col-6">
+                                        <select
+                                            value={criteriaMinYear}
+                                            onChange={(e) => setCriteriaMinYear(e.target.value)}
+                                            className="form-select text-white wp-input"
+                                            aria-label="Año desde"
+                                        >
+                                            <option value="">Desde: Cualquier año</option>
+                                            {catalogYears.map((y) => (
+                                                <option key={`min-${y}`} value={String(y)}>
+                                                    Desde {y}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="col-6">
+                                        <select
+                                            value={criteriaMaxYear}
+                                            onChange={(e) => setCriteriaMaxYear(e.target.value)}
+                                            className="form-select text-white wp-input"
+                                            aria-label="Año hasta"
+                                        >
+                                            <option value="">Hasta: Cualquier año</option>
+                                            {catalogYears.map((y) => (
+                                                <option key={`max-${y}`} value={String(y)}>
+                                                    Hasta {y}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* 4. Formato y Nota Mínima */}
                             <div className="row g-2">
                                 <div className="col-6">
                                     <label className="form-label small text-white fw-semibold mb-1">
-                                        Rango de Años
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={criteriaYears}
-                                        onChange={(e) => setCriteriaYears(e.target.value)}
-                                        placeholder="Ej: 2010-2026 o Clásicos"
-                                        className="form-control text-white wp-input"
-                                    />
-                                </div>
-                                <div className="col-6">
-                                    <label className="form-label small text-white fw-semibold mb-1">
-                                        Formato Permitido
+                                        Formato Preferido
                                     </label>
                                     <select
                                         value={criteriaFormat}
@@ -3209,22 +3366,22 @@ export const WatchPartyRoom: React.FC = () => {
                                         <option value="OVA">OVAs / Especiales</option>
                                     </select>
                                 </div>
-                            </div>
-
-                            <div>
-                                <label className="form-label small text-white fw-semibold mb-1">
-                                    Nota Mínima Sugerida (MyAnimeList)
-                                </label>
-                                <select
-                                    value={criteriaMinScore}
-                                    onChange={(e) => setCriteriaMinScore(e.target.value)}
-                                    className="form-select text-white wp-input"
-                                >
-                                    <option value="0">Cualquier puntuación</option>
-                                    <option value="7.0">7.0 o superior</option>
-                                    <option value="7.5">7.5 o superior (Recomendado)</option>
-                                    <option value="8.0">8.0 o superior (Obras maestras)</option>
-                                </select>
+                                <div className="col-6">
+                                    <label className="form-label small text-white fw-semibold mb-1">
+                                        Nota Mínima (MAL)
+                                    </label>
+                                    <select
+                                        value={criteriaMinScore}
+                                        onChange={(e) => setCriteriaMinScore(e.target.value)}
+                                        className="form-select text-white wp-input"
+                                    >
+                                        <option value="0">Cualquier puntuación</option>
+                                        <option value="6.5">6.5 o superior</option>
+                                        <option value="7.0">7.0 o superior</option>
+                                        <option value="7.5">7.5 o superior</option>
+                                        <option value="8.0">8.0 o superior</option>
+                                    </select>
+                                </div>
                             </div>
 
                             <div className="d-flex justify-content-end gap-2 pt-2 border-top" style={{ borderColor: 'var(--wp-border)' }}>

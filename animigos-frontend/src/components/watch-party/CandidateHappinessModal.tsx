@@ -55,6 +55,8 @@ export const CandidateHappinessModal: React.FC<CandidateHappinessModalProps> = (
     const malContrib = hr?.mal_score_contribution ?? 0
     const popContrib = hr?.popularity_contribution ?? 0
     const durContrib = hr?.duration_contribution ?? 0
+    const criteriaContrib = hr?.criteria_contribution ?? hr?.criteriaContribution ?? 0
+    const criteriaDetails = hr?.criteria_details ?? hr?.criteriaDetails ?? []
     const quorumPct = hr?.quorum_percentage ?? Math.round((votesCount / Math.max(1, totalMembers)) * 100)
     const explanations = hr?.explanations || []
 
@@ -138,6 +140,15 @@ export const CandidateHappinessModal: React.FC<CandidateHappinessModalProps> = (
                 text: `Quórum completo (${votesCount}/${totalMembers} animigos votaron)`,
             })
         }
+
+        // 5. Criterios personalizados de la sala
+        criteriaDetails.forEach((cd) => {
+            const sign = cd.delta > 0 ? `+${cd.delta.toFixed(2)}` : cd.delta.toFixed(2)
+            insights.push({
+                tone: cd.matched ? 'good' : 'warn',
+                text: `${cd.label} (${sign} pts)`,
+            })
+        })
     }
 
     // Comparativa directa con el #1 si este candidato NO es el #1
@@ -284,6 +295,14 @@ export const CandidateHappinessModal: React.FC<CandidateHappinessModalProps> = (
                                     {durContrib > 0 ? `+${durContrib.toFixed(2)}` : durContrib.toFixed(2)}
                                 </strong>
                             </div>
+                            {criteriaDetails.length > 0 && (
+                                <div className="wp-hap-row">
+                                    <span>Ajuste por criterios de la sala</span>
+                                    <strong className={`font-mono ${criteriaContrib > 0 ? 'text-success' : criteriaContrib < 0 ? 'text-warning' : 'text-secondary'}`}>
+                                        {criteriaContrib > 0 ? `+${criteriaContrib.toFixed(2)}` : criteriaContrib.toFixed(2)}
+                                    </strong>
+                                </div>
+                            )}
                             <div className="wp-hap-row is-total">
                                 <span>Índice de Felicidad final</span>
                                 <strong className="font-mono" style={{ color: '#c4b5fd' }}>

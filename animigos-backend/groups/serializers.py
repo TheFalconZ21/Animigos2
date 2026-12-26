@@ -230,7 +230,11 @@ class SharedListCandidateSerializer(serializers.ModelSerializer):
             mal_scored_by=anime.scored_by,
             title=anime.title,
             total_members_count=total_members if total_members > 0 else 4,
-            episodes_count=real_eps if real_eps is not None else 0
+            episodes_count=real_eps if real_eps is not None else 0,
+            anime_genres=anime.genres if isinstance(anime.genres, list) else [],
+            anime_year=anime.season_year,
+            anime_format=anime.type,
+            criteria_data=obj.shared_list.criteria_data,
         )
 
 

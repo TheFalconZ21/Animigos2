@@ -3070,3 +3070,84 @@
     font-weight: 700;
     font-size: 0.86rem;
 }
+
+
+/* ============================================================
+   CRITERIOS DE SALA: CHIPS DE GÉNEROS + AUTOCOMPLETADO
+   ============================================================ */
+.wp-crit-chips-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.wp-crit-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(167, 139, 250, 0.16);
+    border: 1px solid rgba(167, 139, 250, 0.38);
+    color: #e9d5ff;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.wp-crit-chip-remove {
+    border: none;
+    background: transparent;
+    color: #c4b5fd;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+}
+
+.wp-crit-chip-remove:hover {
+    color: #ffffff;
+}
+
+.wp-crit-autocomplete-wrap {
+    position: relative;
+}
+
+.wp-crit-suggestions {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 190px;
+    overflow-y: auto;
+    background: #141522;
+    border: 1px solid rgba(167, 139, 250, 0.32);
+    border-radius: 10px;
+    padding: 0.25rem;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+}
+
+.wp-crit-suggestion-item {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+    padding: 0.42rem 0.65rem;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: #e2e2f2;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.wp-crit-suggestion-item:hover {
+    background: rgba(167, 139, 250, 0.16);
+    color: #ffffff;
+}

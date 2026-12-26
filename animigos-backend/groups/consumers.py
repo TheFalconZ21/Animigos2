@@ -553,7 +553,11 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
                 mal_scored_by=c.anime.scored_by,
                 title=c.anime.title,
                 total_members_count=total_members_count if total_members_count > 0 else 4,
-                episodes_count=real_eps if real_eps is not None else 0
+                episodes_count=real_eps if real_eps is not None else 0,
+                anime_genres=c.anime.genres if isinstance(c.anime.genres, list) else [],
+                anime_year=c.anime.season_year,
+                anime_format=c.anime.type,
+                criteria_data=room.criteria_data,
             )
 
             candidates_data.append({

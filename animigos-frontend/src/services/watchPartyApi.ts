@@ -23,6 +23,10 @@ export interface HappinessResult {
     mal_score_contribution?: number
     popularity_contribution?: number
     duration_contribution?: number
+    criteria_contribution?: number
+    criteriaContribution?: number
+    criteria_details?: Array<{ label: string; delta: number; matched: boolean }>
+    criteriaDetails?: Array<{ label: string; delta: number; matched: boolean }>
     quorum_percentage: number
     quorumPercentage?: number
     votes_count: number
@@ -111,8 +115,13 @@ export interface RoomSummary {
     max_members?: number
     criteria_data?: {
         duration?: string
+        min_episodes?: number | null
+        max_episodes?: number | null
         genres?: string
+        preferred_genres?: string[]
         years?: string
+        min_year?: number | null
+        max_year?: number | null
         format?: string
         min_score?: string
         [key: string]: any
