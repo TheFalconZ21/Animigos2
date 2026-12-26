@@ -84,7 +84,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
         return []
     }, [fetchedRelations, anime?.relations_data])
 
-    const [activeTab, setActiveTab] = useState<'details' | 'characters' | 'stats' | 'recommendations'>('details')
+    const [activeTab, setActiveTab] = useState<'details' | 'characters' | 'staff' | 'stats' | 'recommendations'>('details')
     const [selectedCharacter, setSelectedCharacter] = useState<AnimeCharacterItem | null>(null)
     const [selectedStaff, setSelectedStaff] = useState<(Partial<AnimeStaffMember> & { id: number }) | null>(null)
     const [relatedMangas, setRelatedMangas] = useState<ApiMangaData[]>([])
@@ -969,7 +969,14 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                 className={`anime-profile-tab ${activeTab === 'characters' ? 'active' : ''}`}
                                 onClick={() => setActiveTab('characters')}
                             >
-                                <Users size={14} /> Personajes &amp; Staff ({characters.length + staffMembers.length})
+                                <Users size={14} /> Personajes ({characters.length})
+                            </button>
+                            <button
+                                type="button"
+                                className={`anime-profile-tab ${activeTab === 'staff' ? 'active' : ''}`}
+                                onClick={() => setActiveTab('staff')}
+                            >
+                                <Briefcase size={14} /> Staff ({staffMembers.length})
                             </button>
                             <button
                                 type="button"
@@ -1352,61 +1359,70 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                         })}
                                     </div>
                                 )}
+                            </div>
+                        )}
 
-                                {/* Sección completa de Autores, Directores, Productores y Staff en la pestaña Personajes & Staff */}
-                                {staffMembers.length > 0 && (
-                                    <div className="mt-4 pt-3" style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                                        <div className="mb-3">
-                                            <h3 className="anime-profile-section-heading mb-1 d-flex align-items-center gap-2">
-                                                <Briefcase size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
-                                                <span>
-                                                    Autores Originales (Mangakas), Directores, Productores y Staff de {anime.title} ({staffMembers.length})
-                                                </span>
-                                            </h3>
-                                            <p className="small text-secondary mb-0" style={{ fontSize: '0.78rem' }}>
-                                                Selecciona cualquier autor, director, productor o miembro del staff para abrir su ficha dedicada con redes sociales, Wikipedia y todas las obras donde ha trabajado.
-                                            </p>
-                                        </div>
+                        {activeTab === 'staff' && (
+                            <div className="anime-profile-section-card">
+                                <div className="mb-3">
+                                    <h3 className="anime-profile-section-heading mb-1 d-flex align-items-center gap-2">
+                                        <Briefcase size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
+                                        <span>
+                                            Autores Originales (Mangakas), Directores, Productores y Staff de {anime.title} ({staffMembers.length})
+                                        </span>
+                                    </h3>
+                                    <p className="small text-secondary mb-0" style={{ fontSize: '0.78rem' }}>
+                                        Selecciona cualquier autor, director, productor o miembro del staff para abrir su ficha dedicada con redes sociales, Wikipedia y todas las obras donde ha trabajado.
+                                    </p>
+                                </div>
 
-                                        <div className="anime-staff-grid">
-                                            {staffMembers.map((st) => (
-                                                <div
-                                                    key={st.id}
-                                                    onClick={() => {
-                                                        setSelectedStaff(st)
-                                                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                    }}
-                                                    role="button"
-                                                    tabIndex={0}
-                                                    className="anime-va-card-clickable d-flex align-items-center gap-3 p-2 rounded-3"
-                                                    title={`Ver ficha exclusiva de ${st.name}`}
-                                                >
-                                                    <img
-                                                        src={st.image_url}
-                                                        alt={st.name}
-                                                        loading="lazy"
-                                                        className="anime-char-avatar"
-                                                    />
-                                                    <div className="overflow-hidden flex-grow-1">
-                                                        <div className="small fw-bold text-white text-truncate" style={{ fontSize: '0.82rem' }}>
-                                                            {st.name}
+                                {loadingCharsStreaming ? (
+                                    <div className="text-center py-4 text-secondary small">
+                                        Cargando staff y equipo de producción...
+                                    </div>
+                                ) : staffMembers.length === 0 ? (
+                                    <div className="text-center py-4 text-secondary small">
+                                        No hay información de staff registrada para este anime.
+                                    </div>
+                                ) : (
+                                    <div className="anime-staff-grid">
+                                        {staffMembers.map((st) => (
+                                            <div
+                                                key={st.id}
+                                                onClick={() => {
+                                                    setSelectedStaff(st)
+                                                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                }}
+                                                role="button"
+                                                tabIndex={0}
+                                                className="anime-va-card-clickable d-flex align-items-center gap-3 p-2 rounded-3"
+                                                title={`Ver ficha exclusiva de ${st.name}`}
+                                            >
+                                                <img
+                                                    src={st.image_url}
+                                                    alt={st.name}
+                                                    loading="lazy"
+                                                    className="anime-char-avatar"
+                                                />
+                                                <div className="overflow-hidden flex-grow-1">
+                                                    <div className="small fw-bold text-white text-truncate" style={{ fontSize: '0.82rem' }}>
+                                                        {st.name}
+                                                    </div>
+                                                    {st.native_name && (
+                                                        <div className="small text-secondary text-truncate" style={{ fontSize: '0.7rem' }}>
+                                                            {st.native_name}
                                                         </div>
-                                                        {st.native_name && (
-                                                            <div className="small text-secondary text-truncate" style={{ fontSize: '0.7rem' }}>
-                                                                {st.native_name}
-                                                            </div>
-                                                        )}
-                                                        <div className="mt-1">
-                                                            <span
-                                                                className={`anime-staff-role-pill ${st.category === 'author' ? 'is-author' : ''}`}
-                                                            >
-                                                                {st.role_display}
-                                                            </span>
-                                                        </div>
+                                                    )}
+                                                    <div className="mt-1">
+                                                        <span
+                                                            className={`anime-staff-role-pill ${st.category === 'author' ? 'is-author' : ''}`}
+                                                        >
+                                                            {st.role_display}
+                                                        </span>
                                                     </div>
                                                 </div>
-                                            ))}
-                                        </div>
+                                            </div>
+                                        ))}
                                     </div>
                                 )}
                             </div>
