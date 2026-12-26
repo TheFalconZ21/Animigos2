@@ -1136,18 +1136,78 @@
 }
 
 .wp-cand-col-happiness {
-    width: 72px;
+    width: 108px;
     text-align: center;
+    white-space: nowrap;
 }
 
 .wp-cand-col-score {
     width: 112px;
     text-align: center;
     margin-right: 2.35rem;
+    white-space: nowrap;
+}
+
+.wp-col-tooltip-trigger {
+    position: relative;
+    cursor: help;
+    text-decoration: underline dotted rgba(167, 139, 250, 0.45);
+    text-underline-offset: 3px;
+    transition: color 0.15s ease;
+}
+
+.wp-col-tooltip-trigger:hover,
+.wp-col-tooltip-trigger:focus-visible {
+    color: #e4e4f4;
+    outline: none;
+}
+
+.wp-col-tooltip-bubble {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) translateY(4px);
+    width: 240px;
+    padding: 0.55rem 0.72rem;
+    border-radius: 10px;
+    background: rgba(14, 16, 26, 0.97);
+    border: 1px solid rgba(167, 139, 250, 0.35);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7);
+    color: #e4e4f4;
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1.4;
+    text-transform: none;
+    letter-spacing: 0;
+    text-align: left;
+    white-space: normal;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: 50;
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+
+.wp-col-tooltip-bubble.is-right {
+    left: auto;
+    right: 0;
+    transform: translateY(4px);
+}
+
+.wp-col-tooltip-trigger:hover .wp-col-tooltip-bubble,
+.wp-col-tooltip-trigger:focus-visible .wp-col-tooltip-bubble {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+}
+
+.wp-col-tooltip-trigger:hover .wp-col-tooltip-bubble.is-right,
+.wp-col-tooltip-trigger:focus-visible .wp-col-tooltip-bubble.is-right {
+    transform: translateY(0);
 }
 
 .wp-happiness-col-btn {
-    width: 72px;
+    width: 108px;
     height: 32px;
     display: inline-flex;
     align-items: center;

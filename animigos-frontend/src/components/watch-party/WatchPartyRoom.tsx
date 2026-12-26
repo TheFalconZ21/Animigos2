@@ -1793,12 +1793,28 @@ export const WatchPartyRoom: React.FC = () => {
                                 </div>
                             ) : (
                                 <div className="wp-cand-list">
-                                    {/* Cabecera de columnas */}
+                                    {/* Cabecera de columnas con tooltips explicativos al pasar el cursor */}
                                     <div className="wp-cand-list-header">
                                         <span className="wp-cand-col-label">Anime</span>
                                         <div className="wp-cand-col-right-group">
-                                            <span className="wp-cand-col-label wp-cand-col-happiness">Felicidad</span>
-                                            <span className="wp-cand-col-label wp-cand-col-score">Puntuación</span>
+                                            <span
+                                                className="wp-cand-col-label wp-cand-col-happiness wp-col-tooltip-trigger"
+                                                tabIndex={0}
+                                            >
+                                                Felicidad grupal
+                                                <span className="wp-col-tooltip-bubble" role="tooltip">
+                                                    Puntaje del Algoritmo de Felicidad: combina las ganas del grupo, el consenso (baja varianza), la nota MAL y la duración. Haz clic en cualquier puntaje para ver sus insights.
+                                                </span>
+                                            </span>
+                                            <span
+                                                className="wp-cand-col-label wp-cand-col-score wp-col-tooltip-trigger"
+                                                tabIndex={0}
+                                            >
+                                                Mi puntuación
+                                                <span className="wp-col-tooltip-bubble is-right" role="tooltip">
+                                                    Tus ganas personales de ver este anime en escala del 0 al 10. Puedes ajustar con − / + o escribir el número directamente.
+                                                </span>
+                                            </span>
                                         </div>
                                     </div>
                                     {votingCandidates.map((cand, index) => {
