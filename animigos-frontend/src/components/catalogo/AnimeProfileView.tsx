@@ -13,7 +13,6 @@ import {
     Eye,
     EyeOff,
     Loader2,
-    Trash2,
     Play,
     ExternalLink,
     Bell,
@@ -654,12 +653,12 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                     )}
                                 </div>
                             ) : (
-                                <div className="d-flex flex-column gap-2.5">
-                                    <div className="d-flex align-items-center justify-content-between">
-                                        <span className="anime-profile-field-label">Estado:</span>
+                                <div className="anime-mylist-body">
+                                    {/* Estado */}
+                                    <div className="anime-mylist-field">
+                                        <label className="anime-mylist-label">Estado</label>
                                         <select
-                                            className="cat-select py-1 px-2"
-                                            style={{ width: '165px', maxWidth: '62%', fontSize: '0.78rem' }}
+                                            className="cat-select anime-mylist-select"
                                             value={myEntry.estado}
                                             onChange={(e) => {
                                                 if (e.target.value === 'eliminar') {
@@ -678,50 +677,70 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                         </select>
                                     </div>
 
-                                    <div className="d-flex align-items-center justify-content-between">
-                                        <span className="anime-profile-field-label">Episodios:</span>
-                                        <div className="d-flex align-items-center gap-1.5">
+                                    {/* Episodios */}
+                                    <div className="anime-mylist-field">
+                                        <div className="d-flex align-items-center justify-content-between">
+                                            <label className="anime-mylist-label mb-0">Episodios</label>
+                                            {totalCount !== null && totalCount > 0 && (
+                                                <span className="anime-mylist-pct">
+                                                    {Math.min(100, Math.round(((myEntry.episodiosVistos || 0) / totalCount) * 100))}%
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="anime-mylist-stepper">
                                             <button
                                                 type="button"
                                                 onClick={handleDecrementEpisodes}
-                                                className="anime-profile-ep-minus"
+                                                className="anime-mylist-step-btn"
                                                 disabled={(myEntry.episodiosVistos || 0) <= 0}
                                                 title="Restar 1 episodio visto"
                                             >
-                                                -
+                                                −
                                             </button>
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                pattern="[0-9]*"
-                                                value={localEp}
-                                                onChange={(e) => setLocalEp(e.target.value.replace(/[^0-9]/g, ''))}
-                                                onBlur={handleCommitEpisodes}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') handleCommitEpisodes()
-                                                }}
-                                                className="anime-profile-ep-input"
-                                                title="Escribe el episodio y presiona Enter"
-                                            />
-                                            <span className="small text-secondary font-mono px-1">
-                                                / {totalCount || (airedCount ? `${airedCount}+` : '?')}
-                                            </span>
+                                            <div className="anime-mylist-ep-center">
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    pattern="[0-9]*"
+                                                    value={localEp}
+                                                    onChange={(e) => setLocalEp(e.target.value.replace(/[^0-9]/g, ''))}
+                                                    onBlur={handleCommitEpisodes}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') handleCommitEpisodes()
+                                                    }}
+                                                    className="anime-mylist-ep-input"
+                                                    title="Escribe el episodio y presiona Enter"
+                                                />
+                                                <span className="anime-mylist-ep-total">
+                                                    / {totalCount || (airedCount ? `${airedCount}+` : '?')}
+                                                </span>
+                                            </div>
                                             <button
                                                 type="button"
                                                 onClick={handleIncrementEpisodes}
-                                                className="anime-profile-ep-plus"
+                                                className="anime-mylist-step-btn is-plus"
                                                 title="Sumar 1 episodio visto"
                                             >
                                                 +
                                             </button>
                                         </div>
+                                        {totalCount !== null && totalCount > 0 && (
+                                            <div className="anime-mylist-progress-track">
+                                                <div
+                                                    className="anime-mylist-progress-fill"
+                                                    style={{
+                                                        width: `${Math.min(100, Math.round(((myEntry.episodiosVistos || 0) / totalCount) * 100))}%`,
+                                                    }}
+                                                />
+                                            </div>
+                                        )}
                                     </div>
 
-                                    <div className="d-flex align-items-center justify-content-between">
-                                        <span className="anime-profile-field-label">Tu Nota:</span>
+                                    {/* Tu Nota */}
+                                    <div className="anime-mylist-field">
+                                        <label className="anime-mylist-label">Tu Nota</label>
                                         <select
-                                            className="cat-select py-1 px-2"
-                                            style={{ width: '145px', maxWidth: '58%', fontSize: '0.78rem' }}
+                                            className="cat-select anime-mylist-select"
                                             value={myEntry.nota ?? ''}
                                             onChange={(e) => handleUpdateScore(e.target.value)}
                                         >
@@ -734,44 +753,36 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                         </select>
                                     </div>
 
-                                    <button
-                                        type="button"
-                                        onClick={handleToggleFavorite}
-                                        className={`anime-profile-fav-btn ${myEntry.favorito ? 'active' : ''}`}
-                                    >
-                                        <Heart
-                                            size={14}
-                                            fill={myEntry.favorito ? '#f43f5e' : 'none'}
-                                            color={myEntry.favorito ? '#f43f5e' : 'currentColor'}
-                                        />
-                                        <span>
-                                            {myEntry.favorito ? 'En tus Animes Favoritos' : 'Añadir a Favoritos'}
-                                        </span>
-                                    </button>
-
-                                    {isLinksEnabled && (
+                                    {/* Acciones */}
+                                    <div className="anime-mylist-actions">
                                         <button
                                             type="button"
-                                            onClick={(e) => openAnimeLink({ title: anime.title, title_english: anime.title_english }, e)}
-                                            className="anime-profile-btn-ver"
-                                            title={`Abrir enlace asociado a ${anime.title}`}
+                                            onClick={handleToggleFavorite}
+                                            className={`anime-profile-fav-btn ${myEntry.favorito ? 'active' : ''}`}
                                         >
-                                            <Play size={13} fill="currentColor" />
-                                            <span>Ver en enlace asociado</span>
-                                            <ExternalLink size={12} />
+                                            <Heart
+                                                size={14}
+                                                fill={myEntry.favorito ? '#f43f5e' : 'none'}
+                                                color={myEntry.favorito ? '#f43f5e' : 'currentColor'}
+                                            />
+                                            <span>
+                                                {myEntry.favorito ? 'En tus Favoritos' : 'Añadir a Favoritos'}
+                                            </span>
                                         </button>
-                                    )}
 
-                                    <button
-                                        type="button"
-                                        onClick={handleRemoveFromMyList}
-                                        disabled={savingList}
-                                        className="anime-profile-remove-btn"
-                                        title="Eliminar este anime de tu lista"
-                                    >
-                                        <Trash2 size={13} />
-                                        <span>{savingList ? 'Quitando...' : 'Quitar de Mi Lista'}</span>
-                                    </button>
+                                        {isLinksEnabled && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => openAnimeLink({ title: anime.title, title_english: anime.title_english }, e)}
+                                                className="anime-profile-btn-ver anime-mylist-link-btn"
+                                                title={`Abrir enlace asociado a ${anime.title}`}
+                                            >
+                                                <Play size={12} fill="currentColor" />
+                                                <span>Ver en enlace asociado</span>
+                                                <ExternalLink size={12} style={{ opacity: 0.75 }} />
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                             )}
                         </div>

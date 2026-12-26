@@ -1143,25 +1143,212 @@
 
 .anime-profile-fav-btn {
     width: 100%;
+    height: 36px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.45rem;
-    padding: 0.45rem 0.75rem;
-    border-radius: 9px;
+    padding: 0 0.75rem;
+    border-radius: 10px;
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.1);
     color: #e4e4e7;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
     font-weight: 700;
+    white-space: nowrap;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.16s ease;
+}
+
+.anime-profile-fav-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
 }
 
 .anime-profile-fav-btn.active {
     background: rgba(244, 63, 94, 0.14);
-    border-color: rgba(244, 63, 94, 0.45);
+    border-color: rgba(244, 63, 94, 0.42);
     color: #fda4af;
+}
+
+.anime-profile-fav-btn.active:hover {
+    background: rgba(244, 63, 94, 0.22);
+    border-color: rgba(244, 63, 94, 0.58);
+}
+
+/* Panel Mi Lista pulido (campos apilados sin truncado y stepper unificado) */
+.anime-mylist-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.anime-mylist-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.34rem;
+}
+
+.anime-mylist-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #8b8b9e;
+    margin: 0;
+}
+
+.anime-mylist-pct {
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: color-mix(in srgb, var(--cat-acento, #a855f7) 80%, #ffffff);
+}
+
+.anime-mylist-select {
+    width: 100%;
+    height: 36px;
+    padding: 0 2rem 0 0.72rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: 10px;
+    background-color: rgba(14, 14, 22, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #f4f4f5;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.anime-mylist-select:hover {
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.anime-mylist-select:focus {
+    border-color: var(--cat-acento, #a855f7);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--cat-acento, #a855f7) 20%, transparent);
+}
+
+.anime-mylist-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 36px;
+    padding: 3px;
+    border-radius: 10px;
+    background: rgba(14, 14, 22, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.anime-mylist-step-btn {
+    width: 30px;
+    height: 28px;
+    border-radius: 7px;
+    border: none;
+    background: rgba(255, 255, 255, 0.07);
+    color: #e4e4e7;
+    font-size: 0.95rem;
+    font-weight: 800;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+}
+
+.anime-mylist-step-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+
+.anime-mylist-step-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
+.anime-mylist-step-btn.is-plus {
+    background: color-mix(in srgb, var(--cat-acento, #a855f7) 22%, rgba(255, 255, 255, 0.06));
+    color: color-mix(in srgb, var(--cat-acento, #c084fc) 75%, #ffffff);
+    border: 1px solid color-mix(in srgb, var(--cat-acento, #a855f7) 40%, transparent);
+}
+
+.anime-mylist-step-btn.is-plus:hover {
+    background: var(--cat-acento, #a855f7);
+    color: #09090d;
+}
+
+.anime-mylist-ep-center {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.anime-mylist-ep-input {
+    width: 44px;
+    height: 26px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 0.88rem;
+    font-weight: 800;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-align: right;
+    padding: 0 4px;
+    outline: none;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.anime-mylist-ep-input:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.anime-mylist-ep-input:focus {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--cat-acento, #a855f7);
+}
+
+.anime-mylist-ep-total {
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #71717a;
+}
+
+.anime-mylist-progress-track {
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    overflow: hidden;
+    margin-top: 2px;
+}
+
+.anime-mylist-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--cat-acento, #a855f7), #c084fc);
+    transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.anime-mylist-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.anime-mylist-link-btn {
+    height: 36px;
+    padding: 0 0.75rem !important;
+    border-radius: 10px !important;
+    font-size: 0.77rem !important;
+    white-space: nowrap;
 }
 
 .anime-profile-remove-btn {
