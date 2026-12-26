@@ -1774,10 +1774,6 @@ export const WatchPartyRoom: React.FC = () => {
                                 </div>
 
                                 <div className="d-flex align-items-center gap-2 flex-wrap">
-                                    <span className="wp-scale-hint-pill">
-                                        <Star size={12} />
-                                        <span>Escala 0 – 10</span>
-                                    </span>
                                     {isOwner && isDeciding && candidates.length > 0 && (
                                         <button
                                             type="button"
@@ -1851,6 +1847,10 @@ export const WatchPartyRoom: React.FC = () => {
                                                     Tus ganas personales de ver este anime en escala del 0 al 10. Puedes ajustar con − / + o escribir el número directamente.
                                                 </span>
                                             </span>
+                                            <span
+                                                className={`wp-cand-col-action-spacer ${isOwner || activeWatchingAnimes.length > 0 ? 'is-wide' : ''}`}
+                                                aria-hidden="true"
+                                            />
                                         </div>
                                     </div>
                                     {votingCandidates.map((cand, index) => {
@@ -2040,7 +2040,7 @@ export const WatchPartyRoom: React.FC = () => {
                                                             </div>
                                                         </div>
 
-                                                        <div className="wp-cand-action">
+                                                        <div className={`wp-cand-action ${isOwner || activeWatchingAnimes.length > 0 ? 'is-wide' : ''}`}>
                                                             {isOwner ? (
                                                                 isWatchingCand ? (
                                                                     <button

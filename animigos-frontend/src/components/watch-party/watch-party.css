@@ -1144,8 +1144,16 @@
 .wp-cand-col-score {
     width: 112px;
     text-align: center;
-    margin-right: 3.5rem;
     white-space: nowrap;
+}
+
+.wp-cand-col-action-spacer {
+    width: 32px;
+    flex-shrink: 0;
+}
+
+.wp-cand-col-action-spacer.is-wide {
+    width: 176px;
 }
 
 .wp-col-tooltip-trigger {
@@ -1353,7 +1361,10 @@
 .wp-my-vote-control {
     display: flex;
     align-items: center;
+    justify-content: center;
+    width: 112px;
     gap: 0.55rem;
+    flex-shrink: 0;
 }
 
 .wp-my-vote-label {
@@ -1366,7 +1377,14 @@
 .wp-cand-action {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.45rem;
+    width: 32px;
+    flex-shrink: 0;
+}
+
+.wp-cand-action.is-wide {
+    width: 176px;
 }
 
 .wp-cand-poster-btn {
