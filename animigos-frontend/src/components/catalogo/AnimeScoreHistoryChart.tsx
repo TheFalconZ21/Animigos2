@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import { navigate } from '../../utils/navigation'
-import { TrendingUp, TrendingDown, Minus, Calendar, Users, Award, Loader2, ArrowRight } from 'lucide-react'
+import { TrendingUp, TrendingDown, Minus, Calendar, Users, Award, Loader2, ArrowRight, Star } from 'lucide-react'
 import { fetchAnimeScoreHistory, type AnimeScoreHistoryItem } from '../../services/catalogApi'
 import type { ApiAnimeRelationItem } from '../../services/userListApi'
 
@@ -20,13 +20,16 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
     const [history, setHistory] = useState<AnimeScoreHistoryItem[]>([])
     const [isLoading, setIsLoading] = useState<boolean>(true)
     const [error, setError] = useState<string | null>(null)
-    const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
+    const [activeIndex, setActiveIndex] = useState<number | null>(null)
+    const [isHovering, setIsHovering] = useState<boolean>(false)
+    const svgRef = useRef<SVGSVGElement | null>(null)
 
     useEffect(() => {
         let isMounted = true
         setIsLoading(true)
         setError(null)
-        setHoveredIndex(null)
+        setActiveIndex(null)
+        setIsHovering(false)
 
         fetchAnimeScoreHistory(malId)
             .then((data) => {
@@ -47,7 +50,6 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
         }
     }, [malId])
 
-    // Filtramos puntos válidos con nota numérica
     const validPoints = useMemo(() => {
         return history
             .filter((item) => item.score !== null && item.score !== undefined && !isNaN(Number(item.score)))
@@ -57,7 +59,6 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
             }))
     }, [history])
 
-    // Estadísticas clave: Primer valor, último valor, variación (delta) y pico
     const stats = useMemo(() => {
         if (validPoints.length === 0) return null
 
@@ -75,25 +76,26 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
         return { first, last, delta, peak }
     }, [validPoints])
 
-    // Punto activo para el tooltip (el hovered o por defecto el último disponible)
-    const activePoint = useMemo(() => {
-        if (validPoints.length === 0) return null
-        if (hoveredIndex !== null && validPoints[hoveredIndex]) {
-            return validPoints[hoveredIndex]
+    const resolvedIndex = useMemo(() => {
+        if (validPoints.length === 0) return 0
+        if (activeIndex !== null && activeIndex >= 0 && activeIndex < validPoints.length) {
+            return activeIndex
         }
-        return validPoints[validPoints.length - 1]
-    }, [validPoints, hoveredIndex])
+        return validPoints.length - 1
+    }, [validPoints.length, activeIndex])
 
-    // Geometría del gráfico SVG
+    const activePoint = validPoints[resolvedIndex] ?? null
+
+    // Geometría ampliada y fluida del gráfico SVG
     const chartGeometry = useMemo(() => {
         if (validPoints.length < 2) return null
 
-        const width = 500
-        const height = 150
-        const padLeft = 40
-        const padRight = 20
-        const padTop = 20
-        const padBottom = 26
+        const width = 820
+        const height = 280
+        const padLeft = 48
+        const padRight = 28
+        const padTop = 34
+        const padBottom = 36
 
         const plotWidth = width - padLeft - padRight
         const plotHeight = height - padTop - padBottom
@@ -102,13 +104,12 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
         let minScore = Math.min(...scores)
         let maxScore = Math.max(...scores)
 
-        // Margen dinámico para que la línea respire
         if (minScore === maxScore) {
-            minScore -= 0.5
-            maxScore += 0.5
+            minScore = Math.max(0, minScore - 0.4)
+            maxScore = Math.min(10, maxScore + 0.4)
         } else {
             const spread = maxScore - minScore
-            const buffer = Math.max(0.08, spread * 0.15)
+            const buffer = Math.max(0.06, spread * 0.22)
             minScore = Math.max(0, minScore - buffer)
             maxScore = Math.min(10, maxScore + buffer)
         }
@@ -121,20 +122,20 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
             return { x, y, pt, index: i }
         })
 
-        // Generación de curva Bézier suave
+        // Curva Bézier cúbica suave (monotone-like tension)
         let linePath = `M ${coords[0].x} ${coords[0].y}`
         for (let i = 0; i < coords.length - 1; i++) {
             const current = coords[i]
             const next = coords[i + 1]
-            const mx = (current.x + next.x) / 2
-            linePath += ` C ${mx} ${current.y}, ${mx} ${next.y}, ${next.x} ${next.y}`
+            const dx = (next.x - current.x) * 0.45
+            linePath += ` C ${current.x + dx} ${current.y}, ${next.x - dx} ${next.y}, ${next.x} ${next.y}`
         }
 
-        // Área bajo la curva para el gradiente
-        const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${padTop + plotHeight} L ${coords[0].x} ${padTop + plotHeight} Z`
+        const baselineY = padTop + plotHeight
+        const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${baselineY} L ${coords[0].x} ${baselineY} Z`
 
-        // 3 líneas guía horizontales
-        const gridSteps = 3
+        // 4 líneas horizontales limpias
+        const gridSteps = 4
         const gridLines = Array.from({ length: gridSteps }).map((_, idx) => {
             const val = minScore + (idx / (gridSteps - 1)) * scoreRange
             const y = padTop + plotHeight - (idx / (gridSteps - 1)) * plotHeight
@@ -144,21 +145,47 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
         return {
             width,
             height,
+            padLeft,
+            padRight,
+            padTop,
+            padBottom,
+            plotWidth,
+            plotHeight,
+            baselineY,
             coords,
             linePath,
             areaPath,
             gridLines,
-            padTop,
-            padBottom,
-            plotHeight,
         }
     }, [validPoints])
 
+    const updateNearestPoint = useCallback(
+        (clientX: number) => {
+            if (!svgRef.current || !chartGeometry) return
+            const rect = svgRef.current.getBoundingClientRect()
+            if (rect.width <= 0) return
+
+            const relX = ((clientX - rect.left) / rect.width) * chartGeometry.width
+            let bestIdx = 0
+            let bestDist = Infinity
+            for (const c of chartGeometry.coords) {
+                const dist = Math.abs(c.x - relX)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    bestIdx = c.index
+                }
+            }
+            setActiveIndex(bestIdx)
+            setIsHovering(true)
+        },
+        [chartGeometry]
+    )
+
     if (isLoading) {
         return (
-            <div className="py-4 d-flex flex-column align-items-center justify-content-center gap-2 text-secondary">
-                <Loader2 size={18} className="animate-spin text-warning" />
-                <span className="small font-mono" style={{ fontSize: '0.75rem' }}>
+            <div className="py-5 d-flex flex-column align-items-center justify-content-center gap-2 text-secondary">
+                <Loader2 size={20} style={{ animation: 'spin 1s linear infinite', color: 'var(--cat-acento, #a855f7)' }} />
+                <span className="small font-mono" style={{ fontSize: '0.76rem' }}>
                     Consultando histórico de puntuación...
                 </span>
             </div>
@@ -171,11 +198,8 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
 
     if (error || validPoints.length === 0) {
         return (
-            <div
-                className="p-3 rounded-2 text-center d-flex flex-column align-items-center gap-2"
-                style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
-            >
-                <span className="small text-secondary" style={{ fontSize: '0.78rem' }}>
+            <div className="py-4 text-center d-flex flex-column align-items-center gap-2">
+                <span className="small text-secondary" style={{ fontSize: '0.82rem' }}>
                     {validPoints.length === 0
                         ? 'Este anime aún no registra suficientes cortes históricos en la base de datos.'
                         : error}
@@ -191,18 +215,18 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
                         className="btn btn-sm d-inline-flex align-items-center gap-2 mt-1"
                         style={{
                             background: 'rgba(168, 85, 247, 0.12)',
-                            border: '1px solid rgba(168, 85, 247, 0.3)',
+                            border: '1px solid rgba(168, 85, 247, 0.32)',
                             color: 'var(--cat-acento, #c084fc)',
-                            fontSize: '0.75rem',
-                            borderRadius: '6px',
-                            padding: '4px 10px',
+                            fontSize: '0.76rem',
+                            borderRadius: '8px',
+                            padding: '5px 12px',
                         }}
                     >
                         {prequel.image_url && (
                             <img
                                 src={prequel.image_url}
                                 alt=""
-                                style={{ width: 18, height: 24, objectFit: 'cover', borderRadius: 2 }}
+                                style={{ width: 18, height: 24, objectFit: 'cover', borderRadius: 3 }}
                             />
                         )}
                         <span>
@@ -218,24 +242,18 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
     if (validPoints.length === 1) {
         const single = validPoints[0]
         return (
-            <div
-                className="p-3 rounded-3 d-flex flex-column gap-2.5"
-                style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
-            >
+            <div className="d-flex flex-column gap-3 py-1">
                 <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <div className="d-flex align-items-center gap-2">
                         <Calendar size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
                         <span className="small text-white">
                             Corte inicial ({single.period_label}):{' '}
-                            <strong style={{ color: 'var(--cat-acento, #a855f7)' }}>
+                            <strong style={{ color: '#fcd34d' }}>
                                 ★ {single.numScore.toFixed(2)}
                             </strong>
                         </span>
                     </div>
-                    <span
-                        className="badge bg-black border border-dark text-secondary font-mono"
-                        style={{ fontSize: '0.7rem' }}
-                    >
+                    <span className="anime-history-range-pill">
                         1 registro disponible (Estreno / Secuela)
                     </span>
                 </div>
@@ -255,11 +273,11 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
                             className="btn btn-sm d-inline-flex align-items-center gap-2"
                             style={{
                                 background: 'rgba(168, 85, 247, 0.12)',
-                                border: '1px solid rgba(168, 85, 247, 0.3)',
+                                border: '1px solid rgba(168, 85, 247, 0.32)',
                                 color: 'var(--cat-acento, #c084fc)',
-                                fontSize: '0.75rem',
-                                borderRadius: '6px',
-                                padding: '4px 10px',
+                                fontSize: '0.76rem',
+                                borderRadius: '8px',
+                                padding: '5px 12px',
                             }}
                             title={`Ver histórico de ${prequel.title}`}
                         >
@@ -267,7 +285,7 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
                                 <img
                                     src={prequel.image_url}
                                     alt=""
-                                    style={{ width: 16, height: 22, objectFit: 'cover', borderRadius: 2 }}
+                                    style={{ width: 16, height: 22, objectFit: 'cover', borderRadius: 3 }}
                                 />
                             )}
                             <span>
@@ -281,145 +299,204 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
         )
     }
 
+    const activeCoord = chartGeometry?.coords[resolvedIndex] ?? null
+    const tooltipLeftPct =
+        activeCoord && chartGeometry
+            ? Math.min(82, Math.max(18, (activeCoord.x / chartGeometry.width) * 100))
+            : 50
+
+    const deltaFromStart =
+        activePoint && stats
+            ? Number((activePoint.numScore - stats.first.numScore).toFixed(2))
+            : 0
+
+    // Evitar solapamiento de etiquetas X cuando hay muchos cortes
+    const maxLabels = 7
+    const labelStep = Math.max(1, Math.ceil(validPoints.length / maxLabels))
+
     return (
-        <div className="d-flex flex-column gap-2.5">
-            {/* Header del bloque con etiqueta */}
-            <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                <div className="d-flex align-items-center flex-wrap gap-1.5">
-                    <span className="cat-filter-label mb-0" style={{ letterSpacing: '0.08em' }}>
-                        EVOLUCIÓN HISTÓRICA DE LA NOTA
-                    </span>
-                    <span className="badge bg-black border border-dark text-secondary font-mono" style={{ fontSize: '0.68rem' }}>
-                        2018 — 2026
+        <div className="anime-history-root">
+            {/* Cabecera limpia con KPIs en línea (sin cajas anidadas) */}
+            <div className="anime-history-header">
+                <div className="anime-history-title-group">
+                    <div className="anime-history-title-row">
+                        <h3 className="anime-profile-section-heading mb-0 d-flex align-items-center gap-2">
+                            <TrendingUp size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
+                            <span>Evolución Histórica de Nota</span>
+                        </h3>
+                        {stats && (
+                            <span className="anime-history-range-pill">
+                                {stats.first.period_label} — {stats.last.period_label}
+                            </span>
+                        )}
+                    </div>
+                    <span className="small text-secondary" style={{ fontSize: '0.75rem' }}>
+                        Desliza el cursor sobre el gráfico para explorar cada corte registrado en MyAnimeList.
                     </span>
                 </div>
 
                 {stats && (
-                    <div className="d-flex align-items-center gap-1 font-mono" style={{ fontSize: '0.76rem' }}>
-                        <span className="text-secondary">Variación:</span>
-                        <span
-                            className={`fw-bold d-inline-flex align-items-center gap-0.5 ${
-                                stats.delta > 0
-                                    ? 'text-success'
-                                    : stats.delta < 0
-                                    ? 'text-danger'
-                                    : 'text-secondary'
-                            }`}
-                        >
-                            {stats.delta > 0 ? (
-                                <TrendingUp size={12} />
-                            ) : stats.delta < 0 ? (
-                                <TrendingDown size={12} />
-                            ) : (
-                                <Minus size={12} />
-                            )}
-                            {stats.delta > 0 ? `+${stats.delta.toFixed(2)}` : stats.delta.toFixed(2)}
-                        </span>
+                    <div className="anime-history-stats-strip">
+                        <div className="anime-history-stat">
+                            <span className="anime-history-stat-label">Inicial ({stats.first.period_label})</span>
+                            <span className="anime-history-stat-value">
+                                <Star size={12} style={{ color: '#a1a1aa' }} />
+                                {stats.first.numScore.toFixed(2)}
+                            </span>
+                        </div>
+                        <div className="anime-history-stat">
+                            <span className="anime-history-stat-label">Actual ({stats.last.period_label})</span>
+                            <span className="anime-history-stat-value" style={{ color: '#fcd34d' }}>
+                                <Star size={12} fill="#fcd34d" color="#fcd34d" />
+                                {stats.last.numScore.toFixed(2)}
+                            </span>
+                        </div>
+                        <div className="anime-history-stat">
+                            <span className="anime-history-stat-label">Pico máximo</span>
+                            <span className="anime-history-stat-value">
+                                ★ {stats.peak.numScore.toFixed(2)}
+                            </span>
+                        </div>
+                        <div className="anime-history-stat">
+                            <span className="anime-history-stat-label">Variación</span>
+                            <span
+                                className={`anime-history-stat-value ${
+                                    stats.delta > 0
+                                        ? 'text-success'
+                                        : stats.delta < 0
+                                        ? 'text-danger'
+                                        : 'text-secondary'
+                                }`}
+                            >
+                                {stats.delta > 0 ? (
+                                    <TrendingUp size={13} />
+                                ) : stats.delta < 0 ? (
+                                    <TrendingDown size={13} />
+                                ) : (
+                                    <Minus size={13} />
+                                )}
+                                {stats.delta > 0 ? `+${stats.delta.toFixed(2)}` : stats.delta.toFixed(2)}
+                            </span>
+                        </div>
                     </div>
                 )}
             </div>
 
-            {/* Ficha resumen de métricas clave */}
-            {stats && (
-                <div className="row g-1.5 text-center font-mono">
-                    <div className="col-6 col-sm-3">
-                        <div
-                            className="p-1.5 rounded-2 h-100"
-                            style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
-                        >
-                            <span className="text-secondary d-block" style={{ fontSize: '0.65rem' }}>
-                                INICIAL ({stats.first.period_label})
-                            </span>
-                            <span className="fw-bold text-white" style={{ fontSize: '0.82rem' }}>
-                                ★ {stats.first.numScore.toFixed(2)}
-                            </span>
-                        </div>
-                    </div>
-                    <div className="col-6 col-sm-3">
-                        <div
-                            className="p-1.5 rounded-2 h-100"
-                            style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
-                        >
-                            <span className="text-secondary d-block" style={{ fontSize: '0.65rem' }}>
-                                ACTUAL ({stats.last.period_label})
-                            </span>
-                            <span className="fw-bold text-warning" style={{ fontSize: '0.82rem' }}>
-                                ★ {stats.last.numScore.toFixed(2)}
-                            </span>
-                        </div>
-                    </div>
-                    <div className="col-6 col-sm-3">
-                        <div
-                            className="p-1.5 rounded-2 h-100"
-                            style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
-                        >
-                            <span className="text-secondary d-block" style={{ fontSize: '0.65rem' }}>
-                                PICO MÁXIMO
-                            </span>
-                            <span className="fw-bold text-white" style={{ fontSize: '0.82rem' }}>
-                                ★ {stats.peak.numScore.toFixed(2)}
-                            </span>
-                        </div>
-                    </div>
-                    <div className="col-6 col-sm-3">
-                        <div
-                            className="p-1.5 rounded-2 h-100"
-                            style={{ background: 'var(--cat-surface-2)', border: '1px solid var(--cat-border)' }}
-                        >
-                            <span className="text-secondary d-block" style={{ fontSize: '0.65rem' }}>
-                                CORTES TOTALES
-                            </span>
-                            <span className="fw-bold text-secondary" style={{ fontSize: '0.82rem' }}>
-                                {validPoints.length} años
-                            </span>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Contenedor del Gráfico SVG Interactivo */}
-            {chartGeometry && (
+            {/* Lienzo del Gráfico SVG Interactivo (sin caja extra anidada) */}
+            {chartGeometry && activeCoord && activePoint && (
                 <div
-                    className="p-2.5 rounded-3 position-relative"
-                    style={{
-                        background: '#0d0d12',
-                        border: '1px solid var(--cat-border)',
-                        overflow: 'hidden',
+                    className="anime-history-stage"
+                    onMouseMove={(e) => updateNearestPoint(e.clientX)}
+                    onMouseLeave={() => {
+                        setIsHovering(false)
+                        setActiveIndex(null)
+                    }}
+                    onTouchMove={(e) => {
+                        if (e.touches[0]) updateNearestPoint(e.touches[0].clientX)
                     }}
                 >
+                    {/* Tooltip flotante dinámico */}
+                    <div
+                        className="anime-history-tooltip"
+                        style={{
+                            left: `${tooltipLeftPct}%`,
+                            transform: 'translateX(-50%)',
+                            opacity: isHovering ? 1 : 0,
+                        }}
+                    >
+                        <div className="d-flex align-items-center justify-content-between gap-3 mb-1">
+                            <span className="small fw-semibold text-secondary font-mono" style={{ fontSize: '0.7rem' }}>
+                                {activePoint.period_label}
+                            </span>
+                            {activePoint.rank && (
+                                <span
+                                    className="badge font-mono"
+                                    style={{
+                                        fontSize: '0.64rem',
+                                        background: 'rgba(252, 211, 77, 0.14)',
+                                        color: '#fcd34d',
+                                        border: '1px solid rgba(252, 211, 77, 0.3)',
+                                    }}
+                                >
+                                    Rank #{activePoint.rank}
+                                </span>
+                            )}
+                        </div>
+                        <div className="d-flex align-items-baseline gap-2">
+                            <span className="fw-bold text-white font-mono" style={{ fontSize: '1.18rem' }}>
+                                ★ {activePoint.numScore.toFixed(2)}
+                            </span>
+                            {resolvedIndex > 0 && (
+                                <span
+                                    className={`font-mono fw-semibold ${
+                                        deltaFromStart > 0
+                                            ? 'text-success'
+                                            : deltaFromStart < 0
+                                            ? 'text-danger'
+                                            : 'text-secondary'
+                                    }`}
+                                    style={{ fontSize: '0.7rem' }}
+                                >
+                                    {deltaFromStart > 0 ? `+${deltaFromStart.toFixed(2)}` : deltaFromStart.toFixed(2)} vs inicio
+                                </span>
+                            )}
+                        </div>
+                        {(activePoint.scored_by > 0 || activePoint.members > 0) && (
+                            <div className="d-flex align-items-center gap-2 mt-1 text-secondary font-mono" style={{ fontSize: '0.67rem' }}>
+                                {activePoint.scored_by > 0 && (
+                                    <span>{activePoint.scored_by.toLocaleString()} votos</span>
+                                )}
+                                {activePoint.scored_by > 0 && activePoint.members > 0 && <span>·</span>}
+                                {activePoint.members > 0 && (
+                                    <span>{activePoint.members.toLocaleString()} miembros</span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
                     <svg
+                        ref={svgRef}
                         viewBox={`0 0 ${chartGeometry.width} ${chartGeometry.height}`}
-                        className="w-100"
-                        style={{ display: 'block', maxHeight: '165px' }}
+                        className="anime-history-svg"
+                        style={{ cursor: 'crosshair' }}
                     >
                         <defs>
-                            <linearGradient id="scoreAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="var(--cat-gold, #fcd34d)" stopOpacity="0.22" />
-                                <stop offset="100%" stopColor="var(--cat-gold, #fcd34d)" stopOpacity="0.0" />
+                            <linearGradient id={`scoreAreaGrad-${malId}`} x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="var(--cat-acento, #a855f7)" stopOpacity="0.28" />
+                                <stop offset="55%" stopColor="#fcd34d" stopOpacity="0.08" />
+                                <stop offset="100%" stopColor="#fcd34d" stopOpacity="0.0" />
                             </linearGradient>
-                            <linearGradient id="scoreLineGrad" x1="0" y1="0" x2="1" y2="0">
-                                <stop offset="0%" stopColor="var(--cat-acento, #e8508f)" />
-                                <stop offset="100%" stopColor="var(--cat-gold, #fcd34d)" />
+                            <linearGradient id={`scoreLineGrad-${malId}`} x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="0%" stopColor="var(--cat-acento, #a855f7)" />
+                                <stop offset="50%" stopColor="#d8b4fe" />
+                                <stop offset="100%" stopColor="#fcd34d" />
                             </linearGradient>
+                            <filter id={`scoreGlow-${malId}`} x="-10%" y="-20%" width="120%" height="140%">
+                                <feGaussianBlur stdDeviation="3" result="blur" />
+                                <feMerge>
+                                    <feMergeNode in="blur" />
+                                    <feMergeNode in="SourceGraphic" />
+                                </feMerge>
+                            </filter>
                         </defs>
 
-                        {/* Líneas horizontales de referencia */}
+                        {/* Líneas guía horizontales */}
                         {chartGeometry.gridLines.map((gl, i) => (
                             <g key={i}>
                                 <line
-                                    x1={35}
+                                    x1={chartGeometry.padLeft}
                                     y1={gl.y}
-                                    x2={chartGeometry.width - 15}
+                                    x2={chartGeometry.width - chartGeometry.padRight}
                                     y2={gl.y}
                                     stroke="rgba(255, 255, 255, 0.06)"
-                                    strokeDasharray="2,3"
+                                    strokeDasharray="3,4"
                                 />
                                 <text
-                                    x={30}
-                                    y={gl.y + 3}
-                                    fill="rgba(255, 255, 255, 0.35)"
-                                    fontSize="8.5"
-                                    fontFamily="monospace"
+                                    x={chartGeometry.padLeft - 10}
+                                    y={gl.y + 4}
+                                    fill="rgba(255, 255, 255, 0.42)"
+                                    fontSize="11"
+                                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                                     textAnchor="end"
                                 >
                                     {gl.val}
@@ -428,87 +505,114 @@ export const AnimeScoreHistoryChart: React.FC<AnimeScoreHistoryChartProps> = ({
                         ))}
 
                         {/* Área sombreada bajo la curva */}
-                        <path d={chartGeometry.areaPath} fill="url(#scoreAreaGrad)" />
+                        <path d={chartGeometry.areaPath} fill={`url(#scoreAreaGrad-${malId})`} />
 
-                        {/* Línea de tendencia Bézier */}
+                        {/* Curva principal con brillo sutil */}
                         <path
                             d={chartGeometry.linePath}
                             fill="none"
-                            stroke="url(#scoreLineGrad)"
-                            strokeWidth="2.5"
+                            stroke={`url(#scoreLineGrad-${malId})`}
+                            strokeWidth="3"
                             strokeLinecap="round"
+                            strokeLinejoin="round"
+                            filter={`url(#scoreGlow-${malId})`}
                         />
 
-                        {/* Puntos y etiquetas del eje X */}
+                        {/* Línea guía vertical reactiva (crosshair) */}
+                        <line
+                            x1={activeCoord.x}
+                            y1={chartGeometry.padTop - 4}
+                            x2={activeCoord.x}
+                            y2={chartGeometry.baselineY}
+                            stroke="rgba(255, 255, 255, 0.22)"
+                            strokeWidth="1"
+                            strokeDasharray="3,3"
+                            style={{ transition: 'x1 0.16s cubic-bezier(0.16, 1, 0.3, 1), x2 0.16s cubic-bezier(0.16, 1, 0.3, 1)' }}
+                        />
+
+                        {/* Puntos base y etiquetas del eje X */}
                         {chartGeometry.coords.map(({ x, y, pt, index }) => {
-                            const isHovered = hoveredIndex === index
+                            const isActive = index === resolvedIndex
                             const isFirst = index === 0
                             const isLast = index === chartGeometry.coords.length - 1
+                            const showLabel = isFirst || isLast || index % labelStep === 0 || isActive
 
                             return (
                                 <g key={index}>
-                                    {/* Etiqueta del año en el eje X */}
-                                    <text
-                                        x={x}
-                                        y={chartGeometry.height - 6}
-                                        fill={isHovered ? '#ffffff' : 'rgba(255, 255, 255, 0.4)'}
-                                        fontSize="8.5"
-                                        fontFamily="monospace"
-                                        fontWeight={isHovered || isLast ? 'bold' : 'normal'}
-                                        textAnchor="middle"
-                                    >
-                                        {pt.period_label}
-                                    </text>
+                                    {showLabel && (
+                                        <text
+                                            x={x}
+                                            y={chartGeometry.height - 10}
+                                            fill={isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.42)'}
+                                            fontSize="11"
+                                            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                                            fontWeight={isActive ? '700' : '400'}
+                                            textAnchor="middle"
+                                            style={{ transition: 'fill 0.15s ease' }}
+                                        >
+                                            {pt.period_label}
+                                        </text>
+                                    )}
 
-                                    {/* Punto interactivo */}
+                                    {/* Halo animado en el punto activo */}
+                                    {isActive && (
+                                        <circle
+                                            cx={x}
+                                            cy={y}
+                                            r={13}
+                                            fill="rgba(252, 211, 77, 0.18)"
+                                            style={{ transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)' }}
+                                        />
+                                    )}
+
                                     <circle
                                         cx={x}
                                         cy={y}
-                                        r={isHovered ? 6 : isLast || isFirst ? 4 : 3}
-                                        fill={isHovered ? '#ffffff' : 'var(--cat-gold, #fcd34d)'}
-                                        stroke="#080808"
-                                        strokeWidth={isHovered ? 2.5 : 1.5}
-                                        style={{ cursor: 'pointer', transition: 'all 0.15s ease' }}
-                                        onMouseEnter={() => setHoveredIndex(index)}
+                                        r={isActive ? 6 : 3.5}
+                                        fill={isActive ? '#ffffff' : '#fcd34d'}
+                                        stroke={isActive ? '#a855f7' : '#0d0d14'}
+                                        strokeWidth={isActive ? 3 : 1.8}
+                                        style={{ transition: 'all 0.16s cubic-bezier(0.16, 1, 0.3, 1)' }}
                                     />
                                 </g>
                             )
                         })}
                     </svg>
+                </div>
+            )}
 
-                    {/* Fila inferior con el detalle del corte seleccionado al posar el cursor */}
-                    {activePoint && (
-                        <div
-                            className="mt-2 pt-2 border-top border-dark d-flex flex-wrap align-items-center justify-content-between font-mono small text-secondary"
-                            style={{ fontSize: '0.72rem' }}
-                        >
-                            <div className="d-flex align-items-center gap-1.5">
-                                <Calendar size={11} className="text-secondary" />
-                                <span className="text-white fw-bold">{activePoint.period_label}:</span>
-                                <span className="text-warning fw-bold">★ {activePoint.numScore.toFixed(2)}</span>
-                            </div>
+            {/* Pie limpio sincronizado con el punto activo */}
+            {activePoint && (
+                <div className="anime-history-footer font-mono">
+                    <div className="d-flex align-items-center gap-2">
+                        <Calendar size={13} className="text-secondary" />
+                        <span className="text-white fw-bold">{activePoint.period_label}</span>
+                        <span className="text-secondary">·</span>
+                        <span className="fw-bold" style={{ color: '#fcd34d' }}>
+                            ★ {activePoint.numScore.toFixed(2)}
+                        </span>
+                        <span className="text-secondary" style={{ fontSize: '0.72rem' }}>
+                            ({validPoints.length} {validPoints.length === 1 ? 'corte' : 'cortes'})
+                        </span>
+                    </div>
 
-                            <div className="d-flex align-items-center gap-3">
-                                {activePoint.scored_by > 0 && (
-                                    <span title="Usuarios que calificaron este título">
-                                        <Users size={11} className="me-1 inline" />
-                                        {activePoint.scored_by.toLocaleString()} votos
-                                    </span>
-                                )}
-                                {activePoint.members > 0 && (
-                                    <span>
-                                        {activePoint.members.toLocaleString()} miembros
-                                    </span>
-                                )}
-                                {activePoint.rank && (
-                                    <span className="text-white">
-                                        <Award size={11} className="me-0.5 inline text-warning" />
-                                        Rank #{activePoint.rank}
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                    )}
+                    <div className="d-flex align-items-center flex-wrap gap-3">
+                        {activePoint.scored_by > 0 && (
+                            <span className="d-inline-flex align-items-center gap-1" title="Usuarios que calificaron este título">
+                                <Users size={12} />
+                                {activePoint.scored_by.toLocaleString()} votos
+                            </span>
+                        )}
+                        {activePoint.members > 0 && (
+                            <span>{activePoint.members.toLocaleString()} miembros</span>
+                        )}
+                        {activePoint.rank && (
+                            <span className="text-white d-inline-flex align-items-center gap-1 fw-semibold">
+                                <Award size={12} style={{ color: '#fcd34d' }} />
+                                Rank #{activePoint.rank}
+                            </span>
+                        )}
+                    </div>
                 </div>
             )}
         </div>

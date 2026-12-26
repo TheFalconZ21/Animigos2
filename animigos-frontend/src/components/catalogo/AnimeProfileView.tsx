@@ -20,6 +20,8 @@ import {
     Briefcase,
     GitFork,
     Users,
+    Search,
+    X,
 } from 'lucide-react'
 import {
     useAnimeDetailQuery,
@@ -88,10 +90,76 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
     const [selectedCharacter, setSelectedCharacter] = useState<AnimeCharacterItem | null>(null)
     const [selectedStaff, setSelectedStaff] = useState<(Partial<AnimeStaffMember> & { id: number }) | null>(null)
     const [relatedMangas, setRelatedMangas] = useState<ApiMangaData[]>([])
+    const [charRoleFilter, setCharRoleFilter] = useState<'all' | 'main' | 'supporting'>('all')
+    const [charSearch, setCharSearch] = useState('')
+    const [staffCategoryFilter, setStaffCategoryFilter] = useState<'all' | 'author' | 'production'>('all')
+    const [staffSearch, setStaffSearch] = useState('')
+
+    const charCounts = useMemo(() => {
+        let main = 0
+        let supporting = 0
+        for (const ch of characters) {
+            const r = (ch.role || ch.role_display || '').toLowerCase()
+            if (r.includes('main') || r.includes('principal')) main++
+            else supporting++
+        }
+        return { all: characters.length, main, supporting }
+    }, [characters])
+
+    const filteredCharacters = useMemo(() => {
+        const q = charSearch.trim().toLowerCase()
+        return characters.filter((ch) => {
+            if (charRoleFilter !== 'all') {
+                const r = (ch.role || ch.role_display || '').toLowerCase()
+                const isMain = r.includes('main') || r.includes('principal')
+                if (charRoleFilter === 'main' && !isMain) return false
+                if (charRoleFilter === 'supporting' && isMain) return false
+            }
+            if (q) {
+                const vaName = ch.voice_actors?.[0]?.name?.toLowerCase() || ''
+                const match =
+                    ch.name.toLowerCase().includes(q) ||
+                    (ch.native_name || '').toLowerCase().includes(q) ||
+                    vaName.includes(q)
+                if (!match) return false
+            }
+            return true
+        })
+    }, [characters, charRoleFilter, charSearch])
+
+    const staffCounts = useMemo(() => {
+        let author = 0
+        let production = 0
+        for (const st of staffMembers) {
+            if (st.category === 'author') author++
+            else production++
+        }
+        return { all: staffMembers.length, author, production }
+    }, [staffMembers])
+
+    const filteredStaff = useMemo(() => {
+        const q = staffSearch.trim().toLowerCase()
+        return staffMembers.filter((st) => {
+            if (staffCategoryFilter === 'author' && st.category !== 'author') return false
+            if (staffCategoryFilter === 'production' && st.category === 'author') return false
+            if (q) {
+                const match =
+                    st.name.toLowerCase().includes(q) ||
+                    (st.native_name || '').toLowerCase().includes(q) ||
+                    (st.role_display || '').toLowerCase().includes(q)
+                if (!match) return false
+            }
+            return true
+        })
+    }, [staffMembers, staffCategoryFilter, staffSearch])
 
     useEffect(() => {
         setSelectedCharacter(null)
         setSelectedStaff(null)
+        setCharRoleFilter('all')
+        setCharSearch('')
+        setStaffCategoryFilter('all')
+        setStaffSearch('')
         let active = true
         fetchMangasByAnime(malId)
             .then((items) => {
@@ -1262,13 +1330,70 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                         {activeTab === 'characters' && (
                             <div className="anime-profile-section-card">
                                 <div className="mb-3">
-                                    <h3 className="anime-profile-section-heading mb-1">
-                                        Personajes y Actores de Doblaje / Seiyuu de {anime.title}
+                                    <h3 className="anime-profile-section-heading mb-1 d-flex align-items-center gap-2">
+                                        <Users size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
+                                        <span>Personajes y Actores de Voz (Seiyuu)</span>
                                     </h3>
                                     <p className="small text-secondary mb-0" style={{ fontSize: '0.78rem' }}>
-                                        Selecciona cualquier personaje para abrir su visual dedicada con historia, spoilers ocultables, animeografía y actores de voz.
+                                        Haz clic en un personaje o en su actor de voz para abrir su ficha dedicada.
                                     </p>
                                 </div>
+
+                                {characters.length > 0 && (
+                                    <div className="anime-cast-toolbar">
+                                        <div className="anime-cast-filter-pills">
+                                            <button
+                                                type="button"
+                                                className={`anime-cast-filter-pill ${charRoleFilter === 'all' ? 'active' : ''}`}
+                                                onClick={() => setCharRoleFilter('all')}
+                                            >
+                                                <span>Todos</span>
+                                                <span className="anime-cast-filter-count">{charCounts.all}</span>
+                                            </button>
+                                            {charCounts.main > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`anime-cast-filter-pill ${charRoleFilter === 'main' ? 'active' : ''}`}
+                                                    onClick={() => setCharRoleFilter('main')}
+                                                >
+                                                    <span>Principales</span>
+                                                    <span className="anime-cast-filter-count">{charCounts.main}</span>
+                                                </button>
+                                            )}
+                                            {charCounts.supporting > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`anime-cast-filter-pill ${charRoleFilter === 'supporting' ? 'active' : ''}`}
+                                                    onClick={() => setCharRoleFilter('supporting')}
+                                                >
+                                                    <span>Secundarios</span>
+                                                    <span className="anime-cast-filter-count">{charCounts.supporting}</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="anime-cast-search-wrap">
+                                            <Search size={13} className="anime-cast-search-icon" />
+                                            <input
+                                                type="text"
+                                                className="anime-cast-search-input"
+                                                placeholder="Buscar personaje o seiyuu..."
+                                                value={charSearch}
+                                                onChange={(e) => setCharSearch(e.target.value)}
+                                            />
+                                            {charSearch && (
+                                                <button
+                                                    type="button"
+                                                    className="anime-cast-search-clear"
+                                                    onClick={() => setCharSearch('')}
+                                                    aria-label="Limpiar búsqueda"
+                                                >
+                                                    <X size={11} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {loadingCharsStreaming && characters.length === 0 ? (
                                     <div className="text-center py-4">
@@ -1282,50 +1407,79 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                     <div className="small text-secondary py-3">
                                         No se encontraron personajes registrados para este anime.
                                     </div>
+                                ) : filteredCharacters.length === 0 ? (
+                                    <div className="small text-secondary py-4 text-center">
+                                        No hay personajes que coincidan con "{charSearch}".
+                                    </div>
                                 ) : (
                                     <div className="anime-char-grid">
-                                        {characters.map((ch) => {
+                                        {filteredCharacters.map((ch) => {
                                             const mainVa = ch.voice_actors?.[0]
+                                            const isMainRole = (ch.role || ch.role_display || '')
+                                                .toLowerCase()
+                                                .includes('main') ||
+                                                (ch.role_display || '').toLowerCase().includes('principal')
+
                                             return (
-                                                <div
-                                                    key={ch.id}
-                                                    onClick={() => {
-                                                        setSelectedCharacter(ch)
-                                                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                    }}
-                                                    role="button"
-                                                    tabIndex={0}
-                                                    className="anime-char-card"
-                                                >
-                                                    <div className="anime-char-side">
+                                                <div key={ch.id} className="anime-char-card is-split">
+                                                    <div
+                                                        className="anime-char-half is-char"
+                                                        role="button"
+                                                        tabIndex={0}
+                                                        title={`Ver ficha de ${ch.name}`}
+                                                        onClick={() => {
+                                                            setSelectedCharacter(ch)
+                                                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                                e.preventDefault()
+                                                                setSelectedCharacter(ch)
+                                                                window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                            }
+                                                        }}
+                                                    >
                                                         <img
                                                             src={ch.image_url}
                                                             alt={ch.name}
                                                             loading="lazy"
                                                             className="anime-char-avatar"
                                                         />
-                                                        <div className="overflow-hidden">
-                                                            <div className="small fw-bold text-white text-truncate">
-                                                                {ch.name}
-                                                            </div>
+                                                        <div className="overflow-hidden flex-grow-1">
+                                                            <div className="anime-cast-name">{ch.name}</div>
                                                             {ch.native_name && (
-                                                                <div className="small text-secondary text-truncate" style={{ fontSize: '0.7rem' }}>
-                                                                    {ch.native_name}
-                                                                </div>
+                                                                <div className="anime-cast-native">{ch.native_name}</div>
                                                             )}
-                                                            <div className="small text-secondary" style={{ fontSize: '0.7rem' }}>
-                                                                {ch.role_display}
+                                                            <div>
+                                                                <span className={`anime-char-role-pill ${isMainRole ? 'is-main' : ''}`}>
+                                                                    {ch.role_display}
+                                                                </span>
                                                             </div>
                                                         </div>
                                                     </div>
 
                                                     {mainVa && (
                                                         <div
-                                                            className="anime-char-side is-va is-va-clickable"
-                                                            title={`Ver ficha exclusiva de ${mainVa.name} (Redes sociales, Wikipedia y filmografía)`}
-                                                            onClick={(e) => {
+                                                            className="anime-char-half is-va"
+                                                            role="button"
+                                                            tabIndex={0}
+                                                            title={`Ver ficha de ${mainVa.name}`}
+                                                            onClick={() => {
                                                                 if (mainVa.id) {
-                                                                    e.stopPropagation()
+                                                                    setSelectedStaff({
+                                                                        id: mainVa.id,
+                                                                        name: mainVa.name,
+                                                                        native_name: mainVa.native_name,
+                                                                        image_url: mainVa.image_url,
+                                                                        language_display: mainVa.language_display || mainVa.language,
+                                                                        role_display: 'Actor / Actriz de Voz (Seiyuu)',
+                                                                    })
+                                                                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                                }
+                                                            }}
+                                                            onKeyDown={(e) => {
+                                                                if ((e.key === 'Enter' || e.key === ' ') && mainVa.id) {
+                                                                    e.preventDefault()
                                                                     setSelectedStaff({
                                                                         id: mainVa.id,
                                                                         name: mainVa.name,
@@ -1338,11 +1492,9 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                                 }
                                                             }}
                                                         >
-                                                            <div className="overflow-hidden">
-                                                                <div className="small fw-semibold text-white text-truncate" style={{ fontSize: '0.78rem' }}>
-                                                                    {mainVa.name}
-                                                                </div>
-                                                                <div className="small text-secondary" style={{ fontSize: '0.68rem' }}>
+                                                            <div className="overflow-hidden flex-grow-1">
+                                                                <div className="anime-cast-name">{mainVa.name}</div>
+                                                                <div className="anime-cast-submeta">
                                                                     {mainVa.language_display || mainVa.language}
                                                                 </div>
                                                             </div>
@@ -1367,36 +1519,105 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                 <div className="mb-3">
                                     <h3 className="anime-profile-section-heading mb-1 d-flex align-items-center gap-2">
                                         <Briefcase size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
-                                        <span>
-                                            Autores Originales (Mangakas), Directores, Productores y Staff de {anime.title} ({staffMembers.length})
-                                        </span>
+                                        <span>Autores Originales, Dirección y Staff</span>
                                     </h3>
                                     <p className="small text-secondary mb-0" style={{ fontSize: '0.78rem' }}>
-                                        Selecciona cualquier autor, director, productor o miembro del staff para abrir su ficha dedicada con redes sociales, Wikipedia y todas las obras donde ha trabajado.
+                                        Selecciona cualquier autor, director o miembro del equipo para ver su ficha y filmografía completa.
                                     </p>
                                 </div>
 
-                                {loadingCharsStreaming ? (
-                                    <div className="text-center py-4 text-secondary small">
-                                        Cargando staff y equipo de producción...
+                                {staffMembers.length > 0 && (
+                                    <div className="anime-cast-toolbar">
+                                        <div className="anime-cast-filter-pills">
+                                            <button
+                                                type="button"
+                                                className={`anime-cast-filter-pill ${staffCategoryFilter === 'all' ? 'active' : ''}`}
+                                                onClick={() => setStaffCategoryFilter('all')}
+                                            >
+                                                <span>Todos</span>
+                                                <span className="anime-cast-filter-count">{staffCounts.all}</span>
+                                            </button>
+                                            {staffCounts.author > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`anime-cast-filter-pill ${staffCategoryFilter === 'author' ? 'active' : ''}`}
+                                                    onClick={() => setStaffCategoryFilter('author')}
+                                                >
+                                                    <span>Autores</span>
+                                                    <span className="anime-cast-filter-count">{staffCounts.author}</span>
+                                                </button>
+                                            )}
+                                            {staffCounts.production > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`anime-cast-filter-pill ${staffCategoryFilter === 'production' ? 'active' : ''}`}
+                                                    onClick={() => setStaffCategoryFilter('production')}
+                                                >
+                                                    <span>Dirección y Producción</span>
+                                                    <span className="anime-cast-filter-count">{staffCounts.production}</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="anime-cast-search-wrap">
+                                            <Search size={13} className="anime-cast-search-icon" />
+                                            <input
+                                                type="text"
+                                                className="anime-cast-search-input"
+                                                placeholder="Buscar miembro o rol..."
+                                                value={staffSearch}
+                                                onChange={(e) => setStaffSearch(e.target.value)}
+                                            />
+                                            {staffSearch && (
+                                                <button
+                                                    type="button"
+                                                    className="anime-cast-search-clear"
+                                                    onClick={() => setStaffSearch('')}
+                                                    aria-label="Limpiar búsqueda"
+                                                >
+                                                    <X size={11} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {loadingCharsStreaming && staffMembers.length === 0 ? (
+                                    <div className="text-center py-4">
+                                        <Loader2
+                                            size={24}
+                                            className="text-secondary"
+                                            style={{ animation: 'spin 1s linear infinite' }}
+                                        />
                                     </div>
                                 ) : staffMembers.length === 0 ? (
                                     <div className="text-center py-4 text-secondary small">
                                         No hay información de staff registrada para este anime.
                                     </div>
+                                ) : filteredStaff.length === 0 ? (
+                                    <div className="text-center py-4 text-secondary small">
+                                        No hay miembros del staff que coincidan con "{staffSearch}".
+                                    </div>
                                 ) : (
                                     <div className="anime-staff-grid">
-                                        {staffMembers.map((st) => (
+                                        {filteredStaff.map((st) => (
                                             <div
                                                 key={st.id}
                                                 onClick={() => {
                                                     setSelectedStaff(st)
                                                     window.scrollTo({ top: 0, behavior: 'smooth' })
                                                 }}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault()
+                                                        setSelectedStaff(st)
+                                                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                    }
+                                                }}
                                                 role="button"
                                                 tabIndex={0}
-                                                className="anime-va-card-clickable d-flex align-items-center gap-3 p-2 rounded-3"
-                                                title={`Ver ficha exclusiva de ${st.name}`}
+                                                className="anime-staff-card"
+                                                title={`Ver ficha de ${st.name}`}
                                             >
                                                 <img
                                                     src={st.image_url}
@@ -1405,13 +1626,9 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                     className="anime-char-avatar"
                                                 />
                                                 <div className="overflow-hidden flex-grow-1">
-                                                    <div className="small fw-bold text-white text-truncate" style={{ fontSize: '0.82rem' }}>
-                                                        {st.name}
-                                                    </div>
+                                                    <div className="anime-cast-name">{st.name}</div>
                                                     {st.native_name && (
-                                                        <div className="small text-secondary text-truncate" style={{ fontSize: '0.7rem' }}>
-                                                            {st.native_name}
-                                                        </div>
+                                                        <div className="anime-cast-native">{st.native_name}</div>
                                                     )}
                                                     <div className="mt-1">
                                                         <span
@@ -1430,9 +1647,6 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
 
                         {activeTab === 'stats' && (
                             <div className="anime-profile-section-card">
-                                <h3 className="anime-profile-section-heading">
-                                    Histórico de Calificaciones y Tendencia en MyAnimeList
-                                </h3>
                                 <AnimeScoreHistoryChart
                                     malId={anime.mal_id}
                                     title={anime.title}
