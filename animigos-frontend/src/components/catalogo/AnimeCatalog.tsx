@@ -292,6 +292,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
 
     // Toggles rápidos y Plataformas de Streaming Oficiales
     const [noSequels, setNoSequels] = useState(false)
+    const [japaneseOnly, setJapaneseOnly] = useState(false)
     const [notInMyList, setNotInMyList] = useState(initialUrlFilters.notInMyList)
     const [selectedStreaming, setSelectedStreaming] = useState<string[]>([])
 
@@ -437,6 +438,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
             streaming: selectedStreaming.length > 0 ? selectedStreaming.join(',') : undefined,
             ordering: ordering || '-score',
             no_sequels: noSequels ? true : undefined,
+            japanese_only: japaneseOnly ? true : undefined,
             not_in_my_list: isAuthenticated && notInMyList ? true : undefined,
             exclude_ids:
                 isAuthenticated && notInMyList && filas.length
@@ -456,6 +458,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         selectedStreaming,
         ordering,
         noSequels,
+        japaneseOnly,
         notInMyList,
         filas.length,
         myListIds,
@@ -561,6 +564,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         setFormat('')
         setOrdering('-score')
         setNoSequels(false)
+        setJapaneseOnly(false)
         setNotInMyList(false)
         setSearchInput('')
         setSubmittedSearch('')
@@ -578,6 +582,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         format ||
         ordering !== '-score' ||
         noSequels ||
+        japaneseOnly ||
         (isAuthenticated && notInMyList) ||
         submittedSearch
     )
@@ -1076,6 +1081,18 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                                 className={`cat-toggle-chip ${noSequels ? 'active' : ''}`}
                             >
                                 <span>No secuelas</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setJapaneseOnly(!japaneseOnly)
+                                    setCurrentPage(1)
+                                }}
+                                className={`cat-toggle-chip ${japaneseOnly ? 'active' : ''}`}
+                                title="Excluye animes chinos, coreanos y adaptaciones de contenido no japonés"
+                            >
+                                <span>Solo animes japoneses</span>
                             </button>
 
                             {isAuthenticated && (

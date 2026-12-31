@@ -15,6 +15,7 @@ from decimal import Decimal
 from typing import Dict, List, Optional
 
 from animes.models import Anime
+from animes.origin import compute_is_japanese_origin
 
 STUB_SYNOPSIS_PREFIXES = (
     'Importado desde Top MyAnimeList',
@@ -60,9 +61,19 @@ query ($malIds: [Int], $perPage: Int) {
       season
       seasonYear
       averageScore
+      countryOfOrigin
       genres
       tags { name category rank isMediaSpoiler }
       studios(isMain: true) { nodes { name } }
+      relations {
+        edges {
+          relationType
+          node {
+            type
+            countryOfOrigin
+          }
+        }
+      }
     }
   }
 }
@@ -223,6 +234,22 @@ def apply_anilist_media(anime: Anime, media: dict) -> bool:
     if studios and studios[0].get('name') and not anime.studio:
         anime.studio = clean_html_text(studios[0]['name'])[:100]
         updated_fields.add('studio')
+
+    country_code = str(media.get('countryOfOrigin') or '').strip().upper()[:10]
+    extra_studios = [n.get('name') for n in studios if isinstance(n, dict) and n.get('name')]
+    rel_edges = ((media.get('relations') or {}).get('edges') or [])
+    computed_is_jp = compute_is_japanese_origin(
+        country_of_origin=country_code,
+        studio=anime.studio,
+        extra_studios=extra_studios,
+        anilist_relation_edges=rel_edges,
+    )
+    if country_code and anime.country_of_origin != country_code:
+        anime.country_of_origin = country_code
+        updated_fields.add('country_of_origin')
+    if anime.is_japanese_origin != computed_is_jp:
+        anime.is_japanese_origin = computed_is_jp
+        updated_fields.add('is_japanese_origin')
 
     genres = [clean_html_text(g) for g in (media.get('genres') or []) if g]
     if genres and not anime.genres:

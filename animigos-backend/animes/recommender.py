@@ -1004,6 +1004,7 @@ def calibrate_and_recommend(
     preferred_year_max: Optional[int] = None,
     popularity_level: int = 50,
     exclude_sequels_and_spinoffs: bool = True,
+    japanese_only: bool = False,
     reference_work: Optional[Dict[str, Any]] = None,
     reference_works: Optional[List[Dict[str, Any]]] = None,
     netflix_mode: bool = False,
@@ -1337,6 +1338,8 @@ def calibrate_and_recommend(
     )
     if exclude_sequels_and_spinoffs:
         candidates_qs = candidates_qs.exclude(tags_cache__contains='|_is_sequel_|')
+    if japanese_only:
+        candidates_qs = candidates_qs.filter(is_japanese_origin=True)
 
     # Aplicar filtro de Formato si no es 'sorprendeme'
     fmt_clean = (preferred_format or '').strip()

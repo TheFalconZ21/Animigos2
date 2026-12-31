@@ -41,6 +41,18 @@ class Anime(models.Model):
         help_text="Índice textual plano delimitado para filtrado rápido: |cyberpunk|time manipulation|"
     )
     type = models.CharField(max_length=30, blank=True, default='TV')
+    country_of_origin = models.CharField(
+        max_length=10,
+        blank=True,
+        default='',
+        db_index=True,
+        help_text="Código ISO de país de producción en AniList (JP, CN, KR, TW, etc.)"
+    )
+    is_japanese_origin = models.BooleanField(
+        default=True,
+        db_index=True,
+        help_text="True si es producción japonesa (estudio japonés) y no adapta material chino/coreano"
+    )
     release_date = models.DateField(null=True, blank=True, db_index=True, help_text="Fecha de estreno confirmada (AAAA-MM-DD)")
     relations_data = models.JSONField(
         default=list,

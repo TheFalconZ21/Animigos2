@@ -127,6 +127,7 @@ export const RecomendadorView: React.FC = () => {
         preferredYearMax,
         popularityLevel,
         excludeSequelsAndSpinoffs,
+        japaneseOnly,
         referenceWork,
         recommendations,
         isLoadingRecs,
@@ -135,6 +136,7 @@ export const RecomendadorView: React.FC = () => {
         handleSelectYearRange,
         handleSelectPopularityLevel,
         handleToggleExcludeSequelsAndSpinoffs,
+        handleToggleJapaneseOnly,
         handleSelectReferenceWork,
         handleSurpriseMeReset,
         rotateNextFive,
@@ -1234,17 +1236,32 @@ export const RecomendadorView: React.FC = () => {
                                 </div>
                             </div>
 
-                            <label
-                                className={`rec-spinoff-check ${excludeSequelsAndSpinoffs ? 'is-checked' : ''}`}
-                                style={{ ['--pop-accent' as string]: acento }}
-                            >
-                                <input
-                                    type="checkbox"
-                                    checked={excludeSequelsAndSpinoffs}
-                                    onChange={(e) => handleToggleExcludeSequelsAndSpinoffs(e.target.checked)}
-                                />
-                                <span>Excluir secuelas y spin-offs</span>
-                            </label>
+                            <div className="d-flex flex-wrap align-items-center gap-2">
+                                <label
+                                    className={`rec-spinoff-check ${excludeSequelsAndSpinoffs ? 'is-checked' : ''}`}
+                                    style={{ ['--pop-accent' as string]: acento }}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={excludeSequelsAndSpinoffs}
+                                        onChange={(e) => handleToggleExcludeSequelsAndSpinoffs(e.target.checked)}
+                                    />
+                                    <span>Excluir secuelas y spin-offs</span>
+                                </label>
+
+                                <label
+                                    className={`rec-spinoff-check ${japaneseOnly ? 'is-checked' : ''}`}
+                                    style={{ ['--pop-accent' as string]: acento }}
+                                    title="Excluye animes chinos, coreanos y adaptaciones de contenido no japonés"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={japaneseOnly}
+                                        onChange={(e) => handleToggleJapaneseOnly(e.target.checked)}
+                                    />
+                                    <span>Solo animes japoneses</span>
+                                </label>
+                            </div>
                         </div>
                     </section>
 

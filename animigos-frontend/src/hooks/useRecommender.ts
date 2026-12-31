@@ -37,6 +37,7 @@ interface PersistedRecommenderState {
     preferredYearMax: number | null
     popularityLevel: number
     excludeSequelsAndSpinoffs: boolean
+    japaneseOnly: boolean
     referenceWork: ReferenceWorkQuery | null
     excludedBatchIds: number[]
     recommendations: CalibratedRecommendation[]
@@ -82,6 +83,9 @@ export function useRecommender() {
     const [popularityLevel, setPopularityLevel] = useState<number>(persisted?.popularityLevel ?? 50)
     const [excludeSequelsAndSpinoffs, setExcludeSequelsAndSpinoffs] = useState<boolean>(
         persisted?.excludeSequelsAndSpinoffs ?? true
+    )
+    const [japaneseOnly, setJapaneseOnly] = useState<boolean>(
+        persisted?.japaneseOnly ?? false
     )
     const [referenceWork, setReferenceWork] = useState<ReferenceWorkQuery | null>(persisted?.referenceWork ?? null)
     const [excludedBatchIds, setExcludedBatchIds] = useState<number[]>(persisted?.excludedBatchIds ?? [])
@@ -153,7 +157,8 @@ export function useRecommender() {
             refOverride?: ReferenceWorkQuery | null,
             excludeOverride?: number[],
             popularityOverride?: number,
-            excludeSpinoffsOverride?: boolean
+            excludeSpinoffsOverride?: boolean,
+            japaneseOnlyOverride?: boolean
         ) => {
             const activeAnswers = answersOverride ?? tasteAnswers
             const activeFmt = formatOverride ?? preferredFormat
@@ -165,6 +170,8 @@ export function useRecommender() {
             const activePop = popularityOverride !== undefined ? popularityOverride : popularityLevel
             const activeExcludeSpinoffs =
                 excludeSpinoffsOverride !== undefined ? excludeSpinoffsOverride : excludeSequelsAndSpinoffs
+            const activeJapaneseOnly =
+                japaneseOnlyOverride !== undefined ? japaneseOnlyOverride : japaneseOnly
 
             setIsLoadingRecs(true)
             try {
@@ -181,6 +188,7 @@ export function useRecommender() {
                     preferred_year_max: activeYearMax,
                     popularity_level: activePop,
                     exclude_sequels_and_spinoffs: activeExcludeSpinoffs,
+                    japanese_only: activeJapaneseOnly,
                     reference_work: activeRef,
                     exclude_ids: activeExclude,
                     limit: 5,
@@ -198,6 +206,7 @@ export function useRecommender() {
             preferredYearMax,
             popularityLevel,
             excludeSequelsAndSpinoffs,
+            japaneseOnly,
             referenceWork,
             excludedBatchIds,
         ]
@@ -275,6 +284,7 @@ export function useRecommender() {
                 preferredYearMax,
                 popularityLevel,
                 excludeSequelsAndSpinoffs,
+                japaneseOnly,
                 referenceWork,
                 excludedBatchIds,
                 recommendations,
@@ -291,6 +301,7 @@ export function useRecommender() {
         preferredYearMax,
         popularityLevel,
         excludeSequelsAndSpinoffs,
+        japaneseOnly,
         referenceWork,
         excludedBatchIds,
         recommendations,
@@ -314,7 +325,8 @@ export function useRecommender() {
             referenceWork,
             [],
             popularityLevel,
-            excludeSequelsAndSpinoffs
+            excludeSequelsAndSpinoffs,
+            japaneseOnly
         )
     }, [
         isCalibrated,
@@ -324,6 +336,7 @@ export function useRecommender() {
         preferredYearMax,
         popularityLevel,
         excludeSequelsAndSpinoffs,
+        japaneseOnly,
         referenceWork,
     ])
 
@@ -376,6 +389,11 @@ export function useRecommender() {
         setExcludeSequelsAndSpinoffs(exclude)
     }, [])
 
+    const handleToggleJapaneseOnly = useCallback((enabled: boolean) => {
+        setExcludedBatchIds([])
+        setJapaneseOnly(enabled)
+    }, [])
+
     const handleSelectReferenceWork = useCallback((refWork: ReferenceWorkQuery | null) => {
         setExcludedBatchIds([])
         setReferenceWork(refWork)
@@ -390,6 +408,7 @@ export function useRecommender() {
         setPreferredYearMax(null)
         setPopularityLevel(50)
         setExcludeSequelsAndSpinoffs(true)
+        setJapaneseOnly(false)
     }, [])
 
     const rotateNextFive = useCallback(async () => {
@@ -486,6 +505,7 @@ export function useRecommender() {
         preferredYearMax,
         popularityLevel,
         excludeSequelsAndSpinoffs,
+        japaneseOnly,
         referenceWork,
         recommendations,
         netflixRecommendations,
@@ -501,6 +521,7 @@ export function useRecommender() {
         handleSelectYearRange,
         handleSelectPopularityLevel,
         handleToggleExcludeSequelsAndSpinoffs,
+        handleToggleJapaneseOnly,
         handleSelectReferenceWork,
         setSelectedNetflixMovieIndex,
         handleSurpriseMeReset,

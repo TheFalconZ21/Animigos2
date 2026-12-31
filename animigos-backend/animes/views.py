@@ -140,6 +140,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         status_param = params.get('status')
         streaming_param = params.get('streaming') or params.get('platform') or params.get('platforms')
         no_sequels = params.get('no_sequels') or params.get('noSequels')
+        japanese_only = params.get('japanese_only') or params.get('japaneseOnly')
         not_in_my_list = params.get('not_in_my_list') or params.get('notInMyList')
         recommended_by_friends = params.get('recommended_by_friends') or params.get('recommendedByFriends')
         exclude_ids_param = params.get('exclude_ids')
@@ -284,6 +285,10 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
                 Q(title_english__icontains='Part 3') |
                 Q(title_english__icontains='The Final')
             )
+
+        # 9b. Filtro Solo Animes Japoneses (excluye producciones o adaptaciones chinas/coreanas)
+        if japanese_only and str(japanese_only).lower() in ('true', '1', 'yes'):
+            qs = qs.filter(is_japanese_origin=True)
 
         # 10. Filtro No en Mi Lista
         if not_in_my_list and str(not_in_my_list).lower() in ('true', '1', 'yes'):
@@ -1157,6 +1162,12 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             if isinstance(raw_excl_sp, str)
             else bool(raw_excl_sp)
         )
+        raw_jp_only = data.get('japanese_only', False)
+        japanese_only = (
+            raw_jp_only.lower() in ('true', '1', 'yes')
+            if isinstance(raw_jp_only, str)
+            else bool(raw_jp_only)
+        )
 
         recommendations = calibrate_and_recommend(
             user=request.user if request.user.is_authenticated else None,
@@ -1172,6 +1183,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             preferred_year_max=preferred_year_max,
             popularity_level=popularity_level,
             exclude_sequels_and_spinoffs=exclude_sequels_and_spinoffs,
+            japanese_only=japanese_only,
             reference_work=reference_work,
             reference_works=reference_works,
             netflix_mode=netflix_mode,
