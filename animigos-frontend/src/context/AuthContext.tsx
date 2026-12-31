@@ -24,10 +24,50 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
+const UI_USER_CACHE_KEY = 'animigos_ui_user_cache'
+
+function readCachedUiUser(): UserProfile | null {
+    if (typeof window === 'undefined') return null
+    try {
+        const raw = window.localStorage.getItem(UI_USER_CACHE_KEY)
+        if (!raw) return null
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed.id === 'number' && typeof parsed.username === 'string') {
+            return parsed as UserProfile
+        }
+    } catch {
+        // Ignorar errores de almacenamiento
+    }
+    return null
+}
+
+function writeCachedUiUser(u: UserProfile | null): void {
+    if (typeof window === 'undefined') return
+    try {
+        if (!u) {
+            window.localStorage.removeItem(UI_USER_CACHE_KEY)
+            return
+        }
+        // Solo datos de presentación no sensibles para hidratar Sidebar/Navbar sin parpadeo
+        const snapshot: Partial<UserProfile> = {
+            id: u.id,
+            username: u.username,
+            display_name: u.display_name,
+            avatar_url: u.avatar_url,
+            is_staff: u.is_staff,
+            is_superuser: u.is_superuser,
+        }
+        window.localStorage.setItem(UI_USER_CACHE_KEY, JSON.stringify(snapshot))
+    } catch {
+        // Ignorar errores de cuota/privacidad
+    }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [user, setUser] = useState<UserProfile | null>(null)
-    const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false)
-    const [loading, setLoading] = useState<boolean>(true)
+    const [initialCachedUser] = useState<UserProfile | null>(() => readCachedUiUser())
+    const [user, setUser] = useState<UserProfile | null>(initialCachedUser)
+    const [isAuthenticated, setIsAuthenticated] = useState<boolean>(Boolean(initialCachedUser))
+    const [loading, setLoading] = useState<boolean>(!initialCachedUser)
     const [pendingDemographicsOnboarding, setPendingDemographicsOnboarding] = useState<boolean>(false)
 
     const refreshUser = async () => {
@@ -36,14 +76,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (data.authenticated && data.user) {
                 setUser(data.user)
                 setIsAuthenticated(true)
+                writeCachedUiUser(data.user)
             } else {
                 setUser(null)
                 setIsAuthenticated(false)
+                writeCachedUiUser(null)
             }
         } catch (error) {
             console.error('Error al verificar sesión activa:', error)
             setUser(null)
             setIsAuthenticated(false)
+            writeCachedUiUser(null)
         } finally {
             setLoading(false)
         }
@@ -69,6 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const handleAuthExpired = () => {
             setUser(null)
             setIsAuthenticated(false)
+            writeCachedUiUser(null)
             void clearUserScopedQueries()
         }
         window.addEventListener('animigos-auth-expired', handleAuthExpired)
@@ -79,6 +123,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await loginUser(usernameOrEmail, password)
         setUser(res.user)
         setIsAuthenticated(true)
+        writeCachedUiUser(res.user)
         invalidateUserScopedQueries()
         return res.user
     }
@@ -89,6 +134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await loginWithGoogleApi(credential)
         setUser(res.user)
         setIsAuthenticated(true)
+        writeCachedUiUser(res.user)
         invalidateUserScopedQueries()
         const isNewUser = Boolean(res.is_new_user)
         if (isNewUser && !res.user.demographics_prompted) {
@@ -101,6 +147,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await registerUser(payload)
         setUser(res.user)
         setIsAuthenticated(true)
+        writeCachedUiUser(res.user)
         invalidateUserScopedQueries()
         if (!res.user.demographics_prompted) {
             setPendingDemographicsOnboarding(true)
@@ -110,6 +157,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const completeDemographicsOnboarding = (updatedUser?: UserProfile) => {
         if (updatedUser) {
             setUser(updatedUser)
+            writeCachedUiUser(updatedUser)
         }
         setPendingDemographicsOnboarding(false)
     }
@@ -120,6 +168,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await logoutUser()
         setUser(null)
         setIsAuthenticated(false)
+        writeCachedUiUser(null)
         setPendingDemographicsOnboarding(false)
         queryClient.removeQueries({ queryKey: ['my-list'] })
         queryClient.removeQueries({ queryKey: ['user-agenda'] })

@@ -67,6 +67,7 @@ function isPrivatePath(path: string): boolean {
     path === '/mi-lista' ||
     path.startsWith('/mi-lista/') ||
     path === '/guias' ||
+    path === '/colecciones' ||
     path === '/top-musical' ||
     path === '/tablon' ||
     path === '/dashboard' ||
@@ -76,6 +77,128 @@ function isPrivatePath(path: string): boolean {
     path === '/ranking' ||
     path === '/admin'
   )
+}
+
+interface InitialRouteState {
+  view: PlatformView
+  mediaMode: MediaMode
+  selectedAnimeId: number | null
+  selectedMangaId: number | null
+  selectedCharacter: GlobalCharacterSearchResult | null
+  selectedStaff: GlobalStaffSearchResult | null
+  visitedUsername: string | undefined
+  sharedMusicalSlug: string | null
+  sharedGuideId: string | null
+  catalogPage: number
+}
+
+function resolveInitialRoute(): InitialRouteState {
+  let savedMode: MediaMode = 'anime'
+  try {
+    const saved = sessionStorage.getItem('animigos_media_mode')
+    if (saved === 'manga' || saved === 'novel') savedMode = saved
+  } catch {}
+
+  const base: InitialRouteState = {
+    view: 'landing',
+    mediaMode: savedMode,
+    selectedAnimeId: null,
+    selectedMangaId: null,
+    selectedCharacter: null,
+    selectedStaff: null,
+    visitedUsername: undefined,
+    sharedMusicalSlug: null,
+    sharedGuideId: null,
+    catalogPage: 1,
+  }
+
+  if (typeof window === 'undefined') return base
+  const path = getCurrentPath()
+
+  if (path.startsWith('/anime/')) {
+    const rawId = Number(path.slice('/anime/'.length).trim())
+    if (Number.isFinite(rawId) && rawId > 0) {
+      return { ...base, view: 'catalogo', mediaMode: 'anime', selectedAnimeId: rawId }
+    }
+  } else if (path.startsWith('/manga/')) {
+    const rawId = Number(path.slice('/manga/'.length).trim())
+    if (Number.isFinite(rawId) && rawId > 0) {
+      return { ...base, view: 'catalogo', mediaMode: 'manga', selectedMangaId: rawId }
+    }
+  } else if (path.startsWith('/novela/')) {
+    const rawId = Number(path.slice('/novela/'.length).trim())
+    if (Number.isFinite(rawId) && rawId > 0) {
+      return { ...base, view: 'catalogo', mediaMode: 'novel', selectedMangaId: rawId }
+    }
+  } else if (path.startsWith('/personaje/')) {
+    const cid = parseInt(path.slice('/personaje/'.length).split('/')[0], 10)
+    if (!Number.isNaN(cid) && cid > 0) {
+      return {
+        ...base,
+        view: 'catalogo',
+        selectedCharacter: { id: cid, name: 'Cargando personaje...', image_url: '', favourites: 0 },
+      }
+    }
+  } else if (path.startsWith('/staff/')) {
+    const sid = parseInt(path.slice('/staff/'.length).split('/')[0], 10)
+    if (!Number.isNaN(sid) && sid > 0) {
+      return {
+        ...base,
+        view: 'catalogo',
+        selectedStaff: { id: sid, name: 'Cargando ficha...', image_url: '', favourites: 0 },
+      }
+    }
+  } else if (path === '/catalogo' || path === '/animes' || path === '/top') {
+    return { ...base, view: 'catalogo', mediaMode: 'anime', catalogPage: 1 }
+  } else if (/^\/(?:catalogo|animes|top)\/\d+$/.test(path)) {
+    const parsedPage = Math.max(1, parseInt(path.split('/').pop() || '1', 10) || 1)
+    return { ...base, view: 'catalogo', mediaMode: 'anime', catalogPage: parsedPage }
+  } else if (path === '/mangas') {
+    return { ...base, view: 'catalogo', mediaMode: 'manga', catalogPage: 1 }
+  } else if (/^\/mangas\/\d+$/.test(path)) {
+    const parsedPage = Math.max(1, parseInt(path.split('/').pop() || '1', 10) || 1)
+    return { ...base, view: 'catalogo', mediaMode: 'manga', catalogPage: parsedPage }
+  } else if (path === '/novelas') {
+    return { ...base, view: 'catalogo', mediaMode: 'novel', catalogPage: 1 }
+  } else if (/^\/novelas\/\d+$/.test(path)) {
+    const parsedPage = Math.max(1, parseInt(path.split('/').pop() || '1', 10) || 1)
+    return { ...base, view: 'catalogo', mediaMode: 'novel', catalogPage: parsedPage }
+  } else if (path === '/recomendador' || path === '/recomendar') {
+    return { ...base, view: 'recomendador' }
+  } else if (path === '/temporadas' || path === '/seasons' || path.startsWith('/temporadas/')) {
+    return { ...base, view: 'temporadas' }
+  } else if (path === '/calendario' || path === '/estrenos') {
+    return { ...base, view: 'calendario' }
+  } else if (path === '/sala' || path === '/votacion' || path === '/listas' || path.startsWith('/sala/')) {
+    return { ...base, view: 'sala' }
+  } else if (path === '/agenda' || path === '/pendientes') {
+    return { ...base, view: 'agenda' }
+  } else if (path === '/mi-lista' || path.startsWith('/mi-lista/')) {
+    const uname = path.startsWith('/mi-lista/') ? decodeURIComponent(path.slice('/mi-lista/'.length).trim()) : undefined
+    return { ...base, view: 'mi-lista', visitedUsername: uname || undefined }
+  } else if (path.startsWith('/colecciones/') || path.startsWith('/guias/')) {
+    const prefix = path.startsWith('/colecciones/') ? '/colecciones/' : '/guias/'
+    const gid = decodeURIComponent(path.slice(prefix.length).trim().replace(/\/+$/, ''))
+    return { ...base, view: 'guias', sharedGuideId: gid || null }
+  } else if (path === '/colecciones' || path === '/guias') {
+    return { ...base, view: 'guias' }
+  } else if (path.startsWith('/top-musical/ver/')) {
+    const slug = decodeURIComponent(path.slice('/top-musical/ver/'.length).trim().replace(/\/+$/, ''))
+    return { ...base, view: 'top-musical', sharedMusicalSlug: slug || null }
+  } else if (path === '/top-musical') {
+    return { ...base, view: 'top-musical' }
+  } else if (path === '/tablon' || path === '/dashboard') {
+    return { ...base, view: 'tablon' }
+  } else if (path === '/ranking') {
+    return { ...base, view: 'ranking' }
+  } else if (path === '/admin') {
+    return { ...base, view: 'admin' }
+  } else if (path === '/perfil' || path === '/profile' || path.startsWith('/perfil/')) {
+    const uname = path.startsWith('/perfil/') ? decodeURIComponent(path.slice('/perfil/'.length).trim()) : undefined
+    return { ...base, view: 'perfil', visitedUsername: uname || undefined }
+  }
+
+  return base
 }
 
 function getContrastTextColor(hexColor: string): string {
@@ -106,24 +229,22 @@ function App() {
   const isAuthenticatedRef = useRef(isAuthenticated)
   isAuthenticatedRef.current = isAuthenticated
 
-  const [currentView, setCurrentView] = useState<PlatformView>('landing')
-  const [mediaMode, setMediaMode] = useState<MediaMode>(() => {
-    try {
-      const saved = sessionStorage.getItem('animigos_media_mode')
-      return saved === 'manga' || saved === 'novel' ? saved : 'anime'
-    } catch {
-      return 'anime'
-    }
-  })
-  const [selectedMangaId, setSelectedMangaId] = useState<number | null>(null)
-  const [selectedCharacter, setSelectedCharacter] = useState<GlobalCharacterSearchResult | null>(null)
-  const [selectedStaff, setSelectedStaff] = useState<GlobalStaffSearchResult | null>(null)
+  const initialRoute = useRef<InitialRouteState | null>(null)
+  if (!initialRoute.current) {
+    initialRoute.current = resolveInitialRoute()
+  }
+
+  const [currentView, setCurrentView] = useState<PlatformView>(initialRoute.current.view)
+  const [mediaMode, setMediaMode] = useState<MediaMode>(initialRoute.current.mediaMode)
+  const [selectedMangaId, setSelectedMangaId] = useState<number | null>(initialRoute.current.selectedMangaId)
+  const [selectedCharacter, setSelectedCharacter] = useState<GlobalCharacterSearchResult | null>(initialRoute.current.selectedCharacter)
+  const [selectedStaff, setSelectedStaff] = useState<GlobalStaffSearchResult | null>(initialRoute.current.selectedStaff)
   const [profileSubView, setProfileSubView] = useState<ProfileSubView | null>(null)
-  const [visitedUsername, setVisitedUsername] = useState<string | undefined>(undefined)
-  const [sharedMusicalSlug, setSharedMusicalSlug] = useState<string | null>(null)
-  const [sharedGuideId, setSharedGuideId] = useState<string | null>(null)
-  const [selectedAnimeId, setSelectedAnimeId] = useState<number | null>(null)
-  const [catalogPage, setCatalogPage] = useState<number>(1)
+  const [visitedUsername, setVisitedUsername] = useState<string | undefined>(initialRoute.current.visitedUsername)
+  const [sharedMusicalSlug, setSharedMusicalSlug] = useState<string | null>(initialRoute.current.sharedMusicalSlug)
+  const [sharedGuideId, setSharedGuideId] = useState<string | null>(initialRoute.current.sharedGuideId)
+  const [selectedAnimeId, setSelectedAnimeId] = useState<number | null>(initialRoute.current.selectedAnimeId)
+  const [catalogPage, setCatalogPage] = useState<number>(initialRoute.current.catalogPage)
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('')
   const [catalogInitialFilters, setCatalogInitialFilters] = useState<{
     year?: number | string | null
