@@ -609,20 +609,65 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
                             aria-label="Mapa interactivo de la comunidad y amigos"
                         >
                             <defs>
-                                <linearGradient id="rankingFullGradFriendly" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor="rgba(167, 139, 250, 0.28)" />
-                                    <stop offset="100%" stopColor="rgba(56, 189, 248, 0.02)" />
+                                {/* ClipPaths para colorear el área bajo la curva con los colores exactos de cada rango */}
+                                <clipPath id="rankingFullCurveClip">
+                                    <path d={chart.fullAreaPath} />
+                                </clipPath>
+                                {currentUser && chart.userAreaPath && (
+                                    <clipPath id="rankingUserCurveClip">
+                                        <path d={chart.userAreaPath} />
+                                    </clipPath>
+                                )}
+
+                                {/* Degradados verticales por cada Rango Otaku */}
+                                {chart.tierSegments.map((seg) => (
+                                    <linearGradient
+                                        key={`tier-grad-${seg.tier.id}`}
+                                        id={`rk-tier-fill-${seg.tier.id}`}
+                                        x1="0"
+                                        y1="0"
+                                        x2="0"
+                                        y2="1"
+                                    >
+                                        <stop offset="0%" stopColor={seg.tier.color} stopOpacity="0.46" />
+                                        <stop offset="70%" stopColor={seg.tier.color} stopOpacity="0.16" />
+                                        <stop offset="100%" stopColor={seg.tier.color} stopOpacity="0.04" />
+                                    </linearGradient>
+                                ))}
+
+                                {/* Trazo de la curva sincronizado 1:1 con los segmentos de la barra inferior */}
+                                <linearGradient
+                                    id="rankingTierStrokeGrad"
+                                    gradientUnits="userSpaceOnUse"
+                                    x1={chart.padLeft}
+                                    y1="0"
+                                    x2={chart.padLeft + chart.plotW}
+                                    y2="0"
+                                >
+                                    {chart.tierSegments.flatMap((seg) => {
+                                        const pStart = Math.max(
+                                            0,
+                                            Math.min(100, ((seg.x1 - chart.padLeft) / chart.plotW) * 100)
+                                        )
+                                        const pEnd = Math.max(
+                                            0,
+                                            Math.min(100, ((seg.x2 - chart.padLeft) / chart.plotW) * 100)
+                                        )
+                                        return [
+                                            <stop
+                                                key={`${seg.tier.id}-s`}
+                                                offset={`${pStart.toFixed(2)}%`}
+                                                stopColor={seg.tier.color}
+                                            />,
+                                            <stop
+                                                key={`${seg.tier.id}-e`}
+                                                offset={`${pEnd.toFixed(2)}%`}
+                                                stopColor={seg.tier.color}
+                                            />,
+                                        ]
+                                    })}
                                 </linearGradient>
-                                <linearGradient id="rankingUserGradFriendly" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor={highlightColor} stopOpacity="0.48" />
-                                    <stop offset="100%" stopColor={highlightColor} stopOpacity="0.05" />
-                                </linearGradient>
-                                <linearGradient id="rankingStrokeGrad" x1="0" y1="0" x2="1" y2="0">
-                                    <stop offset="0%" stopColor="#34d399" />
-                                    <stop offset="35%" stopColor="#38bdf8" />
-                                    <stop offset="70%" stopColor="#a78bfa" />
-                                    <stop offset="100%" stopColor="#fbbf24" />
-                                </linearGradient>
+
                                 {chart.placedPins.map((pin) => (
                                     <clipPath key={`clip-${pin.user.user_id}`} id={`rk-avatar-clip-${pin.user.user_id}`}>
                                         <circle
@@ -650,23 +695,45 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
                                 )
                             })}
 
-                            {/* Área completa de la comunidad */}
-                            <path d={chart.fullAreaPath} fill="url(#rankingFullGradFriendly)" className="ranking-area-fade" />
+                            {/* Área completa de la comunidad coloreada por cada Rango Otaku (tenue por delante del usuario) */}
+                            <g
+                                clipPath="url(#rankingFullCurveClip)"
+                                opacity={currentUser ? 0.42 : 0.85}
+                                className="ranking-area-fade"
+                            >
+                                {chart.tierSegments.map((seg) => (
+                                    <rect
+                                        key={`full-band-${seg.tier.id}`}
+                                        x={seg.x1}
+                                        y={chart.padTop}
+                                        width={Math.max(0, seg.x2 - seg.x1 + 0.8)}
+                                        height={chart.baseY - chart.padTop}
+                                        fill={`url(#rk-tier-fill-${seg.tier.id})`}
+                                    />
+                                ))}
+                            </g>
 
-                            {/* Área superada por el usuario actual */}
+                            {/* Área superada por el usuario actual con mayor intensidad en cada rango */}
                             {currentUser && chart.userAreaPath && (
-                                <path
-                                    d={chart.userAreaPath}
-                                    fill="url(#rankingUserGradFriendly)"
-                                    className="ranking-area-fade"
-                                />
+                                <g clipPath="url(#rankingUserCurveClip)" className="ranking-area-fade">
+                                    {chart.tierSegments.map((seg) => (
+                                        <rect
+                                            key={`user-band-${seg.tier.id}`}
+                                            x={seg.x1}
+                                            y={chart.padTop}
+                                            width={Math.max(0, seg.x2 - seg.x1 + 0.8)}
+                                            height={chart.baseY - chart.padTop}
+                                            fill={`url(#rk-tier-fill-${seg.tier.id})`}
+                                        />
+                                    ))}
+                                </g>
                             )}
 
-                            {/* Curva multicolor animada */}
+                            {/* Curva coloreada exactamente según los rangos de la barra inferior */}
                             <path
                                 d={chart.linePath}
                                 fill="none"
-                                stroke="url(#rankingStrokeGrad)"
+                                stroke="url(#rankingTierStrokeGrad)"
                                 strokeWidth="2.8"
                                 strokeLinecap="round"
                                 className="ranking-curve-path"
