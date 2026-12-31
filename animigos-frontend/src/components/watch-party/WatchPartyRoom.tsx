@@ -1233,57 +1233,72 @@ export const WatchPartyRoom: React.FC = () => {
                     </div>
                 </header>
 
-                {/* 2. Cinta de KPIs interactivos: Animigos · Fase · Quórum % · Favorito actual */}
-                <div className="wp-kpi-strip" role="region" aria-label="Resumen de la lista grupal">
+                {/* 2. Tarjetas KPI interactivas: Animigos · Fase · Quórum % · Favorito actual */}
+                <div className="wp-kpi-grid" role="region" aria-label="Resumen de la lista grupal">
                     <button
                         type="button"
                         onClick={() => setActiveKpiModal('animigos')}
-                        className="wp-kpi-pill"
+                        className="wp-kpi-card is-accent"
                         title="Ver todos los animigos de la lista, perfiles y solicitudes de amistad"
                     >
-                        <Users size={14} />
-                        <strong>{totalMembers} {totalMembers === 1 ? 'animigo' : 'animigos'}</strong>
+                        <span className="wp-kpi-card-icon">
+                            <Users size={17} />
+                        </span>
+                        <span className="wp-kpi-card-body">
+                            <span className="wp-kpi-card-label">Animigos</span>
+                            <strong className="wp-kpi-card-value">
+                                {totalMembers} {totalMembers === 1 ? 'integrante' : 'integrantes'}
+                            </strong>
+                        </span>
                     </button>
-
-                    <div className="wp-kpi-divider" />
 
                     <button
                         type="button"
                         onClick={() => setActiveKpiModal('fase')}
-                        className={`wp-kpi-pill ${isDeciding ? '' : 'is-success'}`}
+                        className={`wp-kpi-card ${isDeciding ? 'is-amber' : 'is-success'}`}
                         title="Ver diagrama del ciclo de votación y tracking"
                     >
-                        <Tv size={14} style={{ color: isDeciding ? '#facc15' : '#34d399' }} />
-                        <span>Fase:</span>
-                        <strong style={{ color: isDeciding ? '#facc15' : '#34d399' }}>
-                            {isDeciding ? 'Decidiendo' : 'Viendo'}
-                        </strong>
+                        <span className="wp-kpi-card-icon">
+                            <Tv size={17} />
+                        </span>
+                        <span className="wp-kpi-card-body">
+                            <span className="wp-kpi-card-label">Fase actual</span>
+                            <strong className="wp-kpi-card-value">
+                                {isDeciding ? 'Decidiendo' : 'Viendo'}
+                            </strong>
+                        </span>
                     </button>
-
-                    <div className="wp-kpi-divider" />
 
                     <button
                         type="button"
                         onClick={() => setActiveKpiModal('quorum')}
-                        className="wp-kpi-pill is-success"
+                        className="wp-kpi-card is-success"
                         title="Ver gráfico de participación y desglose de votos"
                     >
-                        <Sparkles size={14} />
-                        <span>Quórum:</span>
-                        <strong>{quorumPct}%</strong>
+                        <span className="wp-kpi-card-icon">
+                            <Sparkles size={17} />
+                        </span>
+                        <span className="wp-kpi-card-body">
+                            <span className="wp-kpi-card-label">Quórum</span>
+                            <strong className="wp-kpi-card-value">{quorumPct}%</strong>
+                        </span>
                     </button>
-
-                    <div className="wp-kpi-divider" />
 
                     <button
                         type="button"
                         onClick={() => setActiveKpiModal('favorito')}
-                        className="wp-kpi-pill is-gold"
+                        className="wp-kpi-card is-gold"
                         title="Ver por qué es el favorito según el Algoritmo de Felicidad"
                     >
-                        <Trophy size={14} />
-                        <span>Favorito:</span>
-                        <strong>{topCandidate ? topCandidate.title : 'Por definir'}</strong>
+                        <span className="wp-kpi-card-icon">
+                            <Trophy size={17} />
+                        </span>
+                        <span className="wp-kpi-card-body">
+                            <span className="wp-kpi-card-label">Favorito actual</span>
+                            <strong className="wp-kpi-card-value">
+                                {topCandidate ? topCandidate.title : 'Por definir'}
+                            </strong>
+                        </span>
                     </button>
                 </div>
 
@@ -1309,7 +1324,8 @@ export const WatchPartyRoom: React.FC = () => {
                     </div>
                 )}
 
-                {/* 3. Barra de Sub-vistas (Redondeadas y Cómodas) */}
+                {/* 3 y 4. Contenedor Unificado de Contenido con Barra de Pestañas Anclada como Cabecera */}
+                <div className="wp-workspace-shell">
                 <div className="wp-subview-nav">
                     <div className="wp-tabs">
                         <button
@@ -2697,6 +2713,7 @@ export const WatchPartyRoom: React.FC = () => {
                             </form>
                         </div>
                     )}
+                </div>
                 </div>
             </div>
 
