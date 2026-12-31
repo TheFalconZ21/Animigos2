@@ -171,44 +171,58 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
         const meanY = toY(normalPdf(meanClamped, mean_hours, effectiveStd))
 
         // Selección inteligente de pines sociales según modo:
-        // - Solo Amigos: mostrar TODAS las fotos de perfil de los amigos + Tú
-        // - Comunidad / Global: mostrar Tú + algunos perfiles cercanos al usuario, garantizando
-        //   separación mínima en X para que nunca se solapen ni saturen el gráfico.
+        // - Solo Amigos: mostrar TODAS las fotos de perfil de los amigos + Tú (incluye #1 y adyacentes)
+        // - Comunidad / Global: SIEMPRE incluye Tú + #1 + adyacente superior + adyacente inferior,
+        //   y completa el resto con perfiles cercanos respetando separación mínima en X para no saturar.
         const selectedUsers: RankingChartPinUser[] = []
-        const meUser = users.find((u) => u.is_current_user) || null
+        const selectedIds = new Set<number>()
+        const addRequired = (u?: RankingChartPinUser | null) => {
+            if (!u || selectedIds.has(u.user_id)) return
+            selectedIds.add(u.user_id)
+            selectedUsers.push(u)
+        }
+
+        const sortedByRank = [...users].sort((a, b) => a.rank - b.rank || b.value - a.value)
+        const meIdx = sortedByRank.findIndex((u) => u.is_current_user)
+        const meUser = meIdx >= 0 ? sortedByRank[meIdx] : null
+        const firstUser = sortedByRank[0] || null
+        const aboveUser = meIdx > 0 ? sortedByRank[meIdx - 1] : null
+        const belowUser = meIdx >= 0 && meIdx < sortedByRank.length - 1 ? sortedByRank[meIdx + 1] : null
 
         if (isFriendsScope) {
-            if (meUser) selectedUsers.push(meUser)
-            for (const u of users) {
-                if (!u.is_current_user) {
-                    selectedUsers.push(u)
-                }
+            addRequired(meUser)
+            addRequired(firstUser)
+            addRequired(aboveUser)
+            addRequired(belowUser)
+            for (const u of sortedByRank) {
+                addRequired(u)
             }
         } else {
             const MIN_GAP_PX = 46
             const MAX_COMMUNITY_PINS = 7
-            const placedX: number[] = []
-
             const getPinX = (val: number) => toX(Math.min(maxDomain, Math.max(minDomain, val)))
+
+            // Obligatorios: Tú, #1, adyacente superior y adyacente inferior
+            addRequired(meUser)
+            addRequired(firstUser)
+            addRequired(aboveUser)
+            addRequired(belowUser)
+
+            const placedX = selectedUsers.map((u) => getPinX(u.value))
             const canPlace = (val: number) => {
                 const px = getPinX(val)
                 return placedX.every((otherX) => Math.abs(otherX - px) >= MIN_GAP_PX)
             }
 
-            if (meUser) {
-                selectedUsers.push(meUser)
-                placedX.push(getPinX(meUser.value))
-            }
-
             const anchorVal = meUser ? meUser.value : mean_hours
-            const others = users
-                .filter((u) => !u.is_current_user)
+            const others = sortedByRank
+                .filter((u) => !selectedIds.has(u.user_id))
                 .sort((a, b) => Math.abs(a.value - anchorVal) - Math.abs(b.value - anchorVal))
 
             for (const u of others) {
                 if (selectedUsers.length >= MAX_COMMUNITY_PINS) break
                 if (canPlace(u.value)) {
-                    selectedUsers.push(u)
+                    addRequired(u)
                     placedX.push(getPinX(u.value))
                 }
             }
