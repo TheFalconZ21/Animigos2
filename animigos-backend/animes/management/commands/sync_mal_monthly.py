@@ -222,9 +222,10 @@ class Command(BaseCommand):
                     else:
                         # Si no estaba en BD, crearlo con imagen real y miembros
                         if not dry_run:
+                            from animes.enrichment import clean_html_text
                             anime = Anime.objects.create(
                                 mal_id=mal_id,
-                                title=item['title'],
+                                title=clean_html_text(item['title'])[:300],
                                 score=score_val,
                                 rank=rank_val,
                                 scored_by=item.get('members', 0),

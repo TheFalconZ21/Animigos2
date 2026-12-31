@@ -9,6 +9,7 @@ from django.db.models import Q, F, Count, Avg
 from django.core.cache import cache
 
 from .models import Anime, AnimeRecommendation, AnimeScoreHistory
+from .enrichment import enrich_anime_from_jikan, is_anime_stub
 from .serializers import AnimeSerializer, AnimeRecommendationSerializer, AnimeScoreHistorySerializer
 from core.constants import (
     CACHE_TTL_SHORT,
@@ -60,6 +61,13 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
+
+        # Enriquecimiento automático bajo demanda si es un registro stub (placeholder / sin metadatos)
+        if is_anime_stub(instance):
+            try:
+                enrich_anime_from_jikan(instance, timeout=4.5)
+            except Exception:
+                pass
 
         # Traducción automática bajo demanda (Opción 1 híbrida):
         # si aún no tiene synopsis_es, se traduce una sola vez y se persiste en BD.

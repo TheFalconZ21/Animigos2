@@ -794,7 +794,9 @@ def import_mal_xml_view(request):
             continue
 
         title_node = node.find('series_title')
-        title = title_node.text.strip() if (title_node is not None and title_node.text) else f"Anime #{mal_id}"
+        raw_title = title_node.text.strip() if (title_node is not None and title_node.text) else f"Anime #{mal_id}"
+        from animes.enrichment import clean_html_text
+        title = clean_html_text(raw_title) or f"Anime #{mal_id}"
 
         type_node = node.find('series_type')
         series_type = type_node.text.strip() if (type_node is not None and type_node.text) else 'TV'
@@ -857,7 +859,8 @@ def import_mal_xml_view(request):
     # 1. Obtener animes existentes en nuestra BD
     existing_animes = {a.mal_id: a for a in Anime.objects.filter(mal_id__in=mal_ids_set)}
     
-    # 2. Animes faltantes: registrar inmediatamente con metadatos del XML para que no falle la importación
+    # 2. Animes faltantes o stubs incompletos: registrar/detectar para enriquecer
+    from animes.enrichment import enrich_anime_from_jikan, is_anime_stub
     new_animes_created = 0
     missing_animes_to_enrich = []
     for entry in parsed_entries:
@@ -874,41 +877,22 @@ def import_mal_xml_view(request):
             existing_animes[aid] = new_anime
             missing_animes_to_enrich.append(aid)
             new_animes_created += 1
+        elif is_anime_stub(existing_animes[aid]):
+            missing_animes_to_enrich.append(aid)
 
-    # 3. Enriquecimiento ultra-conservador: máx 5 títulos con delay 1.5s
+    # 3. Enriquecimiento conservador inmediato: máx 5 títulos con delay 1.0s (el resto se hidrata al abrir ficha)
     enriched_count = 0
     if missing_animes_to_enrich:
         to_lookup = missing_animes_to_enrich[:5]
         for aid in to_lookup:
-            time.sleep(1.5)  # Delay conservador para respetar rate limits
+            time.sleep(1.0)
+            target_anime = existing_animes.get(aid)
+            if not target_anime:
+                continue
             try:
-                req = urllib.request.Request(
-                    f"https://api.jikan.moe/v4/anime/{aid}",
-                    headers={'User-Agent': 'Animigos/2.0 (Anime Platform; respectful client)'}
-                )
-                with urllib.request.urlopen(req, timeout=4) as resp:
-                    if resp.status == 200:
-                        j_data = json.loads(resp.read().decode('utf-8')).get('data', {})
-                        if j_data:
-                            target_anime = existing_animes.get(aid)
-                            if target_anime:
-                                img = (j_data.get('images', {}).get('jpg', {}).get('large_image_url')
-                                       or j_data.get('images', {}).get('jpg', {}).get('image_url'))
-                                if img:
-                                    target_anime.image_url = img
-                                syn = j_data.get('synopsis')
-                                if syn:
-                                    target_anime.synopsis = syn
-                                studios = j_data.get('studios', [])
-                                if studios:
-                                    target_anime.studio = studios[0].get('name', '')
-                                genres = [g.get('name') for g in j_data.get('genres', []) if g.get('name')]
-                                if genres:
-                                    target_anime.genres = genres
-                                target_anime.save(update_fields=['image_url', 'synopsis', 'studio', 'genres'])
-                                enriched_count += 1
+                if enrich_anime_from_jikan(target_anime, timeout=4.5):
+                    enriched_count += 1
             except Exception:
-                # Si falla o MyAnimeList/Jikan limita la cuota, salir silenciosamente sin interrumpir la importación
                 break
 
     # 4. Guardar las entradas del usuario de forma atómica
