@@ -1288,8 +1288,8 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
 
                     {/* Columna Derecha: Controles de Taxonomía, Filtros, Inspector y "¿Cómo funciona?" */}
                     <div className="rec-chord-sidebar">
-                        {/* 1. Tarjeta Inspector en vivo (con icono "i" arriba a la derecha SOLO para géneros/taxonomías individuales) */}
-                        <div className="rec-chord-panel position-relative">
+                        {/* 1. Tarjeta Inspector en vivo (altura fija para evitar saltos al cambiar de tag) */}
+                        <div className="rec-chord-panel rec-chord-inspector-panel position-relative">
                             {activeChord ? (
                                 <>
                                     <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
@@ -1305,25 +1305,20 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                         </span>
                                     </div>
                                     <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
-                                        <h4 className="rec-inspector-node-title mb-0" style={{ fontSize: '1.02rem' }}>
+                                        <h4
+                                            className="rec-inspector-node-title mb-0 text-truncate"
+                                            style={{ fontSize: '1.02rem' }}
+                                            title={`${activeChord.source} + ${activeChord.target}`}
+                                        >
                                             {activeChord.source} + {activeChord.target}
                                         </h4>
                                         {selectedChordKey === activeChord.key && (
-                                            <span className="rec-inspector-pinned-badge">Seleccionado</span>
+                                            <span className="rec-inspector-pinned-badge flex-shrink-0">Seleccionado</span>
                                         )}
                                     </div>
-                                    <p className="rec-inspector-hint mb-2">
+                                    <p className="rec-inspector-hint mb-0">
                                         Co-ocurren en <strong>{activeChord.strength}</strong> obras analizadas de tu perfil.
                                     </p>
-                                    {activeChord.shared_animes.length > 0 && (
-                                        <div className="d-flex flex-wrap gap-1">
-                                            {activeChord.shared_animes.slice(0, 4).map((title) => (
-                                                <span key={title} className="rec-inspector-chip">
-                                                    {title}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    )}
                                 </>
                             ) : activeArc ? (
                                 <>
@@ -1403,26 +1398,21 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                         </div>
                                     </div>
                                     <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
-                                        <h4 className="rec-inspector-node-title mb-0" style={{ fontSize: '1.08rem' }}>
+                                        <h4
+                                            className="rec-inspector-node-title mb-0 text-truncate"
+                                            style={{ fontSize: '1.05rem' }}
+                                            title={activeArc.label}
+                                        >
                                             {activeArc.label}
                                         </h4>
                                         {selectedNodeId === activeArc.id && (
-                                            <span className="rec-inspector-pinned-badge">Seleccionado</span>
+                                            <span className="rec-inspector-pinned-badge flex-shrink-0">Seleccionado</span>
                                         )}
                                     </div>
-                                    <p className="rec-inspector-hint mb-2">
+                                    <p className="rec-inspector-hint mb-0">
                                         Presente en <strong>{activeArc.count}</strong> obras · Relevancia AniList{' '}
                                         <strong>{activeArc.avg_rank ?? 78}%</strong>.
                                     </p>
-                                    {activeArc.sample_animes.length > 0 && (
-                                        <div className="d-flex flex-wrap gap-1">
-                                            {activeArc.sample_animes.slice(0, 4).map((title) => (
-                                                <span key={title} className="rec-inspector-chip">
-                                                    {title}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    )}
                                 </>
                             ) : null}
                         </div>
@@ -1483,13 +1473,17 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                             </div>
 
                             {!selectedChordObj && !selectedArcObj ? (
-                                <p className="small text-secondary mb-0" style={{ fontSize: '0.76rem', lineHeight: 1.5 }}>
-                                    Haz clic en un <strong>tag</strong> del anillo o en una <strong>línea de correlación</strong> para ver aquí los animes que coinciden.
-                                </p>
+                                <div className="rec-chord-carousel-empty">
+                                    <p className="small text-secondary mb-0" style={{ fontSize: '0.76rem', lineHeight: 1.5 }}>
+                                        Haz clic en un <strong>tag</strong> del anillo o en una <strong>línea de correlación</strong> para ver aquí los animes que coinciden.
+                                    </p>
+                                </div>
                             ) : carouselAnimes.length === 0 ? (
-                                <p className="small text-secondary mb-0" style={{ fontSize: '0.76rem' }}>
-                                    No se encontraron animes en tu lista con este filtro activo.
-                                </p>
+                                <div className="rec-chord-carousel-empty">
+                                    <p className="small text-secondary mb-0" style={{ fontSize: '0.76rem' }}>
+                                        No se encontraron animes en tu lista con este filtro activo.
+                                    </p>
+                                </div>
                             ) : (
                                 <div ref={carouselRef} className="rec-chord-carousel-track">
                                     {carouselAnimes.map((f) => {

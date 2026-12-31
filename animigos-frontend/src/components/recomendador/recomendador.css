@@ -1512,8 +1512,27 @@
 /* =========================================================================
    CARRUSEL DE ANIMES POR TAG O CORRELACIÓN (RUEDA DE CORRELACIONES)
    ========================================================================= */
+.rec-chord-inspector-panel {
+    min-height: 104px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
 .rec-chord-carousel-panel {
     overflow: hidden;
+    height: 236px;
+    display: flex;
+    flex-direction: column;
+}
+
+.rec-chord-carousel-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 0.5rem;
 }
 
 .rec-carousel-count-pill {
