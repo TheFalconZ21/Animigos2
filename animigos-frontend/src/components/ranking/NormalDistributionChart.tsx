@@ -424,7 +424,7 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
                             className={`ranking-chart-mode-btn ${viewMode === 'curve' ? 'is-active' : ''}`}
                         >
                             <Compass size={13} />
-                            <span>Mapa con Amigos</span>
+                            <span>Mapa</span>
                         </button>
                         <button
                             type="button"
