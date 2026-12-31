@@ -1513,17 +1513,60 @@
    CARRUSEL DE ANIMES POR TAG O CORRELACIÓN (RUEDA DE CORRELACIONES)
    ========================================================================= */
 .rec-chord-inspector-panel {
-    min-height: 104px;
+    height: 110px;
     display: flex;
     flex-direction: column;
     justify-content: center;
 }
 
+.rec-chord-inspector-panel .rec-inspector-cat {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.rec-chord-inspector-panel .rec-inspector-weight {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.rec-chord-inspector-panel .rec-inspector-hint {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .rec-chord-carousel-panel {
     overflow: hidden;
-    height: 236px;
+    height: 278px;
     display: flex;
     flex-direction: column;
+}
+
+.rec-chord-discover-btn {
+    margin-top: auto;
+    padding: 0.44rem 0.75rem;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    width: 100%;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #ffffff;
+    background: color-mix(in srgb, var(--rec-accent, #a855f7) 18%, rgba(255, 255, 255, 0.04));
+    border: 1px solid color-mix(in srgb, var(--rec-accent, #a855f7) 45%, rgba(255, 255, 255, 0.1));
+    transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.rec-chord-discover-btn:hover {
+    color: #ffffff;
+    background: color-mix(in srgb, var(--rec-accent, #a855f7) 30%, rgba(255, 255, 255, 0.06));
+    border-color: color-mix(in srgb, var(--rec-accent, #a855f7) 75%, rgba(255, 255, 255, 0.2));
+    transform: translateY(-1px);
 }
 
 .rec-chord-carousel-empty {

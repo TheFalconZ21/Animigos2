@@ -197,9 +197,31 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
     }, [initialAnimeId])
 
     // --- Filtros ---
+    const initialUrlFilters = useMemo(() => {
+        if (typeof window === 'undefined') return { tags: [] as string[], notInMyList: false }
+        try {
+            const params = new URLSearchParams(window.location.search)
+            const rawTags = params.get('tags') || ''
+            const parsedTags = rawTags
+                .split(',')
+                .map((t) => t.trim())
+                .filter(Boolean)
+            const notInListParam = params.get('notInMyList') === '1' || params.get('notInMyList') === 'true'
+            return { tags: parsedTags, notInMyList: notInListParam }
+        } catch {
+            return { tags: [] as string[], notInMyList: false }
+        }
+    }, [])
+
     const [studio, setStudio] = useState('')
     // Lista combinada de Géneros y Taxonomías de AniList seleccionados (Intersección AND)
-    const [selectedTerms, setSelectedTerms] = useState<string[]>(initialGenre ? [initialGenre] : [])
+    const [selectedTerms, setSelectedTerms] = useState<string[]>(
+        initialUrlFilters.tags.length > 0
+            ? initialUrlFilters.tags
+            : initialGenre
+              ? [initialGenre]
+              : []
+    )
     const [season, setSeason] = useState(initialSeason ? String(initialSeason).toLowerCase() : '')
     const [year, setYear] = useState(initialYear ? String(initialYear) : '')
     const [minScore, setMinScore] = useState('')
@@ -242,7 +264,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
 
     // Toggles rápidos y Plataformas de Streaming Oficiales
     const [noSequels, setNoSequels] = useState(false)
-    const [notInMyList, setNotInMyList] = useState(false)
+    const [notInMyList, setNotInMyList] = useState(initialUrlFilters.notInMyList)
     const [selectedStreaming, setSelectedStreaming] = useState<string[]>([])
 
     const toggleStreamingPlatform = (platformId: string) => {

@@ -30,7 +30,6 @@ interface TasteCorrelationGraphProps {
 }
 
 type TaxonomyFilterId = 'main_tags' | 'secondary_tags' | 'Theme' | 'Cast' | 'Setting' | 'Genre'
-type ScoreFilterMode = 'all' | 'high_8' | 'good_7' | 'low_6'
 type ColorMode = 'relative' | 'synergy' | 'score' | 'palette'
 
 interface RelativeThresholds {
@@ -78,9 +77,9 @@ function normalizeTagCategory(rawCat?: string): 'Genre' | 'Theme' | 'Setting' | 
 }
 
 function getScoreSynergyColor(score: number): string {
-    if (score >= 8.6) return '#10b981' // Esmeralda (Obra maestra / Sinergia de Oro)
+    if (score >= 8.6) return '#22c55e' // Verde brillante (Obra maestra / Sinergia de Oro)
     if (score >= 8.0) return '#a855f7' // Púrpura vibrante (Excelente sinergia)
-    if (score >= 7.3) return '#38bdf8' // Azul / Cian (Sinergia sólida)
+    if (score >= 7.3) return '#3b82f6' // Azul nítido (Sinergia sólida)
     if (score >= 6.5) return '#f59e0b' // Ámbar (Moderada)
     return '#f43f5e' // Coral / Rojo (Baja nota media)
 }
@@ -94,9 +93,9 @@ function getScoreSynergyLabel(score: number): string {
 }
 
 function getRelativeDeltaColor(delta: number, thr: RelativeThresholds): string {
-    if (delta >= thr.gold) return '#10b981' // Esmeralda: Top para ti
+    if (delta >= thr.gold) return '#22c55e' // Verde brillante: Top para ti
     if (delta >= thr.high) return '#a855f7' // Púrpura: Sobre tu media
-    if (delta >= thr.mid) return '#38bdf8' // Azul: En tu promedio
+    if (delta >= thr.mid) return '#3b82f6' // Azul nítido: En tu promedio
     if (delta >= thr.low) return '#f59e0b' // Ámbar: Algo bajo tu media
     return '#f43f5e' // Coral: Baja afinidad para ti
 }
@@ -110,11 +109,11 @@ function getRelativeDeltaLabel(delta: number, thr: RelativeThresholds): string {
 }
 
 function getSynergyLiftColor(lift: number): string {
-    if (lift >= 0.35) return '#10b981' // Combo explosivo
-    if (lift >= 0.12) return '#a855f7' // Sinergia positiva
-    if (lift >= -0.12) return '#38bdf8' // Efecto neutro
-    if (lift >= -0.35) return '#f59e0b' // Ligera fricción
-    return '#f43f5e' // Mejor por separado
+    if (lift >= 0.35) return '#22c55e' // Verde brillante: Combo explosivo
+    if (lift >= 0.12) return '#a855f7' // Púrpura: Sinergia positiva
+    if (lift >= -0.12) return '#3b82f6' // Azul nítido: Efecto neutro
+    if (lift >= -0.35) return '#f59e0b' // Ámbar: Ligera fricción
+    return '#f43f5e' // Coral: Mejor por separado
 }
 
 function getSynergyLiftLabel(lift: number): string {
@@ -202,7 +201,6 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
         'Setting',
         'Genre',
     ])
-    const [scoreFilter, setScoreFilter] = useState<ScoreFilterMode>('all')
     const [colorMode, setColorMode] = useState<ColorMode>('relative')
 
     // Interacción: clic fija un género/tag individual o una correlación (cuerda/línea) entre dos tags
@@ -309,10 +307,6 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
             if (f.estado === 'pendiente' || f.estado === 'dropeado' || f.estado === 'esperando') return false
             if (f.estado !== 'visto' && f.estado !== 'viendo') return false
             if (f.estado === 'viendo' && f.episodiosVistos === 0) return false
-            const effectiveScore = f.nota ?? (f.favorito ? 9 : f.anime.score || 7.5)
-            if (scoreFilter === 'high_8') return effectiveScore >= 8
-            if (scoreFilter === 'good_7') return effectiveScore >= 7
-            if (scoreFilter === 'low_6') return effectiveScore <= 6.9
             return true
         })
 
@@ -321,7 +315,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
         )
 
         const shouldComputeFromFilas =
-            hasFilasWithTags && (scoreFilter !== 'all' || !analytics || analytics.nodes.length === 0 || validFilas.length >= 1)
+            hasFilasWithTags && (!analytics || analytics.nodes.length === 0 || validFilas.length >= 1)
 
         let rawNodes: TasteGraphNode[] = []
         let rawLinks: TasteGraphLink[] = []
@@ -492,13 +486,6 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                     if (!activeCategories.has(cat)) return false
                 }
 
-                if (!shouldComputeFromFilas && scoreFilter !== 'all') {
-                    const sc = node.mean_score ?? 8.0
-                    if (scoreFilter === 'high_8' && sc < 8.0) return false
-                    if (scoreFilter === 'good_7' && sc < 7.0) return false
-                    if (scoreFilter === 'low_6' && sc > 7.2) return false
-                }
-
                 return true
             })
             .slice(0, 16)
@@ -532,7 +519,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
             links: filteredLinks,
             combos: rawCombos,
         }
-    }, [analytics, filas, selectedTaxonomies, scoreFilter])
+    }, [analytics, filas, selectedTaxonomies])
 
     // Geometría matemática del Diagrama de Cuerdas Circular (Chord Diagram)
     const chordLayout = useMemo(() => {
@@ -852,10 +839,6 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
             if (f.estado === 'pendiente' || f.estado === 'dropeado' || f.estado === 'esperando') return false
             if (f.estado !== 'visto' && f.estado !== 'viendo') return false
             if (f.estado === 'viendo' && f.episodiosVistos === 0) return false
-            const effectiveScore = f.nota ?? (f.favorito ? 9 : f.anime.score || 7.5)
-            if (scoreFilter === 'high_8' && effectiveScore < 8) return false
-            if (scoreFilter === 'good_7' && effectiveScore < 7) return false
-            if (scoreFilter === 'low_6' && effectiveScore > 6.9) return false
             return targetTags.every((t) => hasTag(f, t))
         })
 
@@ -865,7 +848,21 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
             if (sb !== sa) return sb - sa
             return (a.anime.title || '').localeCompare(b.anime.title || '')
         })
-    }, [filas, scoreFilter, selectedChordObj, selectedArcObj])
+    }, [filas, selectedChordObj, selectedArcObj])
+
+    // URL de "Descubre más como esto" en Catálogo (No en mi lista + tags seleccionados)
+    const discoverMoreHref = useMemo(() => {
+        const tags = selectedChordObj
+            ? [selectedChordObj.source, selectedChordObj.target]
+            : selectedArcObj
+              ? [selectedArcObj.label]
+              : []
+        if (tags.length === 0) return null
+        const params = new URLSearchParams()
+        params.set('tags', tags.join(','))
+        params.set('notInMyList', '1')
+        return `/catalogo/1?${params.toString()}`
+    }, [selectedChordObj, selectedArcObj])
 
     // Resetear scroll del carrusel al cambiar la selección
     useEffect(() => {
@@ -1004,7 +1001,6 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                             'Setting',
                                             'Genre',
                                         ])
-                                        setScoreFilter('all')
                                     }}
                                 >
                                     Restablecer filtros
@@ -1378,7 +1374,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                     {colorMode === 'relative' ? (
                                         <>
                                             <span className="rec-graph-legend-item">
-                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#10b981' }} />
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#22c55e' }} />
                                                 ★ ≥{(chordLayout.userMean + chordLayout.relThresholds.gold).toFixed(2)} Top para ti
                                             </span>
                                             <span className="rec-graph-legend-item">
@@ -1386,7 +1382,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                 ★ {(chordLayout.userMean + chordLayout.relThresholds.high).toFixed(2)}+ Sobre tu media
                                             </span>
                                             <span className="rec-graph-legend-item">
-                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#38bdf8' }} />
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#3b82f6' }} />
                                                 ≈ {chordLayout.userMean.toFixed(2)} Tu promedio
                                             </span>
                                             <span className="rec-graph-legend-item">
@@ -1401,7 +1397,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                     ) : colorMode === 'synergy' ? (
                                         <>
                                             <span className="rec-graph-legend-item">
-                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#10b981' }} />
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#22c55e' }} />
                                                 ≥ +0.35 Combo Explosivo
                                             </span>
                                             <span className="rec-graph-legend-item">
@@ -1409,7 +1405,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                 +0.12 a +0.34 Sinergia Positiva
                                             </span>
                                             <span className="rec-graph-legend-item">
-                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#38bdf8' }} />
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#3b82f6' }} />
                                                 Efecto Neutro
                                             </span>
                                             <span className="rec-graph-legend-item">
@@ -1426,7 +1422,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                             <span className="rec-graph-legend-item">
                                                 <span
                                                     className="rec-graph-legend-dot"
-                                                    style={{ backgroundColor: '#10b981' }}
+                                                    style={{ backgroundColor: '#22c55e' }}
                                                 />
                                                 ★ 8.6–10 Sinergia de Oro
                                             </span>
@@ -1440,7 +1436,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                             <span className="rec-graph-legend-item">
                                                 <span
                                                     className="rec-graph-legend-dot"
-                                                    style={{ backgroundColor: '#38bdf8' }}
+                                                    style={{ backgroundColor: '#3b82f6' }}
                                                 />
                                                 ★ 7.3–7.9 Sólida
                                             </span>
@@ -1724,6 +1720,23 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                     })}
                                 </div>
                             )}
+
+                            {discoverMoreHref && (
+                                <a
+                                    href={discoverMoreHref}
+                                    className="rec-chord-discover-btn text-decoration-none"
+                                    onClick={(e) =>
+                                        handleSpaLinkClick(e, () => {
+                                            navigate(discoverMoreHref)
+                                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                                        })
+                                    }
+                                    title="Explorar animes que aún no están en tu lista con estas etiquetas"
+                                >
+                                    <Sparkles size={13} />
+                                    <span>Descubre más como esto</span>
+                                </a>
+                            )}
                         </div>
 
                         {/* 3. Selector de Taxonomía AniList con icono "i" explicativo por categoría */}
@@ -1784,25 +1797,9 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                             </div>
 
                             <div className="rec-chord-section-label mt-3 mb-2">
-                                <SlidersHorizontal size={13} /> Filtros de Nota y Color
+                                <SlidersHorizontal size={13} /> Modo de Color
                             </div>
                             <div className="d-flex flex-column gap-2">
-                                <div className="d-flex align-items-center justify-content-between gap-2">
-                                    <span className="small text-secondary" style={{ fontSize: '0.75rem' }}>
-                                        Nota en Lista:
-                                    </span>
-                                    <select
-                                        className="rec-chord-select"
-                                        value={scoreFilter}
-                                        onChange={(e) => setScoreFilter(e.target.value as ScoreFilterMode)}
-                                    >
-                                        <option value="all">Todas las notas</option>
-                                        <option value="high_8">Favoritos (★ 8 – 10)</option>
-                                        <option value="good_7">Notas buenas (★ 7+)</option>
-                                        <option value="low_6">Notas críticas (★ ≤ 6)</option>
-                                    </select>
-                                </div>
-
                                 <div className="d-flex align-items-center justify-content-between gap-2">
                                     <span className="small text-secondary" style={{ fontSize: '0.75rem' }}>
                                         Color de Cuerdas:
