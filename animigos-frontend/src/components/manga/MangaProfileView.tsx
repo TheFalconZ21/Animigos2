@@ -49,6 +49,7 @@ interface MangaProfileViewProps {
     onSelectAnime?: (malId: number) => void
     onFilterByGenreOrTag?: (term: string, isTag?: boolean) => void
     backLabel?: string
+    sectionLabel?: string
 }
 
 export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
@@ -59,6 +60,7 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
     onSelectAnime,
     onFilterByGenreOrTag,
     backLabel = 'Volver al Catálogo',
+    sectionLabel = 'Catálogo',
 }) => {
     const { isAuthenticated } = useAuth()
     const { acento } = useThemeAccent()
@@ -435,7 +437,7 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                     </button>
 
                     <div className="small text-secondary font-mono" style={{ fontSize: '0.75rem' }}>
-                        Catálogo &rsaquo; {isNovel ? 'Novelas Ligeras' : manga.subtype_display} &rsaquo; <span className="text-white">{manga.title}</span>
+                        {sectionLabel} &rsaquo; {isNovel ? 'Novelas Ligeras' : manga.subtype_display} &rsaquo; <span className="text-white">{manga.title}</span>
                     </div>
                 </div>
 

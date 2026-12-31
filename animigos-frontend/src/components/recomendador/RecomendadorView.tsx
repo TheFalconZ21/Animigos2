@@ -594,6 +594,7 @@ export const RecomendadorView: React.FC = () => {
             <AnimeProfileView
                 malId={selectedProfileMalId}
                 backLabel="Volver al Recomendador"
+                sectionLabel="Recomendador"
                 onBack={() => {
                     setSelectedProfileMalId(null)
                     navigate('/recomendador')

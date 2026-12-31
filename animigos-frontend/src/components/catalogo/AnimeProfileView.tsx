@@ -50,6 +50,7 @@ interface AnimeProfileViewProps {
     onFilterByGenreOrTag?: (term: string, isTag?: boolean) => void
     onFilterByStudio?: (studio: string) => void
     backLabel?: string
+    sectionLabel?: string
 }
 
 export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
@@ -60,6 +61,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
     onFilterByGenreOrTag,
     onFilterByStudio,
     backLabel,
+    sectionLabel,
 }) => {
     const { isAuthenticated } = useAuth()
     const { acento } = useThemeAccent()
@@ -528,7 +530,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                     </button>
 
                     <div className="small text-secondary font-mono" style={{ fontSize: '0.75rem' }}>
-                        Catálogo &rsaquo; Anime &rsaquo; <span className="text-white">{anime.title}</span>
+                        {sectionLabel || 'Catálogo'} &rsaquo; Anime &rsaquo; <span className="text-white">{anime.title}</span>
                     </div>
                 </div>
 

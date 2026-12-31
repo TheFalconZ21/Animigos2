@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react'
-import { getCurrentPath, navigate, handleSpaLinkClick } from '../../utils/navigation'
+import { getCurrentPath, getReturnOrigin, navigate, handleSpaLinkClick } from '../../utils/navigation'
 import {
     Search,
     SlidersHorizontal,
@@ -688,13 +688,20 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
 
     // Si hay un anime seleccionado, renderizar su Visual Tipo Perfil completa
     if (activeProfileMalId) {
+        const returnOrigin = getReturnOrigin(`/catalogo/${Math.max(1, currentPage)}`)
         return (
             <AnimeProfileView
                 malId={activeProfileMalId}
                 initialAnime={
                     activeProfileAnime?.mal_id === activeProfileMalId ? activeProfileAnime : null
                 }
-                onBack={handleCloseAnimeProfile}
+                backLabel={returnOrigin.backLabel}
+                sectionLabel={returnOrigin.sectionLabel}
+                onBack={() => {
+                    setActiveProfileMalId(null)
+                    setActiveProfileAnime(null)
+                    navigate(returnOrigin.path)
+                }}
                 onSelectAnime={(nextId, nextAnime) => {
                     setActiveProfileAnime(nextAnime || null)
                     setActiveProfileMalId(nextId)

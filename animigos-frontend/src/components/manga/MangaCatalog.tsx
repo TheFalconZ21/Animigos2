@@ -26,7 +26,7 @@ import {
     type ApiMangaData,
     type MangaAuthorTaxonomyItem,
 } from '../../services/mangaApi'
-import { navigate, handleSpaLinkClick } from '../../utils/navigation'
+import { getReturnOrigin, navigate, handleSpaLinkClick } from '../../utils/navigation'
 import { MangaProfileView } from './MangaProfileView'
 import '../catalogo/catalogo.css'
 import './manga.css'
@@ -660,14 +660,18 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     if (selectedMangaId) {
         const listPath = '/catalogo/1'
         const detailPrefix = isNovel ? '/novela' : '/manga'
+        const fallbackBack = isNovel ? `/novelas/${Math.max(1, page)}` : `/mangas/${Math.max(1, page)}`
+        const returnOrigin = getReturnOrigin(fallbackBack)
         return (
             <MangaProfileView
                 mangaId={selectedMangaId}
                 initialManga={selectedMangaPreview}
+                backLabel={returnOrigin.backLabel}
+                sectionLabel={returnOrigin.sectionLabel}
                 onBack={() => {
                     setSelectedMangaId(null)
                     setSelectedMangaPreview(null)
-                    navigate(`/catalogo/${page}`)
+                    navigate(returnOrigin.path)
                 }}
                 onSelectManga={(nextId, nextPreview) => {
                     setSelectedMangaId(nextId)

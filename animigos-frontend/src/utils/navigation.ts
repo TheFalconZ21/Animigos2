@@ -5,6 +5,141 @@
 
 export const NAVIGATE_EVENT = 'animigos:navigate'
 
+const RETURN_ORIGIN_STORAGE_KEY = 'animigos_return_origin'
+
+export interface ReturnOrigin {
+    path: string
+    backLabel: string
+    sectionLabel: string
+}
+
+let cachedReturnOrigin: ReturnOrigin | null = null
+
+export function isDetailProfilePath(path: string): boolean {
+    const clean = normalizeAppPath(path).split('?')[0]
+    return (
+        clean.startsWith('/anime/') ||
+        clean.startsWith('/manga/') ||
+        clean.startsWith('/novela/') ||
+        clean.startsWith('/personaje/') ||
+        clean.startsWith('/staff/')
+    )
+}
+
+export function resolveSectionInfo(path: string): { backLabel: string; sectionLabel: string } {
+    const clean = normalizeAppPath(path).split('?')[0]
+
+    if (clean === '/recomendador' || clean === '/recomendar') {
+        return { backLabel: 'Volver al Recomendador', sectionLabel: 'Recomendador' }
+    }
+    if (clean.startsWith('/mi-lista/')) {
+        return { backLabel: 'Volver a la Lista', sectionLabel: 'Lista' }
+    }
+    if (clean === '/mi-lista') {
+        return { backLabel: 'Volver a Mi Lista', sectionLabel: 'Mi Lista' }
+    }
+    if (clean === '/agenda' || clean === '/pendientes') {
+        return { backLabel: 'Volver a la Agenda', sectionLabel: 'Agenda' }
+    }
+    if (clean === '/calendario' || clean === '/estrenos') {
+        return { backLabel: 'Volver al Calendario', sectionLabel: 'Calendario' }
+    }
+    if (clean === '/temporadas' || clean === '/seasons' || clean.startsWith('/temporadas/')) {
+        return { backLabel: 'Volver a Temporadas', sectionLabel: 'Temporadas' }
+    }
+    if (clean === '/tablon' || clean === '/dashboard') {
+        return { backLabel: 'Volver al Tablón', sectionLabel: 'Tablón Social' }
+    }
+    if (clean === '/sala' || clean.startsWith('/sala/') || clean === '/votacion' || clean === '/listas') {
+        return { backLabel: 'Volver a Listas Grupales', sectionLabel: 'Listas Grupales' }
+    }
+    if (clean === '/colecciones' || clean.startsWith('/colecciones/') || clean === '/guias' || clean.startsWith('/guias/')) {
+        return { backLabel: 'Volver a Colecciones', sectionLabel: 'Colecciones' }
+    }
+    if (clean === '/perfil' || clean === '/profile' || clean.startsWith('/perfil/')) {
+        return { backLabel: 'Volver al Perfil', sectionLabel: 'Perfil' }
+    }
+    if (clean === '/ranking') {
+        return { backLabel: 'Volver al Ranking', sectionLabel: 'Ranking' }
+    }
+    if (clean === '/top-musical' || clean.startsWith('/top-musical/')) {
+        return { backLabel: 'Volver a Mi Top Musical', sectionLabel: 'Mi Top Musical' }
+    }
+    if (clean === '/admin') {
+        return { backLabel: 'Volver al Admin', sectionLabel: 'Admin' }
+    }
+    if (clean === '/' || clean === '/landing') {
+        return { backLabel: 'Volver al Inicio', sectionLabel: 'Inicio' }
+    }
+    return { backLabel: 'Volver al Catálogo', sectionLabel: 'Catálogo' }
+}
+
+function saveReturnOrigin(origin: ReturnOrigin | null): void {
+    cachedReturnOrigin = origin
+    try {
+        if (origin) {
+            sessionStorage.setItem(RETURN_ORIGIN_STORAGE_KEY, JSON.stringify(origin))
+        } else {
+            sessionStorage.removeItem(RETURN_ORIGIN_STORAGE_KEY)
+        }
+    } catch {}
+}
+
+function readStoredReturnOrigin(): ReturnOrigin | null {
+    if (cachedReturnOrigin) return cachedReturnOrigin
+    try {
+        const raw = sessionStorage.getItem(RETURN_ORIGIN_STORAGE_KEY)
+        if (!raw) return null
+        const parsed = JSON.parse(raw) as Partial<ReturnOrigin>
+        if (parsed && typeof parsed.path === 'string' && typeof parsed.backLabel === 'string') {
+            cachedReturnOrigin = {
+                path: parsed.path,
+                backLabel: parsed.backLabel,
+                sectionLabel: typeof parsed.sectionLabel === 'string' ? parsed.sectionLabel : resolveSectionInfo(parsed.path).sectionLabel,
+            }
+            return cachedReturnOrigin
+        }
+    } catch {}
+    return null
+}
+
+/**
+ * Devuelve la sección de origen desde la cual se abrió la ficha actual
+ * (prioriza history.state -> sessionStorage -> document.referrer del mismo origen -> fallback).
+ */
+export function getReturnOrigin(fallbackPath = '/catalogo'): ReturnOrigin {
+    if (typeof window !== 'undefined') {
+        const stateOrigin = (window.history.state as { animigosReturnOrigin?: ReturnOrigin } | null)?.animigosReturnOrigin
+        if (stateOrigin && typeof stateOrigin.path === 'string' && typeof stateOrigin.backLabel === 'string') {
+            return stateOrigin
+        }
+
+        const stored = readStoredReturnOrigin()
+        if (stored) {
+            return stored
+        }
+
+        if (document.referrer) {
+            try {
+                const refUrl = new URL(document.referrer)
+                if (refUrl.origin === window.location.origin) {
+                    const refFull = normalizeAppPath(`${refUrl.pathname}${refUrl.search}`)
+                    if (!isDetailProfilePath(refFull)) {
+                        const info = resolveSectionInfo(refFull)
+                        return { path: refFull, ...info }
+                    }
+                }
+            } catch {}
+        }
+    }
+
+    const cleanFallback = normalizeAppPath(fallbackPath)
+    return {
+        path: cleanFallback,
+        ...resolveSectionInfo(cleanFallback),
+    }
+}
+
 /**
  * Normaliza una ruta de aplicación a formato limpio con barra inicial (sin #).
  * Ejemplos:
@@ -75,13 +210,36 @@ export function getCurrentPath(): string {
 export function navigate(target: string, options?: { replace?: boolean }): void {
     if (typeof window === 'undefined') return
     const next = normalizeAppPath(target)
-    const currentFull = `${window.location.pathname}${window.location.search}`
+    const currentFull = normalizeAppPath(`${window.location.pathname}${window.location.search}`)
+    const currentIsDetail = isDetailProfilePath(currentFull)
+    const nextIsDetail = isDetailProfilePath(next)
+
+    let nextState: { animigosReturnOrigin?: ReturnOrigin } | null = null
+    if (nextIsDetail) {
+        if (!currentIsDetail) {
+            const origin: ReturnOrigin = {
+                path: currentFull,
+                ...resolveSectionInfo(currentFull),
+            }
+            saveReturnOrigin(origin)
+            nextState = { animigosReturnOrigin: origin }
+        } else {
+            const existingOrigin =
+                (window.history.state as { animigosReturnOrigin?: ReturnOrigin } | null)?.animigosReturnOrigin ||
+                readStoredReturnOrigin()
+            if (existingOrigin) {
+                nextState = { animigosReturnOrigin: existingOrigin }
+            }
+        }
+    } else {
+        saveReturnOrigin(null)
+    }
 
     if (next !== currentFull || window.location.hash) {
         if (options?.replace) {
-            window.history.replaceState(null, '', next)
+            window.history.replaceState(nextState, '', next)
         } else {
-            window.history.pushState(null, '', next)
+            window.history.pushState(nextState, '', next)
         }
     }
     window.dispatchEvent(new Event(NAVIGATE_EVENT))
@@ -140,12 +298,18 @@ export function subscribeNavigation(listener: () => void): () => void {
         upgradeLegacyHashIfPresent()
         listener()
     }
+    const onPopState = () => {
+        if (!isDetailProfilePath(getCurrentPath())) {
+            saveReturnOrigin(null)
+        }
+        listener()
+    }
     window.addEventListener(NAVIGATE_EVENT, listener)
-    window.addEventListener('popstate', listener)
+    window.addEventListener('popstate', onPopState)
     window.addEventListener('hashchange', onHash)
     return () => {
         window.removeEventListener(NAVIGATE_EVENT, listener)
-        window.removeEventListener('popstate', listener)
+        window.removeEventListener('popstate', onPopState)
         window.removeEventListener('hashchange', onHash)
     }
 }

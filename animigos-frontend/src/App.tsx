@@ -13,7 +13,7 @@ import { useThemeAccent } from './hooks/useThemeAccent'
 import { useAuth } from './context/AuthContext'
 import { useCatExpression } from './hooks/useCatExpression'
 import { scheduleIdleAssetPreload } from './shared/assetPreloader'
-import { getCurrentPath, navigate, subscribeNavigation, handleSpaLinkClick } from './utils/navigation'
+import { getCurrentPath, getReturnOrigin, navigate, subscribeNavigation, handleSpaLinkClick } from './utils/navigation'
 import type { GlobalCharacterSearchResult, GlobalStaffSearchResult } from './services/catalogApi'
 
 function lazyWithRetry<T extends ComponentType<any>>(
@@ -754,8 +754,9 @@ function App() {
                     voice_actors: [],
                   }}
                   onBack={() => {
+                    const origin = getReturnOrigin('/catalogo')
                     setSelectedCharacter(null)
-                    navigate('/catalogo')
+                    navigate(origin.path)
                   }}
                   onSelectAnime={(nextMalId) => handleSelectAnime(nextMalId)}
                   onSelectManga={(nextMangaId, isNovel) => handleSelectManga(nextMangaId, isNovel)}
@@ -794,8 +795,9 @@ function App() {
                     role_display: selectedStaff.role_display,
                   }}
                   onBack={() => {
+                    const origin = getReturnOrigin('/catalogo')
                     setSelectedStaff(null)
-                    navigate('/catalogo')
+                    navigate(origin.path)
                   }}
                   onSelectAnime={(nextMalId) => handleSelectAnime(nextMalId)}
                   onSelectManga={(nextMangaId) => handleSelectManga(nextMangaId)}

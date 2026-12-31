@@ -3892,6 +3892,7 @@ export const WatchPartyRoom: React.FC = () => {
                         malId={inspectAnimeMalId}
                         onBack={() => setInspectAnimeMalId(null)}
                         backLabel="Volver a la Lista Grupal"
+                        sectionLabel="Lista Grupal"
                         onSelectAnime={(nextMalId) => setInspectAnimeMalId(nextMalId)}
                     />
                 </div>
