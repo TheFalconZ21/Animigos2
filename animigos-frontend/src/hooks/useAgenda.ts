@@ -4,15 +4,18 @@
  * y la persistencia de progreso en Mi Lista.
  */
 
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { fetchAgenda, type AgendaApiResponse, type AgendaItem } from '../services/agendaApi'
-import { updateMyListEntry, addAnimeToMyList } from '../services/userListApi'
+import { addAnimeToMyList } from '../services/userListApi'
 import { useAuth } from '../context/AuthContext'
+import { enqueueEntryUpdate, hasPendingEntryUpdates } from '../utils/entryUpdateQueue'
 
 export function useAgenda() {
     const { user, isAuthenticated } = useAuth()
     const queryClient = useQueryClient()
     const queryKey = ['user-agenda', user?.id ?? 'guest']
+    const [isUpdating, setIsUpdating] = useState(false)
 
     const {
         data,
@@ -26,26 +29,27 @@ export function useAgenda() {
         staleTime: 1000 * 60 * 5, // 5 minutos de caché activa
     })
 
-    // Mutación optimista para actualizar el progreso de episodios
-    const updateProgressMutation = useMutation({
-        mutationFn: async ({ entryId, episodesWatched }: { entryId: string; episodesWatched: number }) => {
-            return updateMyListEntry(entryId, { episodes_watched: Math.max(0, episodesWatched) })
-        },
-        onMutate: async ({ entryId, episodesWatched }) => {
-            await queryClient.cancelQueries({ queryKey })
-            const previousData = queryClient.getQueryData<AgendaApiResponse>(queryKey)
+    // Actualización optimista sincrónica + cola serializada compartida por entryId
+    const updateEpisodeQueued = (entryId: string, episodesWatched: number) => {
+        const safeWatched = Math.max(0, episodesWatched)
 
-            if (previousData) {
-                const newItems = previousData.items
-                    .filter((item) => item.user_status === 'viendo')
-                    .map((item) => {
+        void queryClient.cancelQueries({ queryKey })
+        void queryClient.cancelQueries({ queryKey: ['my-list'] })
+
+        queryClient.setQueryData<AgendaApiResponse>(queryKey, (previousData) => {
+            if (!previousData) return previousData
+            const newItems = previousData.items
+                .filter((item) => item.user_status === 'viendo')
+                .map((item) => {
                     if (item.entry_id === entryId) {
-                        const newWatched = Math.max(0, episodesWatched)
-                        const newBehind = Math.max(0, item.latest_episode - newWatched)
-                        const newPct = item.latest_episode > 0 ? Math.min(100, Math.round((newWatched / item.latest_episode) * 100)) : 100
+                        const newBehind = Math.max(0, item.latest_episode - safeWatched)
+                        const newPct =
+                            item.latest_episode > 0
+                                ? Math.min(100, Math.round((safeWatched / item.latest_episode) * 100))
+                                : 100
                         return {
                             ...item,
-                            episodes_watched: newWatched,
+                            episodes_watched: safeWatched,
                             episodes_behind: newBehind,
                             is_up_to_date: newBehind === 0,
                             progress_percent: newPct,
@@ -54,37 +58,37 @@ export function useAgenda() {
                     return item
                 })
 
-                // Recalcular resumen
-                const totalBehind = newItems.reduce((acc, it) => acc + it.episodes_behind, 0)
-                const upToDate = newItems.filter((it) => it.is_up_to_date).length
-                const behindCount = newItems.filter((it) => !it.is_up_to_date).length
-                const estMin = newItems.reduce((acc, it) => acc + (it.episodes_behind * (it.duration || 24)), 0)
+            const totalBehind = newItems.reduce((acc, it) => acc + it.episodes_behind, 0)
+            const upToDate = newItems.filter((it) => it.is_up_to_date).length
+            const behindCount = newItems.filter((it) => !it.is_up_to_date).length
+            const estMin = newItems.reduce((acc, it) => acc + it.episodes_behind * (it.duration || 24), 0)
 
-                queryClient.setQueryData<AgendaApiResponse>(queryKey, {
-                    ...previousData,
-                    summary: {
-                        total_series: newItems.length,
-                        total_episodes_behind: totalBehind,
-                        up_to_date_count: upToDate,
-                        behind_count: behindCount,
-                        estimated_minutes: estMin,
-                    },
-                    items: newItems,
-                })
+            return {
+                ...previousData,
+                summary: {
+                    total_series: newItems.length,
+                    total_episodes_behind: totalBehind,
+                    up_to_date_count: upToDate,
+                    behind_count: behindCount,
+                    estimated_minutes: estMin,
+                },
+                items: newItems,
             }
+        })
 
-            return { previousData }
-        },
-        onError: (_err, _vars, context) => {
-            if (context?.previousData) {
-                queryClient.setQueryData(queryKey, context.previousData)
-            }
-        },
-        onSettled: () => {
+        setIsUpdating(true)
+        enqueueEntryUpdate(entryId, { episodes_watched: safeWatched }, () => {
+            setIsUpdating(false)
             queryClient.invalidateQueries({ queryKey })
             queryClient.invalidateQueries({ queryKey: ['my-list'] })
-        },
-    })
+        }).catch(() => {
+            if (!hasPendingEntryUpdates()) {
+                setIsUpdating(false)
+                queryClient.invalidateQueries({ queryKey })
+                queryClient.invalidateQueries({ queryKey: ['my-list'] })
+            }
+        })
+    }
 
     // Mutación para agregar anime sugerido a la agenda
     const addSuggestedMutation = useMutation({
@@ -101,24 +105,30 @@ export function useAgenda() {
         },
     })
 
+    const getLatestWatched = (item: AgendaItem): number => {
+        const cached = queryClient.getQueryData<AgendaApiResponse>(queryKey)
+        const latest = cached?.items.find((it) => it.entry_id === item.entry_id)
+        return latest ? latest.episodes_watched : item.episodes_watched
+    }
+
     // Funciones convenientes para la interfaz de usuario
     const incrementEpisode = (item: AgendaItem) => {
-        const nextWatched = item.episodes_watched + 1
-        updateProgressMutation.mutate({ entryId: item.entry_id, episodesWatched: nextWatched })
+        const nextWatched = getLatestWatched(item) + 1
+        updateEpisodeQueued(item.entry_id, nextWatched)
     }
 
     const decrementEpisode = (item: AgendaItem) => {
-        if (item.episodes_watched <= 0) return
-        const nextWatched = item.episodes_watched - 1
-        updateProgressMutation.mutate({ entryId: item.entry_id, episodesWatched: nextWatched })
+        const current = getLatestWatched(item)
+        if (current <= 0) return
+        updateEpisodeQueued(item.entry_id, current - 1)
     }
 
     const markSetUpToDate = (item: AgendaItem) => {
-        updateProgressMutation.mutate({ entryId: item.entry_id, episodesWatched: item.latest_episode })
+        updateEpisodeQueued(item.entry_id, item.latest_episode)
     }
 
     const setExactEpisode = (item: AgendaItem, episode: number) => {
-        updateProgressMutation.mutate({ entryId: item.entry_id, episodesWatched: Math.max(0, episode) })
+        updateEpisodeQueued(item.entry_id, Math.max(0, episode))
     }
 
     const addAnimeToAgenda = (malId: number) => {
@@ -139,7 +149,7 @@ export function useAgenda() {
         markSetUpToDate,
         setExactEpisode,
         addAnimeToAgenda,
-        isUpdating: updateProgressMutation.isPending,
+        isUpdating,
         isAdding: addSuggestedMutation.isPending,
     }
 }

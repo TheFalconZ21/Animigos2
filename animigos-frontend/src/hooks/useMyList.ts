@@ -10,7 +10,6 @@ import { useAuth } from '../context/AuthContext'
 import {
     fetchMyList,
     addAnimeToMyList,
-    updateMyListEntry,
     deleteMyListEntry,
     createMyListFolder,
     renameMyListFolder,
@@ -23,6 +22,11 @@ import {
     type AddAnimePayload,
     type UpdateAnimePayload,
 } from '../services/userListApi'
+import {
+    enqueueEntryUpdate,
+    cancelPendingEntryUpdate,
+    hasPendingEntryUpdates,
+} from '../utils/entryUpdateQueue'
 import {
     apiEntryToFila,
     type FilaLista,
@@ -124,62 +128,52 @@ export function useMyList() {
         },
     })
 
-    // 3. Mutación: Actualizar Anime (con Actualización Optimista)
-    const updateMutation = useMutation({
-        mutationFn: ({ entryId, payload }: { entryId: string; payload: UpdateAnimePayload }) =>
-            updateMyListEntry(entryId, payload),
-        onMutate: async ({ entryId, payload }) => {
-            await queryClient.cancelQueries({ queryKey })
-            const previousData = queryClient.getQueryData<MyListApiResponse>(queryKey)
+    // 3. Actualización optimista sincrónica + cola serializada por entryId
+    // Evita retrocesos por invalidaciones intermedias o PATCH concurrentes desordenados
+    const applyOptimisticEntryUpdate = (entryId: string, payload: UpdateAnimePayload) => {
+        // Cancelar cualquier refetch en vuelo sin bloquear la actualización optimista
+        void queryClient.cancelQueries({ queryKey })
+        void queryClient.cancelQueries({ queryKey: ['user-agenda'] })
 
-            if (previousData) {
-                queryClient.setQueryData<MyListApiResponse>(queryKey, {
-                    ...previousData,
-                    entries: previousData.entries.map((entry: ApiUserListEntry) => {
-                        if (entry.id === entryId) {
-                            return {
-                                ...entry,
-                                status: payload.status ?? entry.status,
-                                score: payload.score !== undefined ? payload.score : entry.score,
-                                episodes_watched:
-                                    payload.episodes_watched !== undefined
-                                        ? payload.episodes_watched
-                                        : entry.episodes_watched,
-                                is_favorite:
-                                    payload.is_favorite !== undefined
-                                        ? payload.is_favorite
-                                        : entry.is_favorite,
-                                folder_id:
-                                    payload.folder_id !== undefined
-                                        ? payload.folder_id
-                                        : entry.folder_id,
-                                tags: payload.tags ?? entry.tags,
-                                notes: payload.notes !== undefined ? payload.notes : entry.notes,
-                                updated_at: new Date().toISOString(),
-                            }
-                        }
-                        return entry
-                    }),
-                })
+        queryClient.setQueryData<MyListApiResponse>(queryKey, (current) => {
+            if (!current) return current
+            return {
+                ...current,
+                entries: current.entries.map((entry: ApiUserListEntry) => {
+                    if (entry.id !== entryId) return entry
+                    return {
+                        ...entry,
+                        status: payload.status ?? entry.status,
+                        score: payload.score !== undefined ? payload.score : entry.score,
+                        episodes_watched:
+                            payload.episodes_watched !== undefined
+                                ? payload.episodes_watched
+                                : entry.episodes_watched,
+                        is_favorite:
+                            payload.is_favorite !== undefined
+                                ? payload.is_favorite
+                                : entry.is_favorite,
+                        folder_id:
+                            payload.folder_id !== undefined
+                                ? payload.folder_id
+                                : entry.folder_id,
+                        tags: payload.tags ?? entry.tags,
+                        notes: payload.notes !== undefined ? payload.notes : entry.notes,
+                        updated_at: new Date().toISOString(),
+                    }
+                }),
             }
-
-            return { previousData }
-        },
-        onError: (_err, _vars, context) => {
-            if (context?.previousData) {
-                queryClient.setQueryData(queryKey, context.previousData)
-            }
-        },
-        onSettled: () => {
-            queryClient.invalidateQueries({ queryKey })
-            queryClient.invalidateQueries({ queryKey: ['user-agenda'] })
-        },
-    })
+        })
+    }
 
     // 4. Mutación: Eliminar Anime (con Remoción Optimista)
     const deleteMutation = useMutation({
-        mutationFn: (entryId: string) => deleteMyListEntry(entryId),
+        mutationFn: (entryId: string) => {
+            cancelPendingEntryUpdate(entryId)
+            return deleteMyListEntry(entryId)
+        },
         onMutate: async (entryId: string) => {
+            cancelPendingEntryUpdate(entryId)
             await queryClient.cancelQueries({ queryKey })
             const previousData = queryClient.getQueryData<MyListApiResponse>(queryKey)
 
@@ -193,13 +187,15 @@ export function useMyList() {
             return { previousData }
         },
         onError: (_err, _vars, context) => {
-            if (context?.previousData) {
+            if (context?.previousData && !hasPendingEntryUpdates()) {
                 queryClient.setQueryData(queryKey, context.previousData)
             }
         },
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey })
-            queryClient.invalidateQueries({ queryKey: ['user-agenda'] })
+            if (!hasPendingEntryUpdates()) {
+                queryClient.invalidateQueries({ queryKey })
+                queryClient.invalidateQueries({ queryKey: ['user-agenda'] })
+            }
         },
     })
 
@@ -222,8 +218,11 @@ export function useMyList() {
 
     // Funciones de acción de negocio simplificadas para la UI
     const actualizar = async (malId: number, cambios: Partial<EntradaLista>) => {
-        const fila = filas.find((f) => Number(f.malId) === Number(malId))
-        if (!fila) return
+        // Leer siempre la entrada más reciente desde la caché para evitar closures viejos en clics rápidos
+        const cached = queryClient.getQueryData<MyListApiResponse>(queryKey)
+        const cachedEntry = cached?.entries.find((e) => Number(e.mal_id) === Number(malId))
+        const entryId = cachedEntry?.id ?? filas.find((f) => Number(f.malId) === Number(malId))?.id
+        if (!entryId) return
 
         const payload: UpdateAnimePayload = {}
         if (cambios.estado !== undefined) payload.status = cambios.estado
@@ -234,7 +233,22 @@ export function useMyList() {
         if (cambios.tags !== undefined) payload.tags = cambios.tags
         if (cambios.comentario !== undefined) payload.notes = cambios.comentario
 
-        await updateMutation.mutateAsync({ entryId: fila.id, payload })
+        // 1. Actualización optimista inmediata (sincrónica)
+        applyOptimisticEntryUpdate(entryId, payload)
+
+        // 2. Encolar PATCH serializado y consolidado; invalidar solo cuando termine la ráfaga
+        try {
+            await enqueueEntryUpdate(entryId, payload, () => {
+                queryClient.invalidateQueries({ queryKey })
+                queryClient.invalidateQueries({ queryKey: ['user-agenda'] })
+            })
+        } catch (err) {
+            if (!hasPendingEntryUpdates()) {
+                queryClient.invalidateQueries({ queryKey })
+                queryClient.invalidateQueries({ queryKey: ['user-agenda'] })
+            }
+            throw err
+        }
     }
 
     const quitar = async (malId: number) => {
