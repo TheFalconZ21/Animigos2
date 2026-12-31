@@ -1,6 +1,9 @@
 """
 Utilidad compartida para detectar y enriquecer registros incompletos (stubs) de Anime
-desde Jikan v4 (MyAnimeList) y limpiar entidades HTML doblemente escapadas.
+usando una cascada de 2 niveles compatible con AWS EC2:
+  1. AniList GraphQL API (rápida, ~60ms, soporta batch por idMal_in + tags ponderados)
+  2. MyAnimeList HTML directo (fallback ~350ms para PVs, CMs, Recaps y Planetariums
+     que no existen en AniList; evita Jikan que suele bloquear IPs de AWS).
 """
 
 import html
@@ -9,7 +12,7 @@ import re
 import urllib.error
 import urllib.request
 from decimal import Decimal
-from typing import Optional
+from typing import Dict, List, Optional
 
 from animes.models import Anime
 
@@ -18,15 +21,56 @@ STUB_SYNOPSIS_PREFIXES = (
     'Importado automáticamente desde MyAnimeList',
 )
 
-JIKAN_STATUS_MAP = {
-    'Finished Airing': 'FINISHED',
-    'Currently Airing': 'RELEASING',
-    'Not yet aired': 'NOT_YET_RELEASED',
+ANILIST_URL = 'https://graphql.anilist.co'
+MAL_USER_AGENT = (
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+    'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+)
+
+ANILIST_FORMAT_MAP = {
+    'TV': 'TV',
+    'TV_SHORT': 'TV',
+    'MOVIE': 'Movie',
+    'SPECIAL': 'Special',
+    'OVA': 'OVA',
+    'ONA': 'ONA',
+    'MUSIC': 'Music',
 }
+
+MAL_STATUS_MAP = {
+    'finished airing': 'FINISHED',
+    'currently airing': 'RELEASING',
+    'not yet aired': 'NOT_YET_RELEASED',
+}
+
+ANILIST_BATCH_QUERY = """
+query ($malIds: [Int], $perPage: Int) {
+  Page(perPage: $perPage) {
+    media(idMal_in: $malIds, type: ANIME) {
+      id
+      idMal
+      title { romaji english native }
+      coverImage { extraLarge large }
+      bannerImage
+      description(asHtml: false)
+      format
+      episodes
+      duration
+      status
+      season
+      seasonYear
+      averageScore
+      genres
+      tags { name category rank isMediaSpoiler }
+      studios(isMain: true) { nodes { name } }
+    }
+  }
+}
+"""
 
 
 def clean_html_text(raw: Optional[str]) -> str:
-    """Decodifica entidades HTML incluso cuando vienen doblemente escapadas (&amp;#039; -> ')."""
+    """Decodifica entidades HTML (incluyendo doble escape &amp;#039;) y limpia etiquetas."""
     if not raw:
         return ''
     text = str(raw).strip()
@@ -35,6 +79,16 @@ def clean_html_text(raw: Optional[str]) -> str:
         if unescaped == text:
             break
         text = unescaped
+    return text
+
+
+def _strip_html_tags(raw: Optional[str]) -> str:
+    if not raw:
+        return ''
+    text = re.sub(r'<br\s*/?>', '\n', str(raw), flags=re.IGNORECASE)
+    text = re.sub(r'<[^>]+>', '', text)
+    text = clean_html_text(text)
+    text = re.sub(r'\n{3,}', '\n\n', text).strip()
     return text
 
 
@@ -52,7 +106,7 @@ def is_anime_stub(anime: Anime) -> bool:
     return False
 
 
-def _parse_jikan_duration_minutes(raw_duration: Optional[str]) -> Optional[Decimal]:
+def _parse_duration_minutes(raw_duration: Optional[str]) -> Optional[Decimal]:
     if not raw_duration:
         return None
     s = str(raw_duration).lower()
@@ -71,197 +125,287 @@ def _parse_jikan_duration_minutes(raw_duration: Optional[str]) -> Optional[Decim
     return None
 
 
-def enrich_anime_from_jikan(anime: Anime, timeout: float = 5.0) -> bool:
-    """
-    Consulta Jikan v4 para hidratar un Anime stub con póster real, tipo, sinopsis,
-    estudio, año, episodios, géneros, score y títulos limpios.
-    Devuelve True si se guardaron mejoras en la BD.
-    """
+def fetch_anilist_by_mal_ids(mal_ids: List[int], timeout: float = 8.0) -> Dict[int, dict]:
+    """Consulta AniList GraphQL en lote (hasta 50 mal_ids por llamada)."""
+    if not mal_ids:
+        return {}
+    body = json.dumps({
+        'query': ANILIST_BATCH_QUERY,
+        'variables': {'malIds': mal_ids[:50], 'perPage': min(50, len(mal_ids))},
+    }).encode('utf-8')
+    req = urllib.request.Request(
+        ANILIST_URL,
+        data=body,
+        headers={
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'User-Agent': 'Animigos/2.0',
+        },
+        method='POST',
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status != 200:
+                return {}
+            data = json.loads(resp.read().decode('utf-8'))
+            media_list = ((data.get('data') or {}).get('Page') or {}).get('media') or []
+            return {int(m['idMal']): m for m in media_list if m and m.get('idMal')}
+    except Exception:
+        return {}
+
+
+def apply_anilist_media(anime: Anime, media: dict) -> bool:
+    """Aplica metadatos de un objeto Media de AniList a la instancia Anime y guarda."""
     updated_fields = set()
 
-    # 1. Siempre limpiar entidades HTML del título local incluso si Jikan falla
-    cleaned_local_title = clean_html_text(anime.title)
-    if cleaned_local_title and cleaned_local_title != anime.title:
-        anime.title = cleaned_local_title[:300]
+    titles = media.get('title') or {}
+    romaji = clean_html_text(titles.get('romaji'))
+    english = clean_html_text(titles.get('english'))
+    native = clean_html_text(titles.get('native'))
+
+    if romaji and (romaji != anime.title):
+        anime.title = romaji[:300]
+        updated_fields.add('title')
+    if english and not anime.title_english:
+        anime.title_english = english[:300]
+        updated_fields.add('title_english')
+    if native and not anime.title_japanese:
+        anime.title_japanese = native[:300]
+        updated_fields.add('title_japanese')
+
+    cover = media.get('coverImage') or {}
+    img = cover.get('extraLarge') or cover.get('large') or ''
+    if img and 'placeholder' not in img.lower() and img != anime.image_url:
+        anime.image_url = img
+        updated_fields.add('image_url')
+
+    banner = media.get('bannerImage') or ''
+    if banner and not anime.banner_url:
+        anime.banner_url = banner
+        updated_fields.add('banner_url')
+
+    desc = _strip_html_tags(media.get('description'))
+    cur_syn = (anime.synopsis or '').strip()
+    is_stub_syn = not cur_syn or any(cur_syn.startswith(p) for p in STUB_SYNOPSIS_PREFIXES)
+    if desc and is_stub_syn:
+        anime.synopsis = desc
+        updated_fields.add('synopsis')
+    elif not desc and is_stub_syn:
+        anime.synopsis = 'Sin sinopsis disponible.'
+        updated_fields.add('synopsis')
+
+    fmt = ANILIST_FORMAT_MAP.get(str(media.get('format') or '').upper())
+    if fmt and fmt != anime.type:
+        anime.type = fmt
+        updated_fields.add('type')
+
+    if media.get('episodes') and not anime.episodes:
+        anime.episodes = int(media['episodes'])
+        updated_fields.add('episodes')
+
+    if media.get('duration') and anime.duration is None:
+        anime.duration = Decimal(str(media['duration']))
+        updated_fields.add('duration')
+
+    if media.get('status') and media['status'] != anime.status:
+        anime.status = str(media['status'])[:50]
+        updated_fields.add('status')
+
+    if media.get('season') and not anime.season:
+        anime.season = str(media['season']).upper()[:20]
+        updated_fields.add('season')
+
+    if media.get('seasonYear') and not anime.season_year:
+        anime.season_year = int(media['seasonYear'])
+        updated_fields.add('season_year')
+
+    studios = (media.get('studios') or {}).get('nodes') or []
+    if studios and studios[0].get('name') and not anime.studio:
+        anime.studio = clean_html_text(studios[0]['name'])[:100]
+        updated_fields.add('studio')
+
+    genres = [clean_html_text(g) for g in (media.get('genres') or []) if g]
+    if genres and not anime.genres:
+        anime.genres = genres
+        updated_fields.add('genres')
+
+    raw_tags = media.get('tags') or []
+    if raw_tags and not anime.tags_data:
+        tags_list = [
+            {
+                'name': clean_html_text(t['name']),
+                'category': t.get('category') or 'Theme',
+                'rank': int(t.get('rank') or 50),
+                'spoiler': bool(t.get('isMediaSpoiler')),
+            }
+            for t in raw_tags
+            if t.get('name')
+        ]
+        if tags_list:
+            anime.tags_data = tags_list
+            anime.tags_cache = '|' + '|'.join(t['name'].lower() for t in tags_list if not t['spoiler']) + '|'
+            updated_fields.add('tags_data')
+            updated_fields.add('tags_cache')
+
+    if updated_fields:
+        anime.save(update_fields=list(updated_fields))
+        return True
+    return False
+
+
+def enrich_anime_from_mal_html(anime: Anime, timeout: float = 8.0) -> bool:
+    """Fallback directo a la página HTML de MyAnimeList para PVs/CMs/Planetariums ausentes en AniList."""
+    updated_fields = set()
+
+    cleaned_local = clean_html_text(anime.title)
+    if cleaned_local and cleaned_local != anime.title:
+        anime.title = cleaned_local[:300]
         updated_fields.add('title')
 
-    url = f"https://api.jikan.moe/v4/anime/{anime.mal_id}"
-    req = urllib.request.Request(
-        url,
-        headers={'User-Agent': 'Animigos/2.0 (Anime Platform; respectful client)'},
-    )
-
+    url = f"https://myanimelist.net/anime/{anime.mal_id}"
+    req = urllib.request.Request(url, headers={'User-Agent': MAL_USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status != 200:
                 if updated_fields:
                     anime.save(update_fields=list(updated_fields))
                 return bool(updated_fields)
-            payload = json.loads(resp.read().decode('utf-8'))
-            j_data = payload.get('data') or {}
+            page_html = resp.read().decode('utf-8', errors='replace')
     except urllib.error.HTTPError as e:
         if updated_fields:
             anime.save(update_fields=list(updated_fields))
-        if e.code == 429:
-            raise  # Permitir que comandos batch apliquen backoff
+        if e.code in (429, 403):
+            raise
         return bool(updated_fields)
     except Exception:
         if updated_fields:
             anime.save(update_fields=list(updated_fields))
         return bool(updated_fields)
 
-    if not j_data:
-        if updated_fields:
-            anime.save(update_fields=list(updated_fields))
-        return bool(updated_fields)
+    # 1. Imagen real (og:image)
+    og_img = re.search(r'<meta\s+property=["\']og:image["\']\s+content=["\']([^"\']+)["\']', page_html, re.IGNORECASE)
+    if og_img:
+        img_url = clean_html_text(og_img.group(1))
+        if img_url and 'placeholder' not in img_url.lower() and 'apple-touch-icon' not in img_url.lower():
+            if img_url != anime.image_url:
+                anime.image_url = img_url
+                updated_fields.add('image_url')
 
-    # Títulos
-    j_title = clean_html_text(j_data.get('title'))
-    if j_title and j_title != anime.title:
-        anime.title = j_title[:300]
-        updated_fields.add('title')
+    # 2. Título oficial (og:title o h1.title-name)
+    h1_m = re.search(r'<h1[^>]*class=["\'][^"\']*title-name[^"\']*["\'][^>]*>(.*?)</h1>', page_html, re.IGNORECASE | re.DOTALL)
+    if h1_m:
+        real_title = _strip_html_tags(h1_m.group(1))
+        if real_title and real_title != anime.title:
+            anime.title = real_title[:300]
+            updated_fields.add('title')
 
-    j_title_en = clean_html_text(j_data.get('title_english'))
-    if j_title_en and not anime.title_english:
-        anime.title_english = j_title_en[:300]
-        updated_fields.add('title_english')
-
-    j_title_jp = clean_html_text(j_data.get('title_japanese'))
-    if j_title_jp and not anime.title_japanese:
-        anime.title_japanese = j_title_jp[:300]
-        updated_fields.add('title_japanese')
-
-    # Imagen real
-    images = j_data.get('images') or {}
-    jpg = images.get('jpg') or {}
-    webp = images.get('webp') or {}
-    real_img = (
-        jpg.get('large_image_url')
-        or jpg.get('image_url')
-        or webp.get('large_image_url')
-        or webp.get('image_url')
-        or ''
-    )
-    if real_img and 'placeholder' not in real_img.lower():
-        if real_img != anime.image_url:
-            anime.image_url = real_img
-            updated_fields.add('image_url')
-
-    # Sinopsis
-    j_syn = clean_html_text(j_data.get('synopsis'))
+    # 3. Sinopsis (<p itemprop="description">)
+    syn_m = re.search(r'<p[^>]*itemprop=["\']description["\'][^>]*>(.*?)</p>', page_html, re.IGNORECASE | re.DOTALL)
     cur_syn = (anime.synopsis or '').strip()
     is_stub_syn = not cur_syn or any(cur_syn.startswith(p) for p in STUB_SYNOPSIS_PREFIXES)
-    if j_syn and is_stub_syn:
-        anime.synopsis = j_syn
-        updated_fields.add('synopsis')
-    elif not j_syn and is_stub_syn:
+    if syn_m and is_stub_syn:
+        syn_text = _strip_html_tags(syn_m.group(1))
+        if syn_text and 'no synopsis information has been added' not in syn_text.lower():
+            anime.synopsis = syn_text
+            updated_fields.add('synopsis')
+        else:
+            anime.synopsis = 'Sin sinopsis disponible.'
+            updated_fields.add('synopsis')
+    elif is_stub_syn:
         anime.synopsis = 'Sin sinopsis disponible.'
         updated_fields.add('synopsis')
 
-    # Tipo real (PV, CM, Special, OVA, ONA, Movie, TV, Music, etc.)
-    j_type = (j_data.get('type') or '').strip()
-    if j_type and j_type != anime.type:
-        anime.type = j_type[:30]
-        updated_fields.add('type')
+    # 4. Tipo real (PV, CM, Special, OVA, ONA, Movie, TV, Music, TV Special)
+    type_m = re.search(r'<span class="dark_text">Type:</span>\s*(?:<a[^>]*>)?([^<]+)', page_html, re.IGNORECASE)
+    if type_m:
+        t_val = clean_html_text(type_m.group(1))
+        if t_val and t_val.lower() != 'unknown' and t_val != anime.type:
+            anime.type = t_val[:30]
+            updated_fields.add('type')
 
-    # Episodios y duración
-    j_eps = j_data.get('episodes')
-    if j_eps is not None and not anime.episodes:
-        try:
-            anime.episodes = int(j_eps)
-            updated_fields.add('episodes')
-        except (TypeError, ValueError):
-            pass
+    # 5. Episodios
+    ep_m = re.search(r'<span class="dark_text">Episodes:</span>\s*([0-9]+)', page_html, re.IGNORECASE)
+    if ep_m and not anime.episodes:
+        anime.episodes = int(ep_m.group(1))
+        updated_fields.add('episodes')
 
-    parsed_dur = _parse_jikan_duration_minutes(j_data.get('duration'))
-    if parsed_dur is not None and anime.duration is None:
-        anime.duration = parsed_dur
-        updated_fields.add('duration')
+    # 6. Estado
+    st_m = re.search(r'<span class="dark_text">Status:</span>\s*([^<\n]+)', page_html, re.IGNORECASE)
+    if st_m:
+        mapped = MAL_STATUS_MAP.get(clean_html_text(st_m.group(1)).lower())
+        if mapped and mapped != anime.status:
+            anime.status = mapped
+            updated_fields.add('status')
 
-    # Estado
-    j_status_raw = (j_data.get('status') or '').strip()
-    mapped_status = JIKAN_STATUS_MAP.get(j_status_raw)
-    if mapped_status and mapped_status != anime.status:
-        anime.status = mapped_status
-        updated_fields.add('status')
-
-    # Temporada y año
-    j_season = (j_data.get('season') or '').strip().upper()
-    if j_season and not anime.season:
-        anime.season = j_season[:20]
-        updated_fields.add('season')
-
-    j_year = j_data.get('year')
-    if not j_year:
-        aired_from = ((j_data.get('aired') or {}).get('prop') or {}).get('from') or {}
-        j_year = aired_from.get('year')
-    if j_year and not anime.season_year:
-        try:
-            anime.season_year = int(j_year)
+    # 7. Año (Aired:)
+    aired_m = re.search(r'<span class="dark_text">Aired:</span>\s*([^<\n]+)', page_html, re.IGNORECASE)
+    if aired_m and not anime.season_year:
+        yr_m = re.search(r'(19\d{2}|20\d{2})', aired_m.group(1))
+        if yr_m:
+            anime.season_year = int(yr_m.group(1))
             updated_fields.add('season_year')
-        except (TypeError, ValueError):
-            pass
 
-    # Métricas MAL
-    j_score = j_data.get('score')
-    if j_score is not None and anime.score is None:
-        try:
-            anime.score = Decimal(str(round(float(j_score), 2)))
-            updated_fields.add('score')
-        except Exception:
-            pass
+    # 8. Duración
+    dur_m = re.search(r'<span class="dark_text">Duration:</span>\s*([^<\n]+)', page_html, re.IGNORECASE)
+    if dur_m and anime.duration is None:
+        parsed_dur = _parse_duration_minutes(dur_m.group(1))
+        if parsed_dur is not None:
+            anime.duration = parsed_dur
+            updated_fields.add('duration')
 
-    j_scored_by = j_data.get('scored_by') or j_data.get('members')
-    if j_scored_by and not anime.scored_by:
-        try:
-            anime.scored_by = int(j_scored_by)
-            updated_fields.add('scored_by')
-        except (TypeError, ValueError):
-            pass
+    # 9. Estudio
+    if not anime.studio:
+        st_block = re.search(r'<span class="dark_text">Studios?:</span>(.*?)</div>', page_html, re.IGNORECASE | re.DOTALL)
+        if st_block:
+            st_links = re.findall(r'<a[^>]*>([^<]+)</a>', st_block.group(1))
+            valid_studios = [clean_html_text(s) for s in st_links if s and 'add some' not in s.lower()]
+            if valid_studios:
+                anime.studio = valid_studios[0][:100]
+                updated_fields.add('studio')
 
-    j_rank = j_data.get('rank')
-    if j_rank and not anime.rank:
-        try:
-            anime.rank = int(j_rank)
-            updated_fields.add('rank')
-        except (TypeError, ValueError):
-            pass
-
-    j_pop = j_data.get('popularity')
-    if j_pop and not anime.popularity:
-        try:
-            anime.popularity = int(j_pop)
-            updated_fields.add('popularity')
-        except (TypeError, ValueError):
-            pass
-
-    # Estudio
-    studios = j_data.get('studios') or []
-    producers = j_data.get('producers') or []
-    studio_name = ''
-    if studios and studios[0].get('name'):
-        studio_name = clean_html_text(studios[0]['name'])
-    elif producers and producers[0].get('name'):
-        studio_name = clean_html_text(producers[0]['name'])
-    if studio_name and not anime.studio:
-        anime.studio = studio_name[:100]
-        updated_fields.add('studio')
-
-    # Géneros (genres + themes + demographics)
+    # 10. Géneros / Temas / Demografía
     if not anime.genres:
         collected = []
         seen = set()
-        for key in ('genres', 'explicit_genres', 'themes', 'demographics'):
-            for g in j_data.get(key) or []:
-                name = clean_html_text(g.get('name'))
-                if name and name.lower() not in seen:
-                    seen.add(name.lower())
-                    collected.append(name)
+        for label in ('Genres?', 'Themes?', 'Demographics?'):
+            blk = re.search(rf'<span class="dark_text">{label}:</span>(.*?)</div>', page_html, re.IGNORECASE | re.DOTALL)
+            if blk:
+                for g in re.findall(r'<span[^>]*itemprop="genre"[^>]*>([^<]+)</span>', blk.group(1)):
+                    name = clean_html_text(g)
+                    if name and name.lower() not in seen:
+                        seen.add(name.lower())
+                        collected.append(name)
         if collected:
             anime.genres = collected
             updated_fields.add('genres')
+
+    # 11. Miembros / scored_by
+    if not anime.scored_by:
+        mem_m = re.search(r'<span class="dark_text">Members:</span>\s*([0-9,]+)', page_html, re.IGNORECASE)
+        if mem_m:
+            try:
+                anime.scored_by = int(mem_m.group(1).replace(',', ''))
+                updated_fields.add('scored_by')
+            except ValueError:
+                pass
 
     if updated_fields:
         anime.save(update_fields=list(updated_fields))
         return True
     return False
+
+
+def enrich_anime_from_jikan(anime: Anime, timeout: float = 5.0) -> bool:
+    """
+    Enriquece un Anime stub usando AniList GraphQL primero (~60ms) y, si no existe
+    en AniList (o sigue sin imagen), hace fallback a MyAnimeList HTML directo (~350ms).
+    (Se mantiene el nombre de función por compatibilidad con llamadas existentes.)
+    """
+    anilist_map = fetch_anilist_by_mal_ids([anime.mal_id], timeout=timeout)
+    media = anilist_map.get(anime.mal_id)
+    if media:
+        changed = apply_anilist_media(anime, media)
+        if not is_anime_stub(anime):
+            return changed
+
+    return enrich_anime_from_mal_html(anime, timeout=timeout)
