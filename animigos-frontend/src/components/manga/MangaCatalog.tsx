@@ -26,7 +26,7 @@ import {
     type ApiMangaData,
     type MangaAuthorTaxonomyItem,
 } from '../../services/mangaApi'
-import { navigate } from '../../utils/navigation'
+import { navigate, handleSpaLinkClick } from '../../utils/navigation'
 import { MangaProfileView } from './MangaProfileView'
 import '../catalogo/catalogo.css'
 import './manga.css'
@@ -1413,11 +1413,18 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                 ? `${manga.subtype_display} · ${manga.start_year}`
                                 : manga.subtype_display
 
+                            const targetDetailId = manga.anilist_id || manga.id
+                            const detailHref =
+                                mode === 'novel' || (manga.format || '').toUpperCase() === 'NOVEL'
+                                    ? `/novela/${targetDetailId}`
+                                    : `/manga/${targetDetailId}`
+
                             return (
                                 <article key={keyId} className="cat-anime-card">
-                                    <div
-                                        className="cat-poster-wrapper"
-                                        onClick={() => openMangaDetail(manga)}
+                                    <a
+                                        href={detailHref}
+                                        className="cat-poster-wrapper text-decoration-none d-block"
+                                        onClick={(e) => handleSpaLinkClick(e, () => openMangaDetail(manga))}
                                         title={`Ver perfil completo de ${displayTitle}`}
                                     >
                                         <img
@@ -1443,18 +1450,18 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                             <Star size={11} fill="currentColor" />
                                             <span>{manga.score ? Number(manga.score).toFixed(2) : 'N/A'}</span>
                                         </div>
-                                    </div>
+                                    </a>
 
                                     <div className="cat-card-body">
                                         <div>
-                                            <button
-                                                type="button"
-                                                onClick={() => openMangaDetail(manga)}
-                                                className="cat-card-title"
+                                            <a
+                                                href={detailHref}
+                                                onClick={(e) => handleSpaLinkClick(e, () => openMangaDetail(manga))}
+                                                className="cat-card-title text-decoration-none d-block"
                                                 title={displayTitle}
                                             >
                                                 {displayTitle}
-                                            </button>
+                                            </a>
 
                                             <div className="cat-card-studio">
                                                 <PenTool size={11} className="text-secondary shrink-0" />

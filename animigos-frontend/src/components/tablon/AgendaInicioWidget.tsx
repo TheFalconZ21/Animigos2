@@ -7,6 +7,7 @@ import { CalendarCheck, CheckCircle2, ChevronRight } from 'lucide-react'
 import { useAgenda } from '../../hooks/useAgenda'
 import { alFallarPoster } from '../mi-lista/mi-lista-data'
 import type { AgendaItem } from '../../services/agendaApi'
+import { handleSpaLinkClick } from '../../utils/navigation'
 
 interface AgendaInicioWidgetProps {
     onVerAgenda: () => void
@@ -35,9 +36,13 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
             ) : items.length === 0 ? (
                 <div className="p-3 text-center">
                     <p className="small text-secondary mb-2">No tienes animes en emisión en tu agenda.</p>
-                    <button type="button" className="ml-btn ml-btn-sm w-100 justify-content-center" onClick={onVerAgenda}>
+                    <a
+                        href="/agenda"
+                        className="ml-btn ml-btn-sm w-100 justify-content-center text-decoration-none"
+                        onClick={(e) => handleSpaLinkClick(e, onVerAgenda)}
+                    >
                         Explorar estrenos
-                    </button>
+                    </a>
                 </div>
             ) : topAtrasados.length === 0 ? (
                 <div className="p-3 text-center">
@@ -48,9 +53,13 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
                     <p className="text-secondary small mb-2">
                         Sigues {summary.total_series} animes en emisión sin atrasos.
                     </p>
-                    <button type="button" className="ml-btn ml-btn-sm w-100 justify-content-center" onClick={onVerAgenda}>
+                    <a
+                        href="/agenda"
+                        className="ml-btn ml-btn-sm w-100 justify-content-center text-decoration-none"
+                        onClick={(e) => handleSpaLinkClick(e, onVerAgenda)}
+                    >
                         Ver mi agenda
-                    </button>
+                    </a>
                 </div>
             ) : (
                 <>
@@ -64,23 +73,29 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
                     <ul className="tb-hoy tb-agenda-lista">
                         {topAtrasados.map((item: AgendaItem) => (
                             <li key={item.entry_id}>
-                                <img
-                                    src={item.image_url}
-                                    alt={item.title}
-                                    loading="lazy"
-                                    onError={alFallarPoster}
-                                    onClick={() => onOpenAnimeDetail?.(item.mal_id)}
+                                <a
+                                    href={`/anime/${item.mal_id}`}
+                                    onClick={(e) => handleSpaLinkClick(e, () => onOpenAnimeDetail?.(item.mal_id))}
                                     title="Ver ficha del anime"
-                                />
+                                    className="d-block flex-shrink-0"
+                                >
+                                    <img
+                                        src={item.image_url}
+                                        alt={item.title}
+                                        loading="lazy"
+                                        onError={alFallarPoster}
+                                    />
+                                </a>
                                 <div className="tb-agenda-item-info">
-                                    <span
-                                        className="tb-hoy-titulo"
-                                        onClick={() => onOpenAnimeDetail?.(item.mal_id)}
+                                    <a
+                                        href={`/anime/${item.mal_id}`}
+                                        className="tb-hoy-titulo text-decoration-none"
+                                        onClick={(e) => handleSpaLinkClick(e, () => onOpenAnimeDetail?.(item.mal_id))}
                                         title={item.title_english || item.title}
                                         style={{ cursor: 'pointer' }}
                                     >
                                         {item.title_english || item.title}
-                                    </span>
+                                    </a>
                                     <span className="tb-hoy-meta">
                                         Cap. <strong>{item.episodes_watched}</strong> de {item.latest_episode} ·{' '}
                                         <span className="tb-agenda-faltan">Faltan {item.episodes_behind}</span>
@@ -98,13 +113,13 @@ export function AgendaInicioWidget({ onVerAgenda, onOpenAnimeDetail }: AgendaIni
                         ))}
                     </ul>
 
-                    <button
-                        type="button"
-                        className="ml-btn ml-btn-sm w-100 tb-agenda-ver-todos"
-                        onClick={onVerAgenda}
+                    <a
+                        href="/agenda"
+                        className="ml-btn ml-btn-sm w-100 tb-agenda-ver-todos text-decoration-none"
+                        onClick={(e) => handleSpaLinkClick(e, onVerAgenda)}
                     >
                         Ver todos ({items.length} en emisión) <ChevronRight size={14} />
-                    </button>
+                    </a>
                 </>
             )}
         </aside>

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react'
-import { getCurrentPath, navigate } from '../../utils/navigation'
+import { getCurrentPath, navigate, handleSpaLinkClick } from '../../utils/navigation'
 import {
     Search,
     SlidersHorizontal,
@@ -1144,9 +1144,10 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                             return (
                                 <article key={anime.mal_id} className="cat-anime-card">
                                     {/* Póster con Proporción Áurea 3/4 y Badges Superpuestos */}
-                                    <div
-                                        className="cat-poster-wrapper"
-                                        onClick={() => handleOpenAnimeProfile(anime)}
+                                    <a
+                                        href={`/anime/${anime.mal_id}`}
+                                        className="cat-poster-wrapper text-decoration-none d-block"
+                                        onClick={(e) => handleSpaLinkClick(e, () => handleOpenAnimeProfile(anime))}
                                         title={`Ver perfil completo de ${anime.title}`}
                                     >
                                         <img
@@ -1179,19 +1180,19 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                                                 {anime.score ? Number(anime.score).toFixed(2) : 'N/A'}
                                             </span>
                                         </div>
-                                    </div>
+                                    </a>
 
                                     {/* Contenido Inferior de la Tarjeta */}
                                     <div className="cat-card-body">
                                         <div>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleOpenAnimeProfile(anime)}
-                                                className="cat-card-title"
+                                            <a
+                                                href={`/anime/${anime.mal_id}`}
+                                                onClick={(e) => handleSpaLinkClick(e, () => handleOpenAnimeProfile(anime))}
+                                                className="cat-card-title text-decoration-none d-block"
                                                 title={anime.title}
                                             >
                                                 {anime.title}
-                                            </button>
+                                            </a>
 
                                             <div className="cat-card-studio">
                                                 <Building2 size={11} className="text-secondary shrink-0" />

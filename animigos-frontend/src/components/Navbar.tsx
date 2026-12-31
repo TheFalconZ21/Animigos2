@@ -27,7 +27,7 @@ import { useAuth } from '../context/AuthContext'
 import { AnimigosLogo } from './AnimigosLogo'
 import { openAuthModal, type AuthModalMode } from './LoginModal'
 import { useCatExpression } from '../hooks/useCatExpression'
-import { navigate } from '../utils/navigation'
+import { navigate, handleSpaLinkClick } from '../utils/navigation'
 import {
     fetchUserNotifications,
     updateUserNotification,
@@ -202,6 +202,13 @@ export function Navbar({
         setIsMobileMenuOpen(false)
     }
 
+    const handleNavLinkClick = (
+        e: React.MouseEvent<HTMLAnchorElement>,
+        view: NonNullable<NavbarProps['currentView']>
+    ) => {
+        handleSpaLinkClick(e, () => handleNavClick(view))
+    }
+
     const openLoginModal = (mode: AuthModalMode = 'login') => {
         setIsMobileMenuOpen(false)
         openAuthModal(mode)
@@ -227,10 +234,7 @@ export function Navbar({
                     <a
                         className="navbar-brand text-decoration-none p-0 d-flex align-items-center"
                         href="/"
-                        onClick={(e) => {
-                            e.preventDefault()
-                            handleNavClick('landing')
-                        }}
+                        onClick={(e) => handleNavLinkClick(e, 'landing')}
                         onMouseEnter={() => setExpression('happy')}
                         onMouseLeave={() => setExpression('normal')}
                         title="Animigos — Inicio"
@@ -305,10 +309,7 @@ export function Navbar({
                     <a
                         className="navbar-brand text-decoration-none me-3 me-md-4 me-xl-5"
                         href="/"
-                        onClick={(e) => {
-                            e.preventDefault()
-                            handleNavClick('landing')
-                        }}
+                        onClick={(e) => handleNavLinkClick(e, 'landing')}
                         onMouseEnter={() => setExpression('happy')}
                         onMouseLeave={() => setExpression('normal')}
                         title="Animigos — Inicio"
@@ -330,10 +331,7 @@ export function Navbar({
                                     <a
                                         className={`nav-link ${currentView === 'tablon' ? 'active' : ''}`}
                                         href="/tablon"
-                                        onClick={(e) => {
-                                            e.preventDefault()
-                                            handleNavClick('tablon')
-                                        }}
+                                        onClick={(e) => handleNavLinkClick(e, 'tablon')}
                                     >
                                         Tablón
                                     </a>
@@ -343,10 +341,7 @@ export function Navbar({
                                 <a
                                     className={`nav-link ${currentView === 'catalogo' ? 'active' : ''}`}
                                     href="/catalogo"
-                                    onClick={(e) => {
-                                        e.preventDefault()
-                                        handleNavClick('catalogo')
-                                    }}
+                                    onClick={(e) => handleNavLinkClick(e, 'catalogo')}
                                 >
                                     Catálogo
                                 </a>
@@ -355,10 +350,7 @@ export function Navbar({
                                 <a
                                     className={`nav-link d-inline-flex align-items-center gap-1 ${currentView === 'recomendador' ? 'active' : ''}`}
                                     href="/recomendador"
-                                    onClick={(e) => {
-                                        e.preventDefault()
-                                        handleNavClick('recomendador')
-                                    }}
+                                    onClick={(e) => handleNavLinkClick(e, 'recomendador')}
                                 >
                                     Recomendador
                                 </a>
@@ -368,10 +360,7 @@ export function Navbar({
                                     <a
                                         className={`nav-link ${currentView === 'mi-lista' ? 'active' : ''}`}
                                         href="/mi-lista"
-                                        onClick={(e) => {
-                                            e.preventDefault()
-                                            handleNavClick('mi-lista')
-                                        }}
+                                        onClick={(e) => handleNavLinkClick(e, 'mi-lista')}
                                     >
                                         Mi Lista
                                     </a>
@@ -381,10 +370,7 @@ export function Navbar({
                                 <a
                                     className={`nav-link ${currentView === 'sala' ? 'active' : ''}`}
                                     href="/listas"
-                                    onClick={(e) => {
-                                        e.preventDefault()
-                                        handleNavClick('sala')
-                                    }}
+                                    onClick={(e) => handleNavLinkClick(e, 'sala')}
                                 >
                                     Listas Grupales
                                 </a>
@@ -393,10 +379,7 @@ export function Navbar({
                                 <a
                                     className={`nav-link ${currentView === 'calendario' ? 'active' : ''}`}
                                     href="/calendario"
-                                    onClick={(e) => {
-                                        e.preventDefault()
-                                        handleNavClick('calendario')
-                                    }}
+                                    onClick={(e) => handleNavLinkClick(e, 'calendario')}
                                 >
                                     Calendario
                                 </a>
@@ -431,10 +414,7 @@ export function Navbar({
                                 {(user.is_staff || user.is_superuser) && (
                                     <a
                                         href="/admin"
-                                        onClick={(e) => {
-                                            e.preventDefault()
-                                            handleNavClick('admin')
-                                        }}
+                                        onClick={(e) => handleNavLinkClick(e, 'admin')}
                                         className={`btn btn-sm d-flex align-items-center gap-1.5 py-1 px-2.5 rounded-pill text-decoration-none transition-all ${currentView === 'admin'
                                                 ? 'btn-warning text-dark fw-bold shadow-sm'
                                                 : 'btn-outline-warning text-warning'
@@ -647,41 +627,45 @@ export function Navbar({
                                                                     {/* Botones de acción directa para el evento */}
                                                                     <div className="nav-notif-actions">
                                                                         {isRoomInvite && n.invite_code && (
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() => {
-                                                                                    setIsNotifOpen(false)
+                                                                            <a
+                                                                                href={`/sala/${encodeURIComponent(n.invite_code)}`}
+                                                                                onClick={(e) => {
                                                                                     void updateUserNotification({
                                                                                         notification_id: n.id,
                                                                                         action: 'mark_read',
                                                                                     })
-                                                                                    navigate(`/sala/${encodeURIComponent(
-                                                                                        n.invite_code!
-                                                                                    )}`)
+                                                                                    handleSpaLinkClick(e, () => {
+                                                                                        setIsNotifOpen(false)
+                                                                                        navigate(`/sala/${encodeURIComponent(
+                                                                                            n.invite_code!
+                                                                                        )}`)
+                                                                                    })
                                                                                 }}
-                                                                                className="nav-notif-btn-primary"
+                                                                                className="nav-notif-btn-primary text-decoration-none"
                                                                             >
                                                                                 <ExternalLink size={11} />
                                                                                 <span>Entrar a la Sala</span>
-                                                                            </button>
+                                                                            </a>
                                                                         )}
 
                                                                         {isProfileComment && (
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() => {
-                                                                                    setIsNotifOpen(false)
+                                                                            <a
+                                                                                href="/perfil"
+                                                                                onClick={(e) => {
                                                                                     void updateUserNotification({
                                                                                         notification_id: n.id,
                                                                                         action: 'mark_read',
                                                                                     })
-                                                                                    navigate('/perfil')
+                                                                                    handleSpaLinkClick(e, () => {
+                                                                                        setIsNotifOpen(false)
+                                                                                        navigate('/perfil')
+                                                                                    })
                                                                                 }}
-                                                                                className="nav-notif-btn-primary"
+                                                                                className="nav-notif-btn-primary text-decoration-none"
                                                                             >
                                                                                 <ExternalLink size={11} />
                                                                                 <span>Ver mi muro</span>
-                                                                            </button>
+                                                                            </a>
                                                                         )}
 
                                                                         {isFriendRequest && n.request_id && (
@@ -761,19 +745,21 @@ export function Navbar({
                                                                         )}
 
                                                                         {!isWarning && n.from_username && (
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() => {
-                                                                                    setIsNotifOpen(false)
-                                                                                    navigate(`/perfil/${encodeURIComponent(
-                                                                                        n.from_username
-                                                                                    )}`)
-                                                                                }}
-                                                                                className="nav-notif-btn-secondary"
+                                                                            <a
+                                                                                href={`/perfil/${encodeURIComponent(n.from_username)}`}
+                                                                                onClick={(e) =>
+                                                                                    handleSpaLinkClick(e, () => {
+                                                                                        setIsNotifOpen(false)
+                                                                                        navigate(`/perfil/${encodeURIComponent(
+                                                                                            n.from_username!
+                                                                                        )}`)
+                                                                                    })
+                                                                                }
+                                                                                className="nav-notif-btn-secondary text-decoration-none"
                                                                             >
                                                                                 <ExternalLink size={11} />
                                                                                 <span>Ver perfil</span>
-                                                                            </button>
+                                                                            </a>
                                                                         )}
                                                                     </div>
                                                                 </div>
@@ -788,10 +774,7 @@ export function Navbar({
 
                                 <a
                                     href="/perfil"
-                                    onClick={(e) => {
-                                        e.preventDefault()
-                                        handleNavClick('perfil')
-                                    }}
+                                    onClick={(e) => handleNavLinkClick(e, 'perfil')}
                                     className={`btn btn-sm d-flex align-items-center gap-2 py-1 px-3 rounded-pill text-decoration-none transition-all ${currentView === 'perfil'
                                             ? 'text-white border-0 shadow-sm'
                                             : 'btn-outline-secondary text-light'
@@ -850,10 +833,7 @@ export function Navbar({
                             <div className="nav-mobile-only align-items-center gap-2">
                                 <a
                                     href="/perfil"
-                                    onClick={(e) => {
-                                        e.preventDefault()
-                                        handleNavClick('perfil')
-                                    }}
+                                    onClick={(e) => handleNavLinkClick(e, 'perfil')}
                                     className="nav-mobile-avatar-btn"
                                     title={`Perfil de ${user.display_name || user.username}`}
                                 >
@@ -957,10 +937,7 @@ export function Navbar({
                         {isAuthenticated && (
                             <a
                                 href="/agenda"
-                                onClick={(e) => {
-                                    e.preventDefault()
-                                    handleNavClick('agenda')
-                                }}
+                                onClick={(e) => handleNavLinkClick(e, 'agenda')}
                                 className={`mobile-nav-link ${currentView === 'agenda' ? 'active' : ''}`}
                             >
                                 <CalendarCheck size={18} />
@@ -1002,10 +979,7 @@ export function Navbar({
                         </a>
                         <a
                             href="/temporadas"
-                            onClick={(e) => {
-                                e.preventDefault()
-                                handleNavClick('temporadas')
-                            }}
+                            onClick={(e) => handleNavLinkClick(e, 'temporadas')}
                             className={`mobile-nav-link ${currentView === 'temporadas' ? 'active' : ''}`}
                         >
                             <History size={18} />
@@ -1014,10 +988,7 @@ export function Navbar({
                         {isAuthenticated && (
                             <a
                                 href="/ranking"
-                                onClick={(e) => {
-                                    e.preventDefault()
-                                    handleNavClick('ranking')
-                                }}
+                                onClick={(e) => handleNavLinkClick(e, 'ranking')}
                                 className={`mobile-nav-link ${currentView === 'ranking' ? 'active' : ''}`}
                             >
                                 <Trophy size={18} />

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
-import { navigate } from '../../utils/navigation'
+import { navigate, handleSpaLinkClick } from '../../utils/navigation'
 import {
     ArrowLeft,
     BookOpen,
@@ -1284,24 +1284,8 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                             <div className="anime-profile-relations-grid">
                                                 {relations.map((rel, idx) => {
                                                     const typeKey = (rel.relation_type || 'other').toLowerCase()
-                                                    return (
-                                                        <div
-                                                            key={`${rel.mal_id || rel.anilist_id || idx}-${rel.relation_type}`}
-                                                            className="anime-relation-card"
-                                                            onClick={() => {
-                                                                if (rel.mal_id) {
-                                                                    if (onSelectAnime) {
-                                                                        onSelectAnime(rel.mal_id)
-                                                                    } else {
-                                                                        navigate(`/anime/${rel.mal_id}`)
-                                                                    }
-                                                                    window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                                }
-                                                            }}
-                                                            role={rel.mal_id ? 'button' : undefined}
-                                                            tabIndex={rel.mal_id ? 0 : undefined}
-                                                            title={rel.mal_id ? `Ir a la ficha de ${rel.title}` : rel.title}
-                                                        >
+                                                    const inner = (
+                                                        <>
                                                             <div className="anime-relation-poster-wrap">
                                                                 <img
                                                                     src={rel.image_url}
@@ -1328,6 +1312,34 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                                     {rel.status && <span>· {rel.status}</span>}
                                                                 </div>
                                                             </div>
+                                                        </>
+                                                    )
+                                                    return rel.mal_id ? (
+                                                        <a
+                                                            key={`${rel.mal_id || rel.anilist_id || idx}-${rel.relation_type}`}
+                                                            href={`/anime/${rel.mal_id}`}
+                                                            className="anime-relation-card text-decoration-none"
+                                                            onClick={(e) =>
+                                                                handleSpaLinkClick(e, () => {
+                                                                    if (onSelectAnime) {
+                                                                        onSelectAnime(rel.mal_id!)
+                                                                    } else {
+                                                                        navigate(`/anime/${rel.mal_id}`)
+                                                                    }
+                                                                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                                })
+                                                            }
+                                                            title={`Ir a la ficha de ${rel.title}`}
+                                                        >
+                                                            {inner}
+                                                        </a>
+                                                    ) : (
+                                                        <div
+                                                            key={`${rel.anilist_id || idx}-${rel.relation_type}`}
+                                                            className="anime-relation-card"
+                                                            title={rel.title}
+                                                        >
+                                                            {inner}
                                                         </div>
                                                     )
                                                 })}
@@ -1433,22 +1445,16 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
 
                                             return (
                                                 <div key={ch.id} className="anime-char-card is-split">
-                                                    <div
-                                                        className="anime-char-half is-char"
-                                                        role="button"
-                                                        tabIndex={0}
+                                                    <a
+                                                        href={`/personaje/${ch.id}`}
+                                                        className="anime-char-half is-char text-decoration-none"
                                                         title={`Ver ficha de ${ch.name}`}
-                                                        onClick={() => {
-                                                            setSelectedCharacter(ch)
-                                                            window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                        }}
-                                                        onKeyDown={(e) => {
-                                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                                e.preventDefault()
+                                                        onClick={(e) =>
+                                                            handleSpaLinkClick(e, () => {
                                                                 setSelectedCharacter(ch)
                                                                 window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                            }
-                                                        }}
+                                                            })
+                                                        }
                                                     >
                                                         <img
                                                             src={ch.image_url}
@@ -1467,32 +1473,21 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                                 </span>
                                                             </div>
                                                         </div>
-                                                    </div>
+                                                    </a>
 
                                                     {mainVa && (
-                                                        <div
-                                                            className="anime-char-half is-va"
-                                                            role="button"
-                                                            tabIndex={0}
+                                                        <a
+                                                            href={mainVa.id ? `/staff/${mainVa.id}` : undefined}
+                                                            className="anime-char-half is-va text-decoration-none"
                                                             title={`Ver ficha de ${mainVa.name}`}
-                                                            onClick={() => {
-                                                                if (mainVa.id) {
-                                                                    setSelectedStaff({
-                                                                        id: mainVa.id,
-                                                                        name: mainVa.name,
-                                                                        native_name: mainVa.native_name,
-                                                                        image_url: mainVa.image_url,
-                                                                        language_display: mainVa.language_display || mainVa.language,
-                                                                        role_display: 'Actor / Actriz de Voz (Seiyuu)',
-                                                                    })
-                                                                    window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                                }
-                                                            }}
-                                                            onKeyDown={(e) => {
-                                                                if ((e.key === 'Enter' || e.key === ' ') && mainVa.id) {
+                                                            onClick={(e) => {
+                                                                if (!mainVa.id) {
                                                                     e.preventDefault()
+                                                                    return
+                                                                }
+                                                                handleSpaLinkClick(e, () => {
                                                                     setSelectedStaff({
-                                                                        id: mainVa.id,
+                                                                        id: mainVa.id!,
                                                                         name: mainVa.name,
                                                                         native_name: mainVa.native_name,
                                                                         image_url: mainVa.image_url,
@@ -1500,7 +1495,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                                         role_display: 'Actor / Actriz de Voz (Seiyuu)',
                                                                     })
                                                                     window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                                }
+                                                                })
                                                             }}
                                                         >
                                                             <div className="overflow-hidden flex-grow-1">
@@ -1515,7 +1510,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                                 loading="lazy"
                                                                 className="anime-char-avatar"
                                                             />
-                                                        </div>
+                                                        </a>
                                                     )}
                                                 </div>
                                             )
@@ -1612,22 +1607,16 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                 ) : (
                                     <div className="anime-staff-grid">
                                         {filteredStaff.map((st) => (
-                                            <div
+                                            <a
                                                 key={st.id}
-                                                onClick={() => {
-                                                    setSelectedStaff(st)
-                                                    window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                }}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter' || e.key === ' ') {
-                                                        e.preventDefault()
+                                                href={`/staff/${st.id}`}
+                                                onClick={(e) =>
+                                                    handleSpaLinkClick(e, () => {
                                                         setSelectedStaff(st)
                                                         window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                    }
-                                                }}
-                                                role="button"
-                                                tabIndex={0}
-                                                className="anime-staff-card"
+                                                    })
+                                                }
+                                                className="anime-staff-card text-decoration-none"
                                                 title={`Ver ficha de ${st.name}`}
                                             >
                                                 <img
@@ -1649,7 +1638,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                         </span>
                                                     </div>
                                                 </div>
-                                            </div>
+                                            </a>
                                         ))}
                                     </div>
                                 )}
@@ -1690,18 +1679,19 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                             const tgt = rec.target
                                             if (!tgt) return null
                                             return (
-                                                <div
+                                                <a
                                                     key={tgt.mal_id}
-                                                    className="anime-profile-rec-card"
-                                                    onClick={() => {
-                                                        if (onSelectAnime) {
-                                                            onSelectAnime(tgt.mal_id, tgt)
-                                                        } else {
-                                                            navigate(`/anime/${tgt.mal_id}`)
-                                                        }
-                                                    }}
-                                                    role="button"
-                                                    tabIndex={0}
+                                                    href={`/anime/${tgt.mal_id}`}
+                                                    className="anime-profile-rec-card text-decoration-none d-block"
+                                                    onClick={(e) =>
+                                                        handleSpaLinkClick(e, () => {
+                                                            if (onSelectAnime) {
+                                                                onSelectAnime(tgt.mal_id, tgt)
+                                                            } else {
+                                                                navigate(`/anime/${tgt.mal_id}`)
+                                                            }
+                                                        })
+                                                    }
                                                 >
                                                     <img
                                                         src={tgt.image_url}
@@ -1722,7 +1712,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                             <span>{rec.strength} votos</span>
                                                         </div>
                                                     </div>
-                                                </div>
+                                                </a>
                                             )
                                         })}
                                     </div>

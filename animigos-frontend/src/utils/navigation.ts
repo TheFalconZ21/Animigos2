@@ -88,6 +88,41 @@ export function navigate(target: string, options?: { replace?: boolean }): void 
 }
 
 /**
+ * Devuelve true si el click debe dejarse al navegador (Ctrl/Cmd/Shift/Alt + click, o botón central/derecho),
+ * permitiendo abrir la ruta en una pestaña o ventana nueva de forma nativa.
+ */
+export function isModifiedClick(e: {
+    metaKey?: boolean
+    ctrlKey?: boolean
+    shiftKey?: boolean
+    altKey?: boolean
+    button?: number
+}): boolean {
+    return Boolean(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (e.button !== undefined && e.button !== 0))
+}
+
+/**
+ * Handler reutilizable para enlaces <a href={...}> de la SPA:
+ * - Click derecho / rueda del ratón / Ctrl+click / Cmd+click -> comportamiento nativo del navegador.
+ * - Click izquierdo normal -> previene recarga y ejecuta el callback de navegación SPA.
+ */
+export function handleSpaLinkClick(
+    e: {
+        preventDefault: () => void
+        metaKey?: boolean
+        ctrlKey?: boolean
+        shiftKey?: boolean
+        altKey?: boolean
+        button?: number
+    },
+    onNavigate: () => void
+): void {
+    if (isModifiedClick(e)) return
+    e.preventDefault()
+    onNavigate()
+}
+
+/**
  * Construye una URL absoluta compartible con ruta limpia.
  */
 export function buildShareableUrl(path: string): string {

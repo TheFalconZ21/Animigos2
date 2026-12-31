@@ -1,6 +1,7 @@
 import { AlertCircle, ArrowRight, CheckCircle2, Plus, Tv, Users, Vote } from 'lucide-react'
 import type { RoomSummary } from '../../services/watchPartyApi'
 import { useAuth } from '../../context/AuthContext'
+import { handleSpaLinkClick } from '../../utils/navigation'
 
 const ESTADO_SALA: Record<RoomSummary['status'], string> = {
     deciding: 'Decidiendo',
@@ -60,7 +61,13 @@ export function SalasLateral({ salas, cargando, error, onEntrar }: {
             <header className="tb-lateral-cabecera">
                 <h2 className="tb-lateral-titulo"><Users size={16} /> Salas activas</h2>
                 {activas.length > 0 && (
-                    <button type="button" className="ml-link" onClick={() => onEntrar()}>Ver todas</button>
+                    <a
+                        href="/listas"
+                        className="ml-link text-decoration-none"
+                        onClick={(e) => handleSpaLinkClick(e, () => onEntrar())}
+                    >
+                        Ver todas
+                    </a>
                 )}
             </header>
 
@@ -74,9 +81,13 @@ export function SalasLateral({ salas, cargando, error, onEntrar }: {
                 <div className="ml-vacio py-3">
                     <div className="ml-kaomoji">( ´ ▽ ` )ﾉ</div>
                     <p className="small">Todavía no hay salas. Crea una para decidir qué ver con tus animigos.</p>
-                    <button type="button" className="ml-btn ml-btn-sm" onClick={() => onEntrar()}>
+                    <a
+                        href="/listas"
+                        className="ml-btn ml-btn-sm text-decoration-none"
+                        onClick={(e) => handleSpaLinkClick(e, () => onEntrar())}
+                    >
                         <Plus size={14} /> Crear sala
-                    </button>
+                    </a>
                 </div>
             )}
 
@@ -148,13 +159,13 @@ export function SalasLateral({ salas, cargando, error, onEntrar }: {
                                 </p>
                             )}
 
-                            <button
-                                type="button"
-                                className={`ml-btn ml-btn-sm w-100 ${votando ? 'ml-btn-acento' : ''}`}
-                                onClick={() => onEntrar(s.invite_code)}
+                            <a
+                                href={`/sala/${encodeURIComponent(s.invite_code)}`}
+                                className={`ml-btn ml-btn-sm w-100 text-decoration-none ${votando ? 'ml-btn-acento' : ''}`}
+                                onClick={(e) => handleSpaLinkClick(e, () => onEntrar(s.invite_code))}
                             >
                                 {votando ? <><Vote size={14} /> Ir a votar</> : <>Entrar a la sala <ArrowRight size={14} /></>}
-                            </button>
+                            </a>
                         </div>
                     )
                 })}

@@ -17,7 +17,7 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { AnimigosLogo } from './AnimigosLogo'
 import { useCatExpression } from '../hooks/useCatExpression'
-import { navigate } from '../utils/navigation'
+import { navigate, handleSpaLinkClick } from '../utils/navigation'
 import './platform-sidebar.css'
 
 export type PlatformView =
@@ -61,14 +61,17 @@ export const PlatformSidebar: React.FC<PlatformSidebarProps> = ({
     const { isAuthenticated, loading: authLoading } = useAuth()
     const { setExpression } = useCatExpression()
 
-    const handleItemClick = (item: NavItemConfig) => {
+    const handleItemClick = (e: React.MouseEvent<HTMLAnchorElement>, item: NavItemConfig) => {
         if (item.requiresAuth && !isAuthenticated) {
+            e.preventDefault()
             const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
             dialog?.showModal()
             return
         }
-        navigate(`/${item.hash}`)
-        onSelectView(item.id)
+        handleSpaLinkClick(e, () => {
+            navigate(`/${item.hash}`)
+            onSelectView(item.id)
+        })
     }
 
     const navSections: {
@@ -203,11 +206,12 @@ export const PlatformSidebar: React.FC<PlatformSidebarProps> = ({
                     <div className="d-flex align-items-center gap-2.5 overflow-visible py-1">
                         <a
                             href="/"
-                            onClick={(e) => {
-                                e.preventDefault()
-                                navigate('/')
-                                onSelectView('landing')
-                            }}
+                            onClick={(e) =>
+                                handleSpaLinkClick(e, () => {
+                                    navigate('/')
+                                    onSelectView('landing')
+                                })
+                            }
                             onMouseEnter={() => setExpression('happy')}
                             onMouseLeave={() => setExpression('normal')}
                             className="platform-sidebar-logo-link"
@@ -220,11 +224,12 @@ export const PlatformSidebar: React.FC<PlatformSidebarProps> = ({
                     <div className="mx-auto d-flex align-items-center justify-content-center">
                         <a
                             href="/"
-                            onClick={(e) => {
-                                e.preventDefault()
-                                navigate('/')
-                                onSelectView('landing')
-                            }}
+                            onClick={(e) =>
+                                handleSpaLinkClick(e, () => {
+                                    navigate('/')
+                                    onSelectView('landing')
+                                })
+                            }
                             onMouseEnter={() => setExpression('happy')}
                             onMouseLeave={() => setExpression('normal')}
                             className="platform-sidebar-logo-link"
@@ -263,11 +268,12 @@ export const PlatformSidebar: React.FC<PlatformSidebarProps> = ({
                         <div className="d-flex flex-column gap-1">
                             {sec.items.map((it) => {
                                 const isActive = currentView === it.id
+                                const href = `/${it.hash}`
                                 return (
-                                    <button
+                                    <a
                                         key={it.id}
-                                        type="button"
-                                        onClick={() => handleItemClick(it)}
+                                        href={href}
+                                        onClick={(e) => handleItemClick(e, it)}
                                         className={`platform-sidebar-item ${isActive ? 'active' : ''}`}
                                         title={isCollapsed ? `${it.label}${it.description ? ` — ${it.description}` : ''}` : undefined}
                                     >
@@ -279,7 +285,7 @@ export const PlatformSidebar: React.FC<PlatformSidebarProps> = ({
                                                 {it.label}
                                             </span>
                                         )}
-                                    </button>
+                                    </a>
                                 )
                             })}
                         </div>

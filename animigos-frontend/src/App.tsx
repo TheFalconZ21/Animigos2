@@ -13,7 +13,7 @@ import { useThemeAccent } from './hooks/useThemeAccent'
 import { useAuth } from './context/AuthContext'
 import { useCatExpression } from './hooks/useCatExpression'
 import { scheduleIdleAssetPreload } from './shared/assetPreloader'
-import { getCurrentPath, navigate, subscribeNavigation } from './utils/navigation'
+import { getCurrentPath, navigate, subscribeNavigation, handleSpaLinkClick } from './utils/navigation'
 import type { GlobalCharacterSearchResult, GlobalStaffSearchResult } from './services/catalogApi'
 
 function lazyWithRetry<T extends ComponentType<any>>(
@@ -559,11 +559,12 @@ function App() {
                       <div className="d-flex justify-content-center flex-wrap gap-3">
                         <a
                           href="/listas"
-                          onClick={(e) => {
-                            e.preventDefault()
-                            navigate('/listas')
-                            setCurrentView('sala')
-                          }}
+                          onClick={(e) =>
+                            handleSpaLinkClick(e, () => {
+                              navigate('/listas')
+                              setCurrentView('sala')
+                            })
+                          }
                           className="btn btn-primary btn-sm px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2"
                           style={{
                             backgroundColor: landingCtaColor,
@@ -576,11 +577,12 @@ function App() {
                         </a>
                         <a
                           href="/catalogo"
-                          onClick={(e) => {
-                            e.preventDefault()
-                            navigate('/catalogo')
-                            setCurrentView('catalogo')
-                          }}
+                          onClick={(e) =>
+                            handleSpaLinkClick(e, () => {
+                              navigate('/catalogo')
+                              setCurrentView('catalogo')
+                            })
+                          }
                           className="btn btn-outline-light btn-sm px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2"
                         >
                           <Film size={15} />
@@ -588,11 +590,12 @@ function App() {
                         </a>
                         <a
                           href="/recomendador"
-                          onClick={(e) => {
-                            e.preventDefault()
-                            navigate('/recomendador')
-                            setCurrentView('recomendador')
-                          }}
+                          onClick={(e) =>
+                            handleSpaLinkClick(e, () => {
+                              navigate('/recomendador')
+                              setCurrentView('recomendador')
+                            })
+                          }
                           className="btn btn-outline-secondary btn-sm px-4 py-2 d-inline-flex align-items-center gap-2"
                         >
                           <Sparkles size={15} />

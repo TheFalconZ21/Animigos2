@@ -9,6 +9,7 @@ import {
 import { fetchCatalogMangas, getMangaDisplayTitle, type ApiMangaData } from '../services/mangaApi'
 import type { ApiAnimeData } from '../services/userListApi'
 import { resolveMediaUrl } from '../utils/mediaUrl'
+import { handleSpaLinkClick } from '../utils/navigation'
 import './navbar-search.css'
 
 interface NavbarSearchProps {
@@ -276,11 +277,15 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                         {animeResults.map((anime, idx) => {
                                             const isSelected = idx === selectedIndex
                                             return (
-                                                <button
+                                                <a
                                                     key={`anime-${anime.mal_id}`}
-                                                    type="button"
+                                                    href={`/anime/${anime.mal_id}`}
                                                     className={`navbar-search-item ${isSelected ? 'is-selected' : ''}`}
-                                                    onClick={() => handleSelectOption({ kind: 'anime', key: `anime-${anime.mal_id}`, data: anime })}
+                                                    onClick={(e) =>
+                                                        handleSpaLinkClick(e, () =>
+                                                            handleSelectOption({ kind: 'anime', key: `anime-${anime.mal_id}`, data: anime })
+                                                        )
+                                                    }
                                                     onMouseEnter={() => setSelectedIndex(idx)}
                                                 >
                                                     <img
@@ -302,7 +307,7 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                                             {anime.season_year ? <span>{anime.season_year}</span> : null}
                                                         </div>
                                                     </div>
-                                                </button>
+                                                </a>
                                             )
                                         })}
                                     </>
@@ -318,18 +323,22 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                             const isSelected = globalIdx === selectedIndex
                                             const isNovel = (manga.format || '').toUpperCase() === 'NOVEL'
                                             const displayTitle = getMangaDisplayTitle(manga)
+                                            const mangaTargetId = manga.anilist_id || manga.id || 0
+                                            const mangaHref = isNovel ? `/novela/${mangaTargetId}` : `/manga/${mangaTargetId}`
                                             return (
-                                                <button
+                                                <a
                                                     key={`manga-${manga.anilist_id || manga.id}`}
-                                                    type="button"
+                                                    href={mangaHref}
                                                     className={`navbar-search-item ${isSelected ? 'is-selected' : ''}`}
-                                                    onClick={() =>
-                                                        handleSelectOption({
-                                                            kind: 'manga',
-                                                            key: `manga-${manga.anilist_id || manga.id}`,
-                                                            data: manga,
-                                                            isNovel,
-                                                        })
+                                                    onClick={(e) =>
+                                                        handleSpaLinkClick(e, () =>
+                                                            handleSelectOption({
+                                                                kind: 'manga',
+                                                                key: `manga-${manga.anilist_id || manga.id}`,
+                                                                data: manga,
+                                                                isNovel,
+                                                            })
+                                                        )
                                                     }
                                                     onMouseEnter={() => setSelectedIndex(globalIdx)}
                                                 >
@@ -354,7 +363,7 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                                             {manga.start_year ? <span>{manga.start_year}</span> : null}
                                                         </div>
                                                     </div>
-                                                </button>
+                                                </a>
                                             )
                                         })}
                                     </>
@@ -369,12 +378,14 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                             const globalIdx = charOffset + idx
                                             const isSelected = globalIdx === selectedIndex
                                             return (
-                                                <button
+                                                <a
                                                     key={`char-${ch.id}`}
-                                                    type="button"
+                                                    href={`/personaje/${ch.id}`}
                                                     className={`navbar-search-item ${isSelected ? 'is-selected' : ''}`}
-                                                    onClick={() =>
-                                                        handleSelectOption({ kind: 'character', key: `char-${ch.id}`, data: ch })
+                                                    onClick={(e) =>
+                                                        handleSpaLinkClick(e, () =>
+                                                            handleSelectOption({ kind: 'character', key: `char-${ch.id}`, data: ch })
+                                                        )
                                                     }
                                                     onMouseEnter={() => setSelectedIndex(globalIdx)}
                                                 >
@@ -401,7 +412,7 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                                             )}
                                                         </div>
                                                     </div>
-                                                </button>
+                                                </a>
                                             )
                                         })}
                                     </>
@@ -416,12 +427,14 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                             const globalIdx = staffOffset + idx
                                             const isSelected = globalIdx === selectedIndex
                                             return (
-                                                <button
+                                                <a
                                                     key={`staff-${st.id}`}
-                                                    type="button"
+                                                    href={`/staff/${st.id}`}
                                                     className={`navbar-search-item ${isSelected ? 'is-selected' : ''}`}
-                                                    onClick={() =>
-                                                        handleSelectOption({ kind: 'staff', key: `staff-${st.id}`, data: st })
+                                                    onClick={(e) =>
+                                                        handleSpaLinkClick(e, () =>
+                                                            handleSelectOption({ kind: 'staff', key: `staff-${st.id}`, data: st })
+                                                        )
                                                     }
                                                     onMouseEnter={() => setSelectedIndex(globalIdx)}
                                                 >
@@ -445,7 +458,7 @@ export const NavbarSearch: React.FC<NavbarSearchProps> = ({
                                                             )}
                                                         </div>
                                                     </div>
-                                                </button>
+                                                </a>
                                             )
                                         })}
                                     </>

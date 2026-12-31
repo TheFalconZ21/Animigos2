@@ -3,6 +3,7 @@ import { agruparPorDia, type Emision } from '../../services/scheduleApi'
 import { DIAS_KANJI, dentroDe, horaLocal } from '../../shared/tiempo'
 import { alFallarPoster } from '../mi-lista/mi-lista-data'
 import { useAhora } from '../../hooks/useAhora'
+import { handleSpaLinkClick } from '../../utils/navigation'
 
 const MAXIMO = 4
 
@@ -25,7 +26,13 @@ export function HoyEnEmision({ emisiones, cargando, onVerSemana }: {
                 <h2 className="tb-lateral-titulo">
                     <span className="tb-kanji-hoy" lang="ja">{DIAS_KANJI[hoy.fecha.getDay()]}</span> {quedanHoy ? 'Hoy en emisión' : 'Mañana en emisión'}
                 </h2>
-                <button type="button" className="ml-link" onClick={onVerSemana}>Ver calendario</button>
+                <a
+                    href="/calendario"
+                    className="ml-link text-decoration-none"
+                    onClick={(e) => handleSpaLinkClick(e, onVerSemana)}
+                >
+                    Ver calendario
+                </a>
             </header>
 
             {cargando && <div className="tb-esqueleto" aria-label="Cargando horario" />}
@@ -48,9 +55,13 @@ export function HoyEnEmision({ emisiones, cargando, onVerSemana }: {
             </ul>
 
             {!cargando && hoy.emisiones.length > MAXIMO && (
-                <button type="button" className="ml-btn ml-btn-sm w-100 mt-2" onClick={onVerSemana}>
+                <a
+                    href="/calendario"
+                    className="ml-btn ml-btn-sm w-100 mt-2 text-decoration-none"
+                    onClick={(e) => handleSpaLinkClick(e, onVerSemana)}
+                >
                     <CalendarDays size={14} /> Ver los {hoy.emisiones.length} episodios de {quedanHoy ? 'hoy' : 'mañana'}
-                </button>
+                </a>
             )}
         </aside>
     )
