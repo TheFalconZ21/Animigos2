@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, type CSSProperties } from 'react'
+import { useMemo, useState, useEffect, useRef, type CSSProperties } from 'react'
 import { navigate } from '../../utils/navigation'
 import { ArrowLeft, ChevronDown, ChevronRight, Ellipsis, Eye, Folder, FolderPlus, Image as ImageIcon, Loader2, Lock, Pencil, Plus, Search, Send, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react'
 import {
@@ -319,6 +319,30 @@ export function MiLista({
         }
     }, [filas])
 
+    // Congela la nota usada para ordenar cuando el usuario edita la nota de un anime,
+    // evitando que la fila salte de posición mientras decide qué nota dejar.
+    // Se restablece al cambiar de orden/filtro o al recargar/volver a entrar a Mi Lista.
+    const frozenScoresRef = useRef<Map<number, number | null>>(new Map())
+
+    useEffect(() => {
+        frozenScoresRef.current.clear()
+    }, [orden, filtroEstado, filtros, busqueda, visitedUsername])
+
+    const handleActualizarFila = (fila: FilaLista, cambios: Partial<EntradaLista>) => {
+        if (isReadOnlyVisit) return
+        if (cambios.nota !== undefined && !frozenScoresRef.current.has(fila.malId)) {
+            frozenScoresRef.current.set(fila.malId, fila.nota)
+        }
+        actualizar(fila.malId, cambios)
+    }
+
+    const notaParaOrden = (f: FilaLista): number => {
+        const val = frozenScoresRef.current.has(f.malId)
+            ? frozenScoresRef.current.get(f.malId)
+            : f.nota
+        return val ?? -1
+    }
+
     // --- Filtrado y orden ---
     const visibles = useMemo(() => {
         const q = busqueda.trim().toLowerCase()
@@ -338,10 +362,9 @@ export function MiLista({
         })
 
         const posicion = new Map(filas.map((e, i) => [e.malId, i]))
-        const nota = (f: FilaLista) => f.nota ?? -1
         const comparar: Record<Orden, (a: FilaLista, b: FilaLista) => number> = {
-            'nota-desc': (a, b) => nota(b) - nota(a) || b.anime.score - a.anime.score,
-            'nota-asc': (a, b) => nota(a) - nota(b),
+            'nota-desc': (a, b) => notaParaOrden(b) - notaParaOrden(a) || b.anime.score - a.anime.score,
+            'nota-asc': (a, b) => notaParaOrden(a) - notaParaOrden(b),
             mal: (a, b) => b.anime.score - a.anime.score,
             titulo: (a, b) => a.anime.title.localeCompare(b.anime.title),
             anio: (a, b) => (b.anime.year ?? 0) - (a.anime.year ?? 0),
@@ -385,6 +408,7 @@ export function MiLista({
                   carpeta: Carpeta
                   filas: FilaLista[]
                   notaMedia: number | null
+                  notaMediaOrden: number | null
                   malMedia: number
                   anioMax: number
               }
@@ -409,6 +433,9 @@ export function MiLista({
             // Mostrar la carpeta si tiene animes coincidentes, o si está vacía y no hay filtros activos
             if (groupFilas.length > 0 || !hayFiltros) {
                 const notas = groupFilas.map((x) => x.nota)
+                const notasOrden = groupFilas.map((x) =>
+                    frozenScoresRef.current.has(x.malId) ? (frozenScoresRef.current.get(x.malId) ?? null) : x.nota
+                )
                 const malAvg =
                     groupFilas.length > 0
                         ? groupFilas.reduce((acc, x) => acc + (x.anime.score || 0), 0) / groupFilas.length
@@ -419,6 +446,7 @@ export function MiLista({
                     carpeta: c,
                     filas: groupFilas,
                     notaMedia: promedio(notas),
+                    notaMediaOrden: promedio(notasOrden),
                     malMedia: malAvg,
                     anioMax,
                 })
@@ -430,7 +458,7 @@ export function MiLista({
         }
 
         const getNota = (it: ItemLista) =>
-            it.tipo === 'carpeta' ? (it.notaMedia ?? -1) : (it.fila.nota ?? -1)
+            it.tipo === 'carpeta' ? (it.notaMediaOrden ?? -1) : notaParaOrden(it.fila)
         const getMal = (it: ItemLista) =>
             it.tipo === 'carpeta' ? it.malMedia : (it.fila.anime.score || 0)
         const getTitulo = (it: ItemLista) =>
@@ -800,10 +828,7 @@ export function MiLista({
                                             isSelected={selectedFilaId === fila.malId}
                                             onHover={(hovered) => setHoveredFila(hovered ? fila : null)}
                                             onSelect={() => setSelectedFilaId((prev) => (prev === fila.malId ? null : fila.malId))}
-                                            onActualizar={(cambios) => {
-                                                if (isReadOnlyVisit) return
-                                                actualizar(fila.malId, cambios)
-                                            }}
+                                            onActualizar={(cambios) => handleActualizarFila(fila, cambios)}
                                             onQuitar={() => {
                                                 if (isReadOnlyVisit) return
                                                 quitar(fila.malId)
@@ -985,10 +1010,7 @@ export function MiLista({
                                                             isSelected={selectedFilaId === fila.malId}
                                                             onHover={(hovered) => setHoveredFila(hovered ? fila : null)}
                                                             onSelect={() => setSelectedFilaId((prev) => (prev === fila.malId ? null : fila.malId))}
-                                                            onActualizar={(cambios) => {
-                                                                if (isReadOnlyVisit) return
-                                                                actualizar(fila.malId, cambios)
-                                                            }}
+                                                            onActualizar={(cambios) => handleActualizarFila(fila, cambios)}
                                                             onQuitar={() => {
                                                                 if (isReadOnlyVisit) return
                                                                 quitar(fila.malId)
