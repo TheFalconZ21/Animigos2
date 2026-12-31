@@ -1508,3 +1508,131 @@
     font-size: 0.73rem;
     color: #9393ad;
 }
+
+/* =========================================================================
+   CARRUSEL DE ANIMES POR TAG O CORRELACIÓN (RUEDA DE CORRELACIONES)
+   ========================================================================= */
+.rec-chord-carousel-panel {
+    overflow: hidden;
+}
+
+.rec-carousel-count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(255, 255, 255, 0.08);
+    color: #e4e4e7;
+}
+
+.rec-carousel-nav-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #d4d4d8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.rec-carousel-nav-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+}
+
+.rec-chord-carousel-track {
+    display: flex;
+    gap: 0.6rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding: 0.15rem 0.1rem 0.45rem;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.rec-chord-carousel-track::-webkit-scrollbar {
+    height: 5px;
+}
+
+.rec-chord-carousel-track::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+}
+
+.rec-chord-carousel-card {
+    flex: 0 0 92px;
+    width: 92px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.32rem;
+    scroll-snap-align: start;
+    color: #e4e4e7;
+    transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rec-chord-carousel-card:hover {
+    transform: translateY(-2px);
+    color: #ffffff;
+}
+
+.rec-chord-carousel-poster-wrap {
+    position: relative;
+    width: 92px;
+    aspect-ratio: 3 / 4.2;
+    border-radius: 8px;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.rec-chord-carousel-card:hover .rec-chord-carousel-poster-wrap {
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.rec-chord-carousel-poster {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.rec-chord-carousel-score {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(9, 9, 14, 0.86);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.rec-chord-carousel-title {
+    font-size: 0.69rem;
+    font-weight: 600;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
