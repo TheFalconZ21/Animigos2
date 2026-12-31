@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { navigate } from '../../utils/navigation'
+import { navigate, handleSpaLinkClick } from '../../utils/navigation'
 import { Compass, Ellipsis, Folder, FolderInput, Heart, MessageSquare, Send, Trash2, X, Play, ExternalLink } from 'lucide-react'
 import { ESTADOS, medioDe, type Carpeta, type EntradaLista, type EstadoLista, type FilaLista, alFallarPoster } from './mi-lista-data'
 import { Menu, SelloNota } from './piezas'
@@ -31,6 +31,7 @@ export function AnimeFila({
     onRecomendar,
 }: Props) {
     const { anime } = fila
+    const animeHref = `/anime/${fila.malId || anime.malId}`
     const { openAnimeLink, isEnabled: isLinksEnabled } = useAssociatedLinks()
     const [editandoComentario, setEditandoComentario] = useState(false)
     const [textoComentario, setTextoComentario] = useState(fila.comentario || '')
@@ -89,14 +90,19 @@ export function AnimeFila({
         >
             <span className="ml-posicion">{String(posicion).padStart(2, '0')}</span>
 
-            <button type="button" className="ml-poster-btn" onClick={onVerDetalle} aria-label={`Ver detalle de ${anime.title}`}>
+            <a
+                href={animeHref}
+                className="ml-poster-btn text-decoration-none d-block"
+                onClick={(e) => handleSpaLinkClick(e, onVerDetalle)}
+                aria-label={`Ver ficha de ${anime.title}`}
+            >
                 <img className="ml-poster" src={anime.imageUrl} alt="" loading="lazy" onError={alFallarPoster} />
                 {fila.favorito && (
                     <span className="ml-marcapaginas" title="Favorito">
                         <Heart size={10} fill="currentColor" />
                     </span>
                 )}
-            </button>
+            </a>
 
             <div className="ml-fila-info" style={{ minWidth: 0 }}>
                 <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
@@ -139,9 +145,13 @@ export function AnimeFila({
                     )}
                 </div>
 
-                <button type="button" className="ml-fila-titulo" onClick={onVerDetalle}>
+                <a
+                    href={animeHref}
+                    className="ml-fila-titulo text-decoration-none d-inline-block"
+                    onClick={(e) => handleSpaLinkClick(e, onVerDetalle)}
+                >
                     {anime.title}
-                </button>
+                </a>
 
                 <div className="ml-meta">
                     <span>{medioDe(anime)}</span>
@@ -232,16 +242,18 @@ export function AnimeFila({
                         <button type="button" className="ml-menu-item" onClick={() => { onRecomendar(); cerrar() }}>
                             <Send size={15} /> Recomendar a un amigo
                         </button>
-                        <button
-                            type="button"
-                            className="ml-menu-item"
-                            onClick={() => {
-                                navigate(`/anime/${fila.malId || anime.malId}`)
-                                cerrar()
-                            }}
+                        <a
+                            href={animeHref}
+                            className="ml-menu-item text-decoration-none"
+                            onClick={(e) =>
+                                handleSpaLinkClick(e, () => {
+                                    navigate(animeHref)
+                                    cerrar()
+                                })
+                            }
                         >
                             <Compass size={15} /> Ficha del anime
-                        </button>
+                        </a>
                         {isLinksEnabled && (
                             <button
                                 type="button"

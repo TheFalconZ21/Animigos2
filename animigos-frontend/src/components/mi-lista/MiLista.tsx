@@ -19,7 +19,6 @@ import { useAuth } from '../../context/AuthContext'
 import { useMyList } from '../../hooks/useMyList'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import { AnimeFila } from './AnimeFila'
-import { AnimeDetalleDialog } from './AnimeDetalleDialog'
 import { RecomendarDialog, type Paquete } from './RecomendarDialog'
 import { AgregarDialog } from './AgregarDialog'
 import { ImportarMalXmlDialog } from './ImportarMalXmlDialog'
@@ -161,11 +160,19 @@ export function MiLista({
     const { acento, generoDominante } = useThemeAccent()
 
     // --- Diálogos ---
-    const [detalleId, setDetalleId] = useState<number | null>(null)
     const [paquete, setPaquete] = useState<Paquete | null>(null)
     const [agregarAbierto, setAgregarAbierto] = useState(false)
     const [importarAbierto, setImportarAbierto] = useState(false)
     const [lateralesAbierto, setLateralesAbierto] = useState(false)
+
+    const abrirFichaAnime = (malId: number) => {
+        if (onOpenAnimeDetail) {
+            onOpenAnimeDetail(malId)
+        } else {
+            navigate(`/anime/${malId}`)
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
 
     // --- Configuración de banners laterales personalizables (IMG / GIF) ---
     const [lateralConfig, setLateralConfig] = useState<MiListaLateralConfig>(DEFAULT_MILISTA_LATERAL_CONFIG)
@@ -236,11 +243,8 @@ export function MiLista({
         if (selectedFilaId) {
             return filas.find((f) => f.malId === selectedFilaId) ?? null
         }
-        if (detalleId) {
-            return filas.find((f) => f.malId === detalleId) ?? null
-        }
         return null
-    }, [hoveredFila, selectedFilaId, detalleId, filas])
+    }, [hoveredFila, selectedFilaId, filas])
 
     const handleAgregarAnime = async (nuevaEntrada: EntradaLista, animeData?: ApiAnimeData) => {
         if (isReadOnlyVisit) return
@@ -462,7 +466,6 @@ export function MiLista({
         })
     }
 
-    const filaDetalle = filas.find((f) => f.malId === detalleId) ?? null
 
     return (
         <section className="ml-root ml-seccion-lista flex-grow-1" style={{ '--ml-acento': acento } as CSSProperties}>
@@ -805,7 +808,7 @@ export function MiLista({
                                                 if (isReadOnlyVisit) return
                                                 quitar(fila.malId)
                                             }}
-                                            onVerDetalle={() => setDetalleId(fila.malId)}
+                                            onVerDetalle={() => abrirFichaAnime(fila.malId)}
                                             onRecomendar={() => recomendarUno(fila)}
                                         />
                                     )
@@ -990,7 +993,7 @@ export function MiLista({
                                                                 if (isReadOnlyVisit) return
                                                                 quitar(fila.malId)
                                                             }}
-                                                            onVerDetalle={() => setDetalleId(fila.malId)}
+                                                            onVerDetalle={() => abrirFichaAnime(fila.malId)}
                                                             onRecomendar={() => recomendarUno(fila)}
                                                         />
                                                     ))
@@ -1027,32 +1030,6 @@ export function MiLista({
             </div>
 
             {/* ---------- Diálogos ---------- */}
-            <AnimeDetalleDialog
-                fila={filaDetalle}
-                onCerrar={() => setDetalleId(null)}
-                onActualizar={(cambios) => {
-                    if (isReadOnlyVisit) return
-                    if (detalleId !== null) actualizar(detalleId, cambios)
-                }}
-                onRecomendar={() => {
-                    if (!filaDetalle) return
-                    setDetalleId(null)
-                    recomendarUno(filaDetalle)
-                }}
-                onEliminar={() => {
-                    if (isReadOnlyVisit || detalleId === null) return
-                    ownQuitar(detalleId)
-                    setDetalleId(null)
-                }}
-                onVerFichaCompleta={(malId) => {
-                    setDetalleId(null)
-                    if (onOpenAnimeDetail) {
-                        onOpenAnimeDetail(malId)
-                    } else {
-                        navigate(`/anime/${malId}`)
-                    }
-                }}
-            />
             <RecomendarDialog paquete={paquete} carpetas={carpetas} onCerrar={() => setPaquete(null)} />
             {!isReadOnlyVisit && (
                 <>
