@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
-import { navigate } from '../../utils/navigation'
+import { navigate, handleSpaLinkClick } from '../../utils/navigation'
 import {
     Sparkles,
     RotateCcw,
@@ -453,20 +453,19 @@ export const RecomendadorView: React.FC = () => {
 
     const renderAnimeCard = (rec: CalibratedRecommendation, index: number) => {
         const inList = myListIds.has(rec.anime_id) || justAddedIds.includes(rec.anime_id)
+        const animeHref = `/anime/${rec.anime_id}`
         const openDetail = () => {
             setSelectedProfileMalId(rec.anime_id)
-            navigate(`/anime/${rec.anime_id}`)
+            navigate(animeHref)
             window.scrollTo({ top: 0, behavior: 'smooth' })
         }
 
         return (
             <article key={rec.anime_id} className="rec-anime-card">
-                <div
-                    className="rec-anime-poster-wrap rec-card-clickable"
-                    onClick={openDetail}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === 'Enter' && openDetail()}
+                <a
+                    href={animeHref}
+                    className="rec-anime-poster-wrap rec-card-clickable text-decoration-none d-block"
+                    onClick={(e) => handleSpaLinkClick(e, openDetail)}
                     title={`Ver información detallada de ${rec.anime_title}`}
                 >
                     <img
@@ -494,7 +493,7 @@ export const RecomendadorView: React.FC = () => {
                         <Info size={18} />
                         <span>Ver detalles</span>
                     </div>
-                </div>
+                </a>
 
                 <div className="rec-anime-body">
                     <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
@@ -507,15 +506,15 @@ export const RecomendadorView: React.FC = () => {
                         </span>
                     </div>
 
-                    <h3
-                        className="rec-anime-title rec-clickable-title"
-                        title={`Ver detalles de ${rec.anime_title}`}
-                        onClick={openDetail}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => e.key === 'Enter' && openDetail()}
-                    >
-                        {rec.anime_title}
+                    <h3 className="rec-anime-title rec-clickable-title">
+                        <a
+                            href={animeHref}
+                            className="text-decoration-none text-reset d-block"
+                            title={`Ver detalles de ${rec.anime_title}`}
+                            onClick={(e) => handleSpaLinkClick(e, openDetail)}
+                        >
+                            {rec.anime_title}
+                        </a>
                     </h3>
 
                     <div className="rec-anime-meta mb-2">
@@ -527,14 +526,15 @@ export const RecomendadorView: React.FC = () => {
                         )}
                     </div>
 
-                    <div
-                        className="rec-match-reason-box mb-2"
-                        onClick={openDetail}
+                    <a
+                        href={animeHref}
+                        className="rec-match-reason-box mb-2 text-decoration-none d-block"
+                        onClick={(e) => handleSpaLinkClick(e, openDetail)}
                         style={{ cursor: 'pointer' }}
                         title="Ver detalles"
                     >
                         <span>{rec.match_reason}</span>
-                    </div>
+                    </a>
 
                     <div className="rec-tags-wrap mb-3">
                         {rec.genres.slice(0, 2).map((g) => (

@@ -30,6 +30,7 @@ import { useAuth } from '../../context/AuthContext'
 import { getStorageTasteKey } from '../../hooks/useRecommender'
 import type { TasteTestAnswers, TmdbMovie } from '../perfil/perfil-types'
 import { ProfesorDoki, type DokiExpression } from '../doki/ProfesorDoki'
+import { handleSpaLinkClick } from '../../utils/navigation'
 import '../recomendador/recomendador.css'
 
 interface MangaRecomendadorViewProps {
@@ -103,14 +104,30 @@ export const MangaRecomendadorView: React.FC<MangaRecomendadorViewProps> = ({
         }
     }, [user?.id])
 
-    const [formato, setFormato] = useState('ALL')
-    const [selectedGenres, setSelectedGenres] = useState<string[]>([])
-    const [selectedTropes, setSelectedTropes] = useState<string[]>([])
-    const [statusPref, setStatusPref] = useState('')
-    const [popularityLevel, setPopularityLevel] = useState<number>(50)
-    const [sliderPop, setSliderPop] = useState<number>(50)
-    const [excludeSequelsAndSpinoffs, setExcludeSequelsAndSpinoffs] = useState<boolean>(true)
-    const [referenceWork, setReferenceWork] = useState<MangaReferenceWorkQuery | null>(null)
+    const sessionStateKey = `animigos_manga_rec_session_${mode}`
+
+    const readSavedMangaRecState = () => {
+        if (typeof window === 'undefined') return null
+        try {
+            const raw = sessionStorage.getItem(sessionStateKey)
+            return raw ? JSON.parse(raw) : null
+        } catch {
+            return null
+        }
+    }
+
+    const [formato, setFormato] = useState<string>(() => readSavedMangaRecState()?.formato ?? 'ALL')
+    const [selectedGenres, setSelectedGenres] = useState<string[]>(() => readSavedMangaRecState()?.selectedGenres ?? [])
+    const [selectedTropes, setSelectedTropes] = useState<string[]>(() => readSavedMangaRecState()?.selectedTropes ?? [])
+    const [statusPref, setStatusPref] = useState<string>(() => readSavedMangaRecState()?.statusPref ?? '')
+    const [popularityLevel, setPopularityLevel] = useState<number>(() => readSavedMangaRecState()?.popularityLevel ?? 50)
+    const [sliderPop, setSliderPop] = useState<number>(() => readSavedMangaRecState()?.popularityLevel ?? 50)
+    const [excludeSequelsAndSpinoffs, setExcludeSequelsAndSpinoffs] = useState<boolean>(
+        () => readSavedMangaRecState()?.excludeSequelsAndSpinoffs ?? true
+    )
+    const [referenceWork, setReferenceWork] = useState<MangaReferenceWorkQuery | null>(
+        () => readSavedMangaRecState()?.referenceWork ?? null
+    )
     const [refSearchQuery, setRefSearchQuery] = useState('')
     const [refMovieResults, setRefMovieResults] = useState<TmdbMovie[]>([])
     const [refAnimeResults, setRefAnimeResults] = useState<CalibrateAnimeCandidate[]>([])
@@ -118,9 +135,9 @@ export const MangaRecomendadorView: React.FC<MangaRecomendadorViewProps> = ({
     const [isSearchingRef, setIsSearchingRef] = useState(false)
 
     const [expandedFilter, setExpandedFilter] = useState<'format' | 'genre' | 'trope' | 'status' | null>(null)
-    const [results, setResults] = useState<MangaRecommendationItem[]>([])
+    const [results, setResults] = useState<MangaRecommendationItem[]>(() => readSavedMangaRecState()?.results ?? [])
     const [loading, setLoading] = useState(false)
-    const [offset, setOffset] = useState(0)
+    const [offset, setOffset] = useState<number>(() => readSavedMangaRecState()?.offset ?? 0)
     const [addedIds, setAddedIds] = useState<number[]>([])
 
     const toggleItem = (arr: string[], val: string, setter: (v: string[]) => void) => {
@@ -175,6 +192,55 @@ export const MangaRecomendadorView: React.FC<MangaRecomendadorViewProps> = ({
     }
 
     useEffect(() => {
+        try {
+            sessionStorage.setItem(
+                sessionStateKey,
+                JSON.stringify({
+                    formato,
+                    selectedGenres,
+                    selectedTropes,
+                    statusPref,
+                    popularityLevel,
+                    excludeSequelsAndSpinoffs,
+                    referenceWork,
+                    results,
+                    offset,
+                })
+            )
+        } catch {
+            // ignore
+        }
+    }, [
+        sessionStateKey,
+        formato,
+        selectedGenres,
+        selectedTropes,
+        statusPref,
+        popularityLevel,
+        excludeSequelsAndSpinoffs,
+        referenceWork,
+        results,
+        offset,
+    ])
+
+    useEffect(() => {
+        const saved = readSavedMangaRecState()
+        if (saved && Array.isArray(saved.results) && saved.results.length > 0) {
+            setFormato(saved.formato ?? 'ALL')
+            setSelectedGenres(saved.selectedGenres ?? [])
+            setSelectedTropes(saved.selectedTropes ?? [])
+            setStatusPref(saved.statusPref ?? '')
+            setPopularityLevel(saved.popularityLevel ?? 50)
+            setSliderPop(saved.popularityLevel ?? 50)
+            setExcludeSequelsAndSpinoffs(saved.excludeSequelsAndSpinoffs ?? true)
+            setReferenceWork(saved.referenceWork ?? null)
+            setResults(saved.results)
+            setOffset(saved.offset ?? 0)
+            setRefSearchQuery('')
+            setExpandedFilter(null)
+            return
+        }
+
         setFormato('ALL')
         setSelectedGenres([])
         setSelectedTropes([])
@@ -1054,18 +1120,17 @@ export const MangaRecomendadorView: React.FC<MangaRecomendadorViewProps> = ({
                         <div className="rec-five-grid">
                             {visibleFive.map((m, index) => {
                                 const keyId = m.id || m.anilist_id || index
+                                const targetId = m.anilist_id || m.id || 0
+                                const itemHref = isNovel ? `/novela/${targetId}` : `/manga/${targetId}`
                                 const inList = addedIds.includes(keyId)
-                                const openDetail = () =>
-                                    onOpenMangaDetail(m.anilist_id || m.id || 0)
+                                const openDetail = () => onOpenMangaDetail(targetId)
 
                                 return (
                                     <article key={keyId} className="rec-anime-card">
-                                        <div
-                                            className="rec-anime-poster-wrap rec-card-clickable"
-                                            onClick={openDetail}
-                                            role="button"
-                                            tabIndex={0}
-                                            onKeyDown={(e) => e.key === 'Enter' && openDetail()}
+                                        <a
+                                            href={itemHref}
+                                            className="rec-anime-poster-wrap rec-card-clickable text-decoration-none d-block"
+                                            onClick={(e) => handleSpaLinkClick(e, openDetail)}
                                             title={`Ver detalles de ${m.title}`}
                                         >
                                             <img
@@ -1088,7 +1153,7 @@ export const MangaRecomendadorView: React.FC<MangaRecomendadorViewProps> = ({
                                                 <Info size={18} />
                                                 <span>Ver detalles</span>
                                             </div>
-                                        </div>
+                                        </a>
 
                                         <div className="rec-anime-body">
                                             <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
@@ -1103,15 +1168,15 @@ export const MangaRecomendadorView: React.FC<MangaRecomendadorViewProps> = ({
                                                 )}
                                             </div>
 
-                                            <h3
-                                                className="rec-anime-title rec-clickable-title"
-                                                title={`Ver detalles de ${m.title}`}
-                                                onClick={openDetail}
-                                                role="button"
-                                                tabIndex={0}
-                                                onKeyDown={(e) => e.key === 'Enter' && openDetail()}
-                                            >
-                                                {m.title}
+                                            <h3 className="rec-anime-title rec-clickable-title">
+                                                <a
+                                                    href={itemHref}
+                                                    className="text-decoration-none text-reset d-block"
+                                                    title={`Ver detalles de ${m.title}`}
+                                                    onClick={(e) => handleSpaLinkClick(e, openDetail)}
+                                                >
+                                                    {m.title}
+                                                </a>
                                             </h3>
 
                                             <div className="rec-anime-meta mb-2">
@@ -1125,14 +1190,15 @@ export const MangaRecomendadorView: React.FC<MangaRecomendadorViewProps> = ({
                                             </div>
 
                                             {m.match_reasons?.[0] && (
-                                                <div
-                                                    className="rec-match-reason-box mb-2"
-                                                    onClick={openDetail}
+                                                <a
+                                                    href={itemHref}
+                                                    className="rec-match-reason-box mb-2 text-decoration-none d-block"
+                                                    onClick={(e) => handleSpaLinkClick(e, openDetail)}
                                                     style={{ cursor: 'pointer' }}
                                                     title="Ver detalles"
                                                 >
                                                     <span>{m.match_reasons[0]}</span>
-                                                </div>
+                                                </a>
                                             )}
 
                                             <div className="rec-tags-wrap mb-3">

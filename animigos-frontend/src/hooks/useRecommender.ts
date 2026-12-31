@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { getAuthHeaders } from '../services/authApi'
 import {
@@ -27,9 +27,41 @@ const DEFAULT_TASTE_ANSWERS: TasteTestAnswers = {
     calibratedPercentage: 0,
 }
 
+const getSessionRecStateKey = (userId?: number | string) =>
+    `animigos_recommender_session_${userId ?? 'guest'}`
+
+interface PersistedRecommenderState {
+    preferredFormat: string
+    preferredGenre: string
+    preferredYearMin: number | null
+    preferredYearMax: number | null
+    popularityLevel: number
+    excludeSequelsAndSpinoffs: boolean
+    referenceWork: ReferenceWorkQuery | null
+    excludedBatchIds: number[]
+    recommendations: CalibratedRecommendation[]
+}
+
+function readPersistedRecState(userId?: number | string): PersistedRecommenderState | null {
+    if (typeof window === 'undefined') return null
+    try {
+        const raw = sessionStorage.getItem(getSessionRecStateKey(userId))
+        if (!raw) return null
+        return JSON.parse(raw) as PersistedRecommenderState
+    } catch {
+        return null
+    }
+}
+
 export function useRecommender() {
     const { user } = useAuth()
     const uid = user?.id ?? 'guest'
+
+    const initialPersistedRef = useRef<PersistedRecommenderState | null | undefined>(undefined)
+    if (initialPersistedRef.current === undefined) {
+        initialPersistedRef.current = readPersistedRecState(uid)
+    }
+    const persisted = initialPersistedRef.current
 
     const [tasteAnswers, setTasteAnswers] = useState<TasteTestAnswers>(() => {
         try {
@@ -43,18 +75,23 @@ export function useRecommender() {
         return DEFAULT_TASTE_ANSWERS
     })
 
-    const [preferredFormat, setPreferredFormat] = useState<string>('sorprendeme')
-    const [preferredGenre, setPreferredGenre] = useState<string>('sorprendeme')
-    const [preferredYearMin, setPreferredYearMin] = useState<number | null>(null)
-    const [preferredYearMax, setPreferredYearMax] = useState<number | null>(null)
-    const [popularityLevel, setPopularityLevel] = useState<number>(50)
-    const [excludeSequelsAndSpinoffs, setExcludeSequelsAndSpinoffs] = useState<boolean>(true)
-    const [referenceWork, setReferenceWork] = useState<ReferenceWorkQuery | null>(null)
-    const [excludedBatchIds, setExcludedBatchIds] = useState<number[]>([])
+    const [preferredFormat, setPreferredFormat] = useState<string>(persisted?.preferredFormat ?? 'sorprendeme')
+    const [preferredGenre, setPreferredGenre] = useState<string>(persisted?.preferredGenre ?? 'sorprendeme')
+    const [preferredYearMin, setPreferredYearMin] = useState<number | null>(persisted?.preferredYearMin ?? null)
+    const [preferredYearMax, setPreferredYearMax] = useState<number | null>(persisted?.preferredYearMax ?? null)
+    const [popularityLevel, setPopularityLevel] = useState<number>(persisted?.popularityLevel ?? 50)
+    const [excludeSequelsAndSpinoffs, setExcludeSequelsAndSpinoffs] = useState<boolean>(
+        persisted?.excludeSequelsAndSpinoffs ?? true
+    )
+    const [referenceWork, setReferenceWork] = useState<ReferenceWorkQuery | null>(persisted?.referenceWork ?? null)
+    const [excludedBatchIds, setExcludedBatchIds] = useState<number[]>(persisted?.excludedBatchIds ?? [])
 
     // Resultados de la sección superior (búsqueda por referencia + preferencias + perfil)
-    const [recommendations, setRecommendations] = useState<CalibratedRecommendation[]>([])
+    const [recommendations, setRecommendations] = useState<CalibratedRecommendation[]>(
+        persisted?.recommendations ?? []
+    )
     const [isLoadingRecs, setIsLoadingRecs] = useState<boolean>(false)
+    const skipFirstAutoFetchRef = useRef<boolean>(Boolean(persisted?.recommendations?.length))
 
     // Resultados de la sección inferior Estilo Netflix (basado en películas/series favoritas del usuario)
     const [selectedNetflixMovieIndex, setSelectedNetflixMovieIndex] = useState<number>(-1)
@@ -227,9 +264,45 @@ export function useRecommender() {
         [tasteAnswers]
     )
 
+    // Persistir filtros, barra de popularidad, página/lote actual y resultados en sessionStorage
+    // para conservar el estado exacto al retroceder con el botón Atrás del navegador
+    useEffect(() => {
+        try {
+            const snapshot: PersistedRecommenderState = {
+                preferredFormat,
+                preferredGenre,
+                preferredYearMin,
+                preferredYearMax,
+                popularityLevel,
+                excludeSequelsAndSpinoffs,
+                referenceWork,
+                excludedBatchIds,
+                recommendations,
+            }
+            sessionStorage.setItem(getSessionRecStateKey(uid), JSON.stringify(snapshot))
+        } catch {
+            // ignore storage errors
+        }
+    }, [
+        uid,
+        preferredFormat,
+        preferredGenre,
+        preferredYearMin,
+        preferredYearMax,
+        popularityLevel,
+        excludeSequelsAndSpinoffs,
+        referenceWork,
+        excludedBatchIds,
+        recommendations,
+    ])
+
     useEffect(() => {
         if (!isCalibrated) {
             setRecommendations([])
+            return
+        }
+        if (skipFirstAutoFetchRef.current) {
+            skipFirstAutoFetchRef.current = false
             return
         }
         loadRecommendations(
