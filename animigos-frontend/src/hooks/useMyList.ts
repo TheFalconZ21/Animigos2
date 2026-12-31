@@ -26,6 +26,8 @@ import {
     enqueueEntryUpdate,
     cancelPendingEntryUpdate,
     hasPendingEntryUpdates,
+    promoteTempEntryId,
+    isTempEntryId,
 } from '../utils/entryUpdateQueue'
 import {
     apiEntryToFila,
@@ -77,12 +79,13 @@ export function useMyList() {
         return Array.from(set)
     }, [serverTags, tagsLocales])
 
-    // 2. Mutación: Agregar Anime (con Actualización Optimista)
+    // 2. Mutación: Agregar Anime (con Actualización Optimista y promoción segura de ID temporal)
     const addMutation = useMutation({
         mutationFn: (payload: AddAnimePayload) => addAnimeToMyList(payload),
         onMutate: async (newPayload: AddAnimePayload) => {
-            await queryClient.cancelQueries({ queryKey })
+            void queryClient.cancelQueries({ queryKey })
             const previousData = queryClient.getQueryData<MyListApiResponse>(queryKey)
+            const tempId = `temp-${newPayload.mal_id}-${Date.now()}`
 
             if (previousData) {
                 // Inserción preliminar optimista
@@ -90,7 +93,7 @@ export function useMyList() {
                     ...previousData,
                     entries: [
                         {
-                            id: `temp-${Date.now()}`,
+                            id: tempId,
                             mal_id: newPayload.mal_id,
                             status: newPayload.status ?? 'pendiente',
                             score: newPayload.score ?? null,
@@ -115,16 +118,63 @@ export function useMyList() {
                 })
             }
 
-            return { previousData }
+            return { previousData, tempId }
         },
-        onError: (_err, _vars, context) => {
-            if (context?.previousData) {
+        onSuccess: (createdEntry, _vars, context) => {
+            const tempId = context?.tempId
+            // Reemplazar el ID temporal por el ID real en caché conservando cualquier edición
+            // optimista que el usuario haya hecho mientras se creaba la entrada
+            queryClient.setQueryData<MyListApiResponse>(queryKey, (current) => {
+                if (!current) return current
+                const existingTemp = tempId
+                    ? current.entries.find((e) => e.id === tempId)
+                    : current.entries.find((e) => Number(e.mal_id) === Number(createdEntry.mal_id))
+
+                const mergedEntry: ApiUserListEntry = existingTemp
+                    ? {
+                          ...createdEntry,
+                          id: createdEntry.id,
+                          status: existingTemp.status,
+                          score: existingTemp.score,
+                          episodes_watched: existingTemp.episodes_watched,
+                          is_favorite: existingTemp.is_favorite,
+                          folder_id: existingTemp.folder_id,
+                          tags: existingTemp.tags,
+                          notes: existingTemp.notes,
+                      }
+                    : createdEntry
+
+                const filtered = current.entries.filter(
+                    (e) =>
+                        e.id !== tempId &&
+                        e.id !== createdEntry.id &&
+                        Number(e.mal_id) !== Number(createdEntry.mal_id)
+                )
+                return {
+                    ...current,
+                    entries: [mergedEntry, ...filtered],
+                }
+            })
+
+            // Promover cualquier PATCH encolado bajo `tempId` al ID real del servidor
+            if (tempId) {
+                promoteTempEntryId(tempId, createdEntry.id)
+            }
+        },
+        onError: (err, _vars, context) => {
+            if (context?.tempId) {
+                cancelPendingEntryUpdate(context.tempId, err)
+            }
+            if (context?.previousData && !hasPendingEntryUpdates()) {
                 queryClient.setQueryData(queryKey, context.previousData)
             }
         },
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey })
-            queryClient.invalidateQueries({ queryKey: ['user-agenda'] })
+            // No invalidar si el usuario ya encoló cambios (ej. cambió el estado justo tras añadir)
+            if (!hasPendingEntryUpdates()) {
+                queryClient.invalidateQueries({ queryKey })
+                queryClient.invalidateQueries({ queryKey: ['user-agenda'] })
+            }
         },
     })
 
@@ -252,9 +302,11 @@ export function useMyList() {
     }
 
     const quitar = async (malId: number) => {
-        const fila = filas.find((f) => Number(f.malId) === Number(malId))
-        if (!fila) return
-        await deleteMutation.mutateAsync(fila.id)
+        const cached = queryClient.getQueryData<MyListApiResponse>(queryKey)
+        const cachedEntry = cached?.entries.find((e) => Number(e.mal_id) === Number(malId))
+        const entryId = cachedEntry?.id ?? filas.find((f) => Number(f.malId) === Number(malId))?.id
+        if (!entryId || isTempEntryId(entryId)) return
+        await deleteMutation.mutateAsync(entryId)
     }
 
     const agregarAnime = async (nuevaEntrada: EntradaLista, animeData?: ApiAnimeData) => {

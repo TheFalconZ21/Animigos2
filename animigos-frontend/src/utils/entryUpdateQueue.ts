@@ -24,6 +24,10 @@ const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const inFlightEntries = new Set<string>()
 const settledCallbacks = new Set<() => void>()
 
+export function isTempEntryId(entryId: string): boolean {
+    return entryId.startsWith('temp-')
+}
+
 export function hasPendingEntryUpdates(): boolean {
     return pendingPayloads.size > 0 || debounceTimers.size > 0 || inFlightEntries.size > 0
 }
@@ -97,6 +101,12 @@ export function enqueueEntryUpdate(
         list.push({ resolve, reject })
         pendingResolvers.set(entryId, list)
 
+        // Si el entryId todavía es temporal (el POST de creación aún no termina),
+        // retenemos el payload fusionado hasta que promoteTempEntryId() entregue el ID real.
+        if (isTempEntryId(entryId)) {
+            return
+        }
+
         // Si ya hay un PATCH en vuelo para este entryId, flushEntry lo recogerá al terminar
         if (inFlightEntries.has(entryId)) {
             return
@@ -117,14 +127,57 @@ export function enqueueEntryUpdate(
 }
 
 /**
+ * Promueve cualquier cambio encolado bajo un ID temporal (`temp-...`) al ID real
+ * devuelto por el backend tras crear la entrada, y dispara su envío de inmediato.
+ */
+export function promoteTempEntryId(tempId: string, realId: string): void {
+    const tempPayload = pendingPayloads.get(tempId)
+    const tempResolvers = pendingResolvers.get(tempId)
+    const tempTimer = debounceTimers.get(tempId)
+    if (tempTimer) {
+        clearTimeout(tempTimer)
+        debounceTimers.delete(tempId)
+    }
+
+    pendingPayloads.delete(tempId)
+    pendingResolvers.delete(tempId)
+
+    if (!tempPayload) {
+        notifyIfAllSettled()
+        return
+    }
+
+    const existingRealPayload = pendingPayloads.get(realId) || {}
+    pendingPayloads.set(realId, { ...existingRealPayload, ...tempPayload })
+
+    if (tempResolvers && tempResolvers.length > 0) {
+        const existingResolvers = pendingResolvers.get(realId) ?? []
+        pendingResolvers.set(realId, [...existingResolvers, ...tempResolvers])
+    }
+
+    if (!inFlightEntries.has(realId)) {
+        const existingRealTimer = debounceTimers.get(realId)
+        if (existingRealTimer) {
+            clearTimeout(existingRealTimer)
+            debounceTimers.delete(realId)
+        }
+        void flushEntry(realId)
+    }
+}
+
+/**
  * Cancela cualquier actualización pendiente para un entryId (útil antes de eliminar la entrada).
  */
-export function cancelPendingEntryUpdate(entryId: string): void {
+export function cancelPendingEntryUpdate(entryId: string, error?: unknown): void {
     const existingTimer = debounceTimers.get(entryId)
     if (existingTimer) {
         clearTimeout(existingTimer)
         debounceTimers.delete(entryId)
     }
+    const resolvers = pendingResolvers.get(entryId)
     pendingPayloads.delete(entryId)
     pendingResolvers.delete(entryId)
+    if (resolvers && error !== undefined) {
+        for (const r of resolvers) r.reject(error)
+    }
 }
