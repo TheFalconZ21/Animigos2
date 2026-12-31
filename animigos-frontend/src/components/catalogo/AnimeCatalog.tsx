@@ -28,7 +28,8 @@ import { useMyList } from '../../hooks/useMyList'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import { useAuth } from '../../context/AuthContext'
 import { useAssociatedLinks } from '../../hooks/useAssociatedLinks'
-import type { ApiAnimeData } from '../../services/userListApi'
+import type { ApiAnimeData, EstadoLista } from '../../services/userListApi'
+import { ESCALA_NOTAS } from '../mi-lista/mi-lista-data'
 import { AnimeProfileView } from './AnimeProfileView'
 import './catalogo.css'
 
@@ -183,10 +184,37 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
     initialOrdering = null,
 }) => {
     const { isAuthenticated } = useAuth()
-    const { filas, agregarAnime } = useMyList()
+    const { filas, agregarAnime, actualizar, quitar } = useMyList()
     const { acento } = useThemeAccent()
     const { openAnimeLink, isEnabled: isLinksEnabled } = useAssociatedLinks()
+    const myListMap = useMemo(() => new Map(filas.map((f) => [f.malId, f])), [filas])
     const myListIds = useMemo(() => new Set(filas.map((f) => f.malId)), [filas])
+
+    // --- Menú rápido inline sobre la tarjeta (Estado + Episodios + Nota) ---
+    const [quickMenuAnimeId, setQuickMenuAnimeId] = useState<number | null>(null)
+    const [quickStatus, setQuickStatus] = useState<EstadoLista>('pendiente')
+    const [quickEp, setQuickEp] = useState<string>('0')
+    const [quickScore, setQuickScore] = useState<string>('')
+    const [quickSaving, setQuickSaving] = useState<boolean>(false)
+    const quickMenuCardRef = useRef<HTMLElement | null>(null)
+
+    useEffect(() => {
+        if (quickMenuAnimeId === null) return
+        const handleOutside = (ev: MouseEvent) => {
+            if (quickMenuCardRef.current && !quickMenuCardRef.current.contains(ev.target as Node)) {
+                setQuickMenuAnimeId(null)
+            }
+        }
+        const handleKey = (ev: KeyboardEvent) => {
+            if (ev.key === 'Escape') setQuickMenuAnimeId(null)
+        }
+        document.addEventListener('mousedown', handleOutside)
+        document.addEventListener('keydown', handleKey)
+        return () => {
+            document.removeEventListener('mousedown', handleOutside)
+            document.removeEventListener('keydown', handleKey)
+        }
+    }, [quickMenuAnimeId])
 
     // --- Vista Perfil de Anime ---
     const [activeProfileMalId, setActiveProfileMalId] = useState<number | null>(initialAnimeId)
@@ -568,38 +596,93 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         navigate(`/catalogo/${targetPage}`)
     }
 
-    const handleQuickAdd = async (anime: ApiAnimeData, e?: React.MouseEvent) => {
+    const handleOpenQuickMenu = (anime: ApiAnimeData, e?: React.MouseEvent) => {
         if (e) e.stopPropagation()
         if (!isAuthenticated) {
             const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
             dialog?.showModal()
             return
         }
-        if (myListIds.has(anime.mal_id)) return
+        if (quickMenuAnimeId === anime.mal_id) {
+            setQuickMenuAnimeId(null)
+            return
+        }
+        const existing = myListMap.get(anime.mal_id)
+        if (existing) {
+            setQuickStatus(existing.estado)
+            setQuickEp(String(existing.episodiosVistos ?? 0))
+            setQuickScore(existing.nota !== null && existing.nota !== undefined ? String(existing.nota) : '')
+        } else {
+            const defaultStatus: EstadoLista =
+                anime.status === 'NOT_YET_RELEASED' ? 'esperando' : 'pendiente'
+            setQuickStatus(defaultStatus)
+            setQuickEp('0')
+            setQuickScore('')
+        }
+        setQuickMenuAnimeId(anime.mal_id)
+    }
+
+    const handleQuickMenuStatusChange = (anime: ApiAnimeData, nextVal: string) => {
+        if (nextVal === 'eliminar') {
+            setQuickSaving(true)
+            quitar(anime.mal_id)
+                .catch((err) => console.error('Error al quitar de Mi Lista:', err))
+                .finally(() => {
+                    setQuickSaving(false)
+                    setQuickMenuAnimeId(null)
+                })
+            return
+        }
+        const nextStatus = nextVal as EstadoLista
+        setQuickStatus(nextStatus)
+        if (nextStatus === 'visto' && anime.episodes && anime.episodes > 0) {
+            setQuickEp(String(anime.episodes))
+        }
+    }
+
+    const handleQuickMenuSave = async (anime: ApiAnimeData) => {
+        if (quickSaving) return
+        const maxEps = anime.episodes && anime.episodes > 0 ? anime.episodes : 9999
+        const parsedEp = Math.max(0, Math.min(maxEps, parseInt(quickEp || '0', 10) || 0))
+        const parsedScore = quickScore === '' ? null : Number(quickScore)
+        const existing = myListMap.get(anime.mal_id)
+
+        setQuickSaving(true)
         try {
-            await agregarAnime(
-                {
-                    id: `entry_${anime.mal_id}_${Date.now()}`,
-                    malId: anime.mal_id,
-                    estado: 'pendiente',
-                    nota: null,
-                    episodiosVistos: 0,
-                    favorito: false,
-                    carpetaId: undefined,
-                    tags: [],
-                    comentario: '',
-                },
-                anime
-            )
+            if (existing) {
+                await actualizar(anime.mal_id, {
+                    estado: quickStatus,
+                    episodiosVistos: parsedEp,
+                    nota: parsedScore,
+                })
+            } else {
+                await agregarAnime(
+                    {
+                        id: `entry_${anime.mal_id}_${Date.now()}`,
+                        malId: anime.mal_id,
+                        estado: quickStatus,
+                        nota: parsedScore,
+                        episodiosVistos: parsedEp,
+                        favorito: false,
+                        carpetaId: undefined,
+                        tags: [],
+                        comentario: '',
+                    },
+                    anime
+                )
+            }
+            setQuickMenuAnimeId(null)
             setAddedAnimeId(anime.mal_id)
-            setTimeout(() => setAddedAnimeId(null), 2500)
+            setTimeout(() => setAddedAnimeId(null), 2200)
         } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : 'Error al agregar a Mi Lista'
+            const msg = err instanceof Error ? err.message : 'Error al guardar en Mi Lista'
             if (msg.includes('iniciar sesión') || msg.includes('credenciales')) {
                 const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
                 dialog?.showModal()
             }
-            console.error('Error al agregar a Mi Lista:', err)
+            console.error('Error al guardar en Mi Lista:', err)
+        } finally {
+            setQuickSaving(false)
         }
     }
 
@@ -1163,8 +1246,17 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                             const inMyList = myListIds.has(anime.mal_id)
                             const justAdded = addedAnimeId === anime.mal_id
 
+                            const isQuickOpen = quickMenuAnimeId === anime.mal_id
+                            const totalEps = anime.episodes && anime.episodes > 0 ? anime.episodes : null
+                            const quickEpNum = Math.max(0, parseInt(quickEp || '0', 10) || 0)
+                            const quickPct = totalEps ? Math.min(100, Math.round((quickEpNum / totalEps) * 100)) : 0
+
                             return (
-                                <article key={anime.mal_id} className="cat-anime-card">
+                                <article
+                                    key={anime.mal_id}
+                                    ref={isQuickOpen ? quickMenuCardRef : undefined}
+                                    className={`cat-anime-card ${isQuickOpen ? 'is-quick-open' : ''}`}
+                                >
                                     {/* Póster con Proporción Áurea 3/4 y Badges Superpuestos */}
                                     <a
                                         href={`/anime/${anime.mal_id}`}
@@ -1226,9 +1318,9 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                                         <div className="cat-card-actions">
                                             <button
                                                 type="button"
-                                                onClick={(e) => handleQuickAdd(anime, e)}
+                                                onClick={(e) => handleOpenQuickMenu(anime, e)}
                                                 className={`cat-btn-add flex-grow-1 ${inMyList ? 'in-list' : ''}`}
-                                                disabled={inMyList}
+                                                title={inMyList ? 'Editar estado o episodios en Mi Lista' : 'Añadir a Mi Lista'}
                                             >
                                                 {justAdded ? (
                                                     <>
@@ -1261,6 +1353,141 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                                             )}
                                         </div>
                                     </div>
+
+                                    {/* Menú rápido inline (Estado + Episodios + Nota) sin salir del catálogo */}
+                                    {isQuickOpen && (
+                                        <div
+                                            className="cat-quick-add-sheet"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <div className="cat-quick-add-header">
+                                                <span className="cat-quick-add-title" title={anime.title}>
+                                                    {anime.title}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    className="cat-quick-add-close"
+                                                    onClick={() => setQuickMenuAnimeId(null)}
+                                                    aria-label="Cerrar"
+                                                >
+                                                    <X size={13} />
+                                                </button>
+                                            </div>
+
+                                            <div className="cat-quick-add-body">
+                                                <div className="anime-mylist-field">
+                                                    <label className="anime-mylist-label">Estado</label>
+                                                    <select
+                                                        className="cat-select anime-mylist-select cat-quick-select"
+                                                        value={quickStatus}
+                                                        onChange={(e) => handleQuickMenuStatusChange(anime, e.target.value)}
+                                                    >
+                                                        <option value="viendo">🟢 Viendo</option>
+                                                        <option value="visto">🔵 Completado</option>
+                                                        <option value="pendiente">⚪ Pendiente</option>
+                                                        <option value="esperando">⏳ Esperando estreno</option>
+                                                        <option value="dropeado">🔴 Dropeado</option>
+                                                        {inMyList && <option value="eliminar">🗑️ Quitar de Mi Lista</option>}
+                                                    </select>
+                                                </div>
+
+                                                <div className="anime-mylist-field">
+                                                    <div className="d-flex align-items-center justify-content-between">
+                                                        <label className="anime-mylist-label mb-0">Episodios</label>
+                                                        {totalEps !== null && (
+                                                            <span className="anime-mylist-pct">{quickPct}%</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="anime-mylist-stepper cat-quick-stepper">
+                                                        <button
+                                                            type="button"
+                                                            className="anime-mylist-step-btn"
+                                                            disabled={quickEpNum <= 0}
+                                                            onClick={() => setQuickEp(String(Math.max(0, quickEpNum - 1)))}
+                                                            aria-label="Restar episodio"
+                                                        >
+                                                            −
+                                                        </button>
+                                                        <div className="anime-mylist-ep-center">
+                                                            <input
+                                                                type="text"
+                                                                inputMode="numeric"
+                                                                pattern="[0-9]*"
+                                                                value={quickEp}
+                                                                onChange={(e) =>
+                                                                    setQuickEp(e.target.value.replace(/[^0-9]/g, ''))
+                                                                }
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Enter') handleQuickMenuSave(anime)
+                                                                }}
+                                                                className="anime-mylist-ep-input"
+                                                            />
+                                                            <span className="anime-mylist-ep-total">
+                                                                / {totalEps ?? '?'}
+                                                            </span>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            className="anime-mylist-step-btn is-plus"
+                                                            onClick={() => {
+                                                                const maxE = totalEps ?? 9999
+                                                                const nextE = Math.min(maxE, quickEpNum + 1)
+                                                                setQuickEp(String(nextE))
+                                                                if (totalEps && nextE >= totalEps) {
+                                                                    setQuickStatus('visto')
+                                                                } else if (quickStatus === 'pendiente') {
+                                                                    setQuickStatus('viendo')
+                                                                }
+                                                            }}
+                                                            aria-label="Sumar episodio"
+                                                        >
+                                                            +
+                                                        </button>
+                                                    </div>
+                                                    {totalEps !== null && (
+                                                        <div className="anime-mylist-progress-track">
+                                                            <div
+                                                                className="anime-mylist-progress-fill"
+                                                                style={{ width: `${quickPct}%` }}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div className="anime-mylist-field">
+                                                    <label className="anime-mylist-label">Tu Nota</label>
+                                                    <select
+                                                        className="cat-select anime-mylist-select cat-quick-select"
+                                                        value={quickScore}
+                                                        onChange={(e) => setQuickScore(e.target.value)}
+                                                    >
+                                                        <option value="">Sin calificar</option>
+                                                        {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                                                            <option key={n} value={n}>
+                                                                ({n}) {ESCALA_NOTAS[n]}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                disabled={quickSaving}
+                                                onClick={() => handleQuickMenuSave(anime)}
+                                                className="cat-quick-add-save-btn"
+                                            >
+                                                <Check size={13} />
+                                                <span>
+                                                    {quickSaving
+                                                        ? 'Guardando...'
+                                                        : inMyList
+                                                          ? 'Actualizar'
+                                                          : 'Guardar en Mi Lista'}
+                                                </span>
+                                            </button>
+                                        </div>
+                                    )}
                                 </article>
                             )
                         })}

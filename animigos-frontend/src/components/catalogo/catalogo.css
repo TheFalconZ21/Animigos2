@@ -3020,3 +3020,119 @@
 
 
 
+
+/* ============================================================
+   MENÚ RÁPIDO INLINE "AÑADIR A MI LISTA" SOBRE TARJETA DE CATÁLOGO
+   ============================================================ */
+.cat-anime-card.is-quick-open {
+    border-color: color-mix(in srgb, var(--cat-acento, #a855f7) 65%, rgba(255, 255, 255, 0.18));
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+.cat-quick-add-sheet {
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.8rem 0.78rem;
+    background: rgba(11, 11, 18, 0.94);
+    backdrop-filter: blur(12px);
+    animation: catQuickSheetIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes catQuickSheetIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.cat-quick-add-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cat-quick-add-title {
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cat-quick-add-close {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+    color: #a1a1aa;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.cat-quick-add-close:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.cat-quick-add-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    flex: 1;
+    justify-content: center;
+}
+
+.cat-quick-select {
+    height: 33px !important;
+    font-size: 0.76rem !important;
+}
+
+.cat-quick-stepper {
+    height: 33px !important;
+}
+
+.cat-quick-add-save-btn {
+    width: 100%;
+    height: 34px;
+    border-radius: 9px;
+    border: none;
+    background: var(--cat-acento, #a855f7);
+    color: #09090d;
+    font-size: 0.76rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.cat-quick-add-save-btn:hover:not(:disabled) {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+}
+
+.cat-quick-add-save-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
