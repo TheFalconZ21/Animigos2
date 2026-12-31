@@ -5,6 +5,7 @@ import { getUserTier } from '../../utils/userTiers'
 import { resolveMediaUrl } from '../../utils/mediaUrl'
 import { navigate } from '../../utils/navigation'
 import { NormalDistributionChart } from '../ranking/NormalDistributionChart'
+import { useThemeAccent } from '../../hooks/useThemeAccent'
 import '../ranking/ranking.css'
 
 interface MangaRankingViewProps {
@@ -13,6 +14,7 @@ interface MangaRankingViewProps {
 
 export const MangaRankingView: React.FC<MangaRankingViewProps> = ({ mode = 'manga' }) => {
     const isNovel = mode === 'novel'
+    const { acento } = useThemeAccent()
     const [scope, setScope] = useState<'global' | 'friends'>('global')
     const [searchQuery, setSearchQuery] = useState('')
     const [data, setData] = useState<MangaRankingResponse | null>(null)
@@ -51,7 +53,10 @@ export const MangaRankingView: React.FC<MangaRankingViewProps> = ({ mode = 'mang
     }, [data?.leaderboard, searchQuery])
 
     return (
-        <div className="ranking-page">
+        <div
+            className="ranking-page"
+            style={{ '--theme-acento': acento, '--rk-accent': acento } as React.CSSProperties}
+        >
             {/* Encabezado idéntico a RankingView */}
             <header className="ranking-header">
                 <div>
@@ -158,9 +163,10 @@ export const MangaRankingView: React.FC<MangaRankingViewProps> = ({ mode = 'mang
                                         : null
                                 }
                                 scopeLabel={scope === 'friends' ? 'Tus Amigos' : 'Global'}
+                                isFriendsScope={scope === 'friends'}
                                 unitLabel="caps"
                                 hoursPerUnit={isNovel ? 0.2 : 0.1}
-                                accentColor={isNovel ? '#f59e0b' : '#10b981'}
+                                accentColor={acento}
                                 users={data.leaderboard.map((u) => ({
                                     user_id: u.user_id,
                                     rank: u.rank,

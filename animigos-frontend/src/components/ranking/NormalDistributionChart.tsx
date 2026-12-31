@@ -24,6 +24,7 @@ interface NormalDistributionChartProps {
     distribution: RankingDistributionStats
     currentUser: RankingCurrentUserSummary | null
     scopeLabel: string
+    isFriendsScope?: boolean
     users?: RankingChartPinUser[]
     unitLabel?: string
     hoursPerUnit?: number
@@ -52,6 +53,7 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
     distribution,
     currentUser,
     scopeLabel,
+    isFriendsScope = false,
     users = [],
     unitLabel = 'h',
     hoursPerUnit = 1,
@@ -60,8 +62,10 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
     const { mean_hours, std_dev_hours, median_hours, total_users, max_hours } = distribution
     const [viewMode, setViewMode] = useState<'curve' | 'tiers'>('curve')
     const [hoverValue, setHoverValue] = useState<number | null>(null)
+    const [cursorFocusPct, setCursorFocusPct] = useState<number | null>(null)
     const [activePinId, setActivePinId] = useState<number | null>(null)
     const svgRef = useRef<SVGSVGElement | null>(null)
+    const svgWrapRef = useRef<HTMLDivElement | null>(null)
 
     const minSafeStd = unitLabel === 'h' ? 25 : 45
     const effectiveStd = Math.max(std_dev_hours, minSafeStd)
@@ -166,23 +170,51 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
         const meanX = toX(meanClamped)
         const meanY = toY(normalPdf(meanClamped, mean_hours, effectiveStd))
 
-        // Selección inteligente de pines sociales (Tú + Amigos + Top 3) con anti-colisión
-        const selectedMap = new Map<number, RankingChartPinUser>()
-        for (const u of users) {
-            if (u.is_current_user) selectedMap.set(u.user_id, u)
-        }
-        for (const u of users) {
-            if (u.is_friend && !u.is_current_user && selectedMap.size < 6) {
-                selectedMap.set(u.user_id, u)
+        // Selección inteligente de pines sociales según modo:
+        // - Solo Amigos: mostrar TODAS las fotos de perfil de los amigos + Tú
+        // - Comunidad / Global: mostrar Tú + algunos perfiles cercanos al usuario, garantizando
+        //   separación mínima en X para que nunca se solapen ni saturen el gráfico.
+        const selectedUsers: RankingChartPinUser[] = []
+        const meUser = users.find((u) => u.is_current_user) || null
+
+        if (isFriendsScope) {
+            if (meUser) selectedUsers.push(meUser)
+            for (const u of users) {
+                if (!u.is_current_user) {
+                    selectedUsers.push(u)
+                }
             }
-        }
-        for (const u of users.slice(0, 4)) {
-            if (selectedMap.size < 8 && !selectedMap.has(u.user_id)) {
-                selectedMap.set(u.user_id, u)
+        } else {
+            const MIN_GAP_PX = 46
+            const MAX_COMMUNITY_PINS = 7
+            const placedX: number[] = []
+
+            const getPinX = (val: number) => toX(Math.min(maxDomain, Math.max(minDomain, val)))
+            const canPlace = (val: number) => {
+                const px = getPinX(val)
+                return placedX.every((otherX) => Math.abs(otherX - px) >= MIN_GAP_PX)
+            }
+
+            if (meUser) {
+                selectedUsers.push(meUser)
+                placedX.push(getPinX(meUser.value))
+            }
+
+            const anchorVal = meUser ? meUser.value : mean_hours
+            const others = users
+                .filter((u) => !u.is_current_user)
+                .sort((a, b) => Math.abs(a.value - anchorVal) - Math.abs(b.value - anchorVal))
+
+            for (const u of others) {
+                if (selectedUsers.length >= MAX_COMMUNITY_PINS) break
+                if (canPlace(u.value)) {
+                    selectedUsers.push(u)
+                    placedX.push(getPinX(u.value))
+                }
             }
         }
 
-        const rawPins = Array.from(selectedMap.values())
+        const rawPins = selectedUsers
             .map((u) => {
                 const clamped = Math.min(maxDomain, Math.max(minDomain, u.value))
                 const x = toX(clamped)
@@ -260,7 +292,7 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
             tierSegments,
             xTicks,
         }
-    }, [mean_hours, effectiveStd, max_hours, currentUser, users, unitLabel, hoursPerUnit])
+    }, [mean_hours, effectiveStd, max_hours, currentUser, users, unitLabel, hoursPerUnit, isFriendsScope])
 
     // Agrupación de usuarios por los 7 niveles Otaku para la vista "Escalera Otaku"
     const tierBuckets = useMemo(() => {
@@ -285,26 +317,27 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
         return { buckets, maxCount }
     }, [users, userTier])
 
-    const handleSvgMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-        const svg = svgRef.current
-        if (!svg) return
-        let svgX: number
-        const ctm = svg.getScreenCTM()
-        if (ctm) {
-            const pt = svg.createSVGPoint()
-            pt.x = e.clientX
-            pt.y = e.clientY
-            svgX = pt.matrixTransform(ctm.inverse()).x
-        } else {
-            const rect = svg.getBoundingClientRect()
-            if (rect.width <= 0) return
-            svgX = ((e.clientX - rect.left) / rect.width) * chart.width
-        }
-        if (svgX < chart.padLeft - 8 || svgX > chart.width - chart.padRight + 8) {
+    const handleWrapMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+        const wrap = svgWrapRef.current
+        if (!wrap) return
+        const rect = wrap.getBoundingClientRect()
+        if (rect.width <= 0) return
+
+        const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+        setCursorFocusPct(ratio * 100)
+
+        const svgX = ratio * chart.width
+        if (svgX < chart.padLeft - 14 || svgX > chart.width - chart.padRight + 14) {
             setHoverValue(null)
             return
         }
         setHoverValue(Math.round(chart.toValue(svgX)))
+    }
+
+    const handleWrapMouseLeave = () => {
+        setHoverValue(null)
+        setCursorFocusPct(null)
+        setActivePinId(null)
     }
 
     const hoverDetails = useMemo(() => {
@@ -527,19 +560,26 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
                         )}
                     </div>
 
-                    {/* Lienzo SVG vivo con curva animada, zonas de Tiers y pines de avatares */}
-                    <div className="ranking-svg-wrap">
+                    {/* Lienzo SVG vivo con enfoque dinámico siguiendo el cursor */}
+                    <div
+                        ref={svgWrapRef}
+                        className={`ranking-svg-wrap ranking-svg-wrap--focusable ${cursorFocusPct !== null ? 'is-focused' : ''}`}
+                        onMouseMove={handleWrapMouseMove}
+                        onMouseLeave={handleWrapMouseLeave}
+                    >
                         <svg
                             ref={svgRef}
                             viewBox={`0 0 ${chart.width} ${chart.height}`}
                             className="ranking-svg ranking-svg--interactive"
+                            style={{
+                                transformOrigin:
+                                    cursorFocusPct !== null
+                                        ? `${cursorFocusPct.toFixed(1)}% 58%`
+                                        : '50% 58%',
+                                transform: cursorFocusPct !== null ? 'scale(1.16)' : 'scale(1)',
+                            }}
                             role="img"
                             aria-label="Mapa interactivo de la comunidad y amigos"
-                            onMouseMove={handleSvgMouseMove}
-                            onMouseLeave={() => {
-                                setHoverValue(null)
-                                setActivePinId(null)
-                            }}
                         >
                             <defs>
                                 <linearGradient id="rankingFullGradFriendly" x1="0" y1="0" x2="0" y2="1">

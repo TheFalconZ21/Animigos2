@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Globe, Loader2, Lock, Search, Settings, Trophy, Users } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useThemeAccent } from '../../hooks/useThemeAccent'
 import {
     enableRankingParticipation,
     fetchUserRanking,
@@ -16,6 +17,7 @@ import './ranking.css'
 
 export const RankingView: React.FC = () => {
     const { isAuthenticated, user, refreshUser } = useAuth()
+    const { acento } = useThemeAccent()
     const queryClient = useQueryClient()
     const [scope, setScope] = useState<RankingScope>('all')
     const [searchQuery, setSearchQuery] = useState('')
@@ -73,7 +75,10 @@ export const RankingView: React.FC = () => {
     }, [data?.ranking, searchQuery])
 
     return (
-        <div className="ranking-page">
+        <div
+            className="ranking-page"
+            style={{ '--theme-acento': acento, '--rk-accent': acento } as React.CSSProperties}
+        >
             {/* Encabezado y controles */}
             <header className="ranking-header">
                 <div>
@@ -183,6 +188,8 @@ export const RankingView: React.FC = () => {
                         distribution={data.distribution}
                         currentUser={data.current_user}
                         scopeLabel={scope === 'friends' ? 'Tus Amigos' : 'Global'}
+                        isFriendsScope={scope === 'friends'}
+                        accentColor={acento}
                         users={data.ranking.map((u) => ({
                             user_id: u.user_id,
                             rank: u.rank,
