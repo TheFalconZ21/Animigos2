@@ -1427,100 +1427,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                             ) : null}
                         </div>
 
-                        {/* 2. Selector de Taxonomía AniList con icono "i" explicativo por categoría */}
-                        <div className="rec-chord-panel">
-                            <div className="rec-chord-section-label mb-2">
-                                <Check size={13} /> Selecciona 1 o más (Taxonomía AniList)
-                            </div>
-                            <div className="rec-chord-pills-grid">
-                                {(
-                                    [
-                                        { id: 'main_tags', label: 'Main Tags (≥72%)' },
-                                        { id: 'secondary_tags', label: 'Secondary Tags' },
-                                        { id: 'Theme', label: 'Temáticas / Tropos' },
-                                        { id: 'Cast', label: 'Elenco / Cast' },
-                                        { id: 'Setting', label: 'Ambientación' },
-                                        { id: 'Genre', label: 'Géneros Clásicos' },
-                                    ] as Array<{ id: TaxonomyFilterId; label: string }>
-                                ).map((item) => {
-                                    const active = selectedTaxonomies.includes(item.id)
-                                    const isInfoOpen = hoveredInfoTarget === item.id
-                                    return (
-                                        <div key={item.id} className="position-relative d-inline-flex">
-                                            <button
-                                                type="button"
-                                                className={`rec-chord-pill ${active ? 'active' : ''}`}
-                                                onClick={() => toggleTaxonomy(item.id)}
-                                            >
-                                                {active && <span className="rec-chord-pill-check">✓</span>}
-                                                <span>{item.label}</span>
-                                                <span
-                                                    className="rec-chord-pill-info"
-                                                    onMouseEnter={(e) => {
-                                                        e.stopPropagation()
-                                                        setHoveredInfoTarget(item.id)
-                                                    }}
-                                                    onMouseLeave={(e) => {
-                                                        e.stopPropagation()
-                                                        setHoveredInfoTarget(null)
-                                                    }}
-                                                    onClick={(e) => e.stopPropagation()}
-                                                    aria-label={`Qué es ${item.label}`}
-                                                >
-                                                    i
-                                                </span>
-                                            </button>
-
-                                            {isInfoOpen && (
-                                                <div className="rec-tag-info-popover rec-tag-info-popover-tax">
-                                                    <div className="rec-tag-info-popover-title">{item.label}</div>
-                                                    <p className="rec-tag-info-popover-desc mb-0">
-                                                        {TAXONOMY_CATEGORY_DESCRIPTIONS[item.id]}
-                                                    </p>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )
-                                })}
-                            </div>
-
-                            <div className="rec-chord-section-label mt-3 mb-2">
-                                <SlidersHorizontal size={13} /> Filtros de Nota y Color
-                            </div>
-                            <div className="d-flex flex-column gap-2">
-                                <div className="d-flex align-items-center justify-content-between gap-2">
-                                    <span className="small text-secondary" style={{ fontSize: '0.75rem' }}>
-                                        Nota en Lista:
-                                    </span>
-                                    <select
-                                        className="rec-chord-select"
-                                        value={scoreFilter}
-                                        onChange={(e) => setScoreFilter(e.target.value as ScoreFilterMode)}
-                                    >
-                                        <option value="all">Todas las notas</option>
-                                        <option value="high_8">Favoritos (★ 8 – 10)</option>
-                                        <option value="good_7">Notas buenas (★ 7+)</option>
-                                        <option value="low_6">Notas críticas (★ ≤ 6)</option>
-                                    </select>
-                                </div>
-
-                                <div className="d-flex align-items-center justify-content-between gap-2">
-                                    <span className="small text-secondary" style={{ fontSize: '0.75rem' }}>
-                                        Color de Cuerdas:
-                                    </span>
-                                    <select
-                                        className="rec-chord-select"
-                                        value={colorMode}
-                                        onChange={(e) => setColorMode(e.target.value as ColorMode)}
-                                    >
-                                        <option value="score">★ Por Nota Media (Sinergia)</option>
-                                        <option value="palette">🎨 Por Color del Tag</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* 3. Carrusel de Animes del Tag o Correlación seleccionada */}
+                        {/* 2. Carrusel de Animes del Tag o Correlación seleccionada */}
                         <div className="rec-chord-panel rec-chord-carousel-panel">
                             <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
                                 <div className="rec-chord-section-label mb-0 text-truncate" style={{ minWidth: 0 }}>
@@ -1623,6 +1530,99 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                     })}
                                 </div>
                             )}
+                        </div>
+
+                        {/* 3. Selector de Taxonomía AniList con icono "i" explicativo por categoría */}
+                        <div className="rec-chord-panel">
+                            <div className="rec-chord-section-label mb-2">
+                                <Check size={13} /> Selecciona 1 o más (Taxonomía AniList)
+                            </div>
+                            <div className="rec-chord-pills-grid">
+                                {(
+                                    [
+                                        { id: 'main_tags', label: 'Main Tags (≥72%)' },
+                                        { id: 'secondary_tags', label: 'Secondary Tags' },
+                                        { id: 'Theme', label: 'Temáticas / Tropos' },
+                                        { id: 'Cast', label: 'Elenco / Cast' },
+                                        { id: 'Setting', label: 'Ambientación' },
+                                        { id: 'Genre', label: 'Géneros Clásicos' },
+                                    ] as Array<{ id: TaxonomyFilterId; label: string }>
+                                ).map((item) => {
+                                    const active = selectedTaxonomies.includes(item.id)
+                                    const isInfoOpen = hoveredInfoTarget === item.id
+                                    return (
+                                        <div key={item.id} className="position-relative d-inline-flex">
+                                            <button
+                                                type="button"
+                                                className={`rec-chord-pill ${active ? 'active' : ''}`}
+                                                onClick={() => toggleTaxonomy(item.id)}
+                                            >
+                                                {active && <span className="rec-chord-pill-check">✓</span>}
+                                                <span>{item.label}</span>
+                                                <span
+                                                    className="rec-chord-pill-info"
+                                                    onMouseEnter={(e) => {
+                                                        e.stopPropagation()
+                                                        setHoveredInfoTarget(item.id)
+                                                    }}
+                                                    onMouseLeave={(e) => {
+                                                        e.stopPropagation()
+                                                        setHoveredInfoTarget(null)
+                                                    }}
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    aria-label={`Qué es ${item.label}`}
+                                                >
+                                                    i
+                                                </span>
+                                            </button>
+
+                                            {isInfoOpen && (
+                                                <div className="rec-tag-info-popover rec-tag-info-popover-tax">
+                                                    <div className="rec-tag-info-popover-title">{item.label}</div>
+                                                    <p className="rec-tag-info-popover-desc mb-0">
+                                                        {TAXONOMY_CATEGORY_DESCRIPTIONS[item.id]}
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )
+                                })}
+                            </div>
+
+                            <div className="rec-chord-section-label mt-3 mb-2">
+                                <SlidersHorizontal size={13} /> Filtros de Nota y Color
+                            </div>
+                            <div className="d-flex flex-column gap-2">
+                                <div className="d-flex align-items-center justify-content-between gap-2">
+                                    <span className="small text-secondary" style={{ fontSize: '0.75rem' }}>
+                                        Nota en Lista:
+                                    </span>
+                                    <select
+                                        className="rec-chord-select"
+                                        value={scoreFilter}
+                                        onChange={(e) => setScoreFilter(e.target.value as ScoreFilterMode)}
+                                    >
+                                        <option value="all">Todas las notas</option>
+                                        <option value="high_8">Favoritos (★ 8 – 10)</option>
+                                        <option value="good_7">Notas buenas (★ 7+)</option>
+                                        <option value="low_6">Notas críticas (★ ≤ 6)</option>
+                                    </select>
+                                </div>
+
+                                <div className="d-flex align-items-center justify-content-between gap-2">
+                                    <span className="small text-secondary" style={{ fontSize: '0.75rem' }}>
+                                        Color de Cuerdas:
+                                    </span>
+                                    <select
+                                        className="rec-chord-select"
+                                        value={colorMode}
+                                        onChange={(e) => setColorMode(e.target.value as ColorMode)}
+                                    >
+                                        <option value="score">★ Por Nota Media (Sinergia)</option>
+                                        <option value="palette">🎨 Por Color del Tag</option>
+                                    </select>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
