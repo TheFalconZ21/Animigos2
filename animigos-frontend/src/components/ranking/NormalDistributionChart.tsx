@@ -318,16 +318,29 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
     }, [users, userTier])
 
     const handleWrapMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-        const wrap = svgWrapRef.current
-        if (!wrap) return
-        const rect = wrap.getBoundingClientRect()
-        if (rect.width <= 0) return
+        const svg = svgRef.current
+        if (!svg) return
 
-        const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
-        setCursorFocusPct(ratio * 100)
+        // Transformar la posición real del cursor al espacio interno del SVG
+        // (considera automáticamente el centrado, aspect-ratio y el scale/transform-origin activo)
+        let svgX: number
+        const ctm = svg.getScreenCTM()
+        if (ctm) {
+            const pt = svg.createSVGPoint()
+            pt.x = e.clientX
+            pt.y = e.clientY
+            svgX = pt.matrixTransform(ctm.inverse()).x
+        } else {
+            const rect = svg.getBoundingClientRect()
+            if (rect.width <= 0) return
+            svgX = ((e.clientX - rect.left) / rect.width) * chart.width
+        }
 
-        const svgX = ratio * chart.width
-        if (svgX < chart.padLeft - 14 || svgX > chart.width - chart.padRight + 14) {
+        // Mantener el origen del enfoque alineado con el punto bajo el cursor
+        const focusPct = Math.min(100, Math.max(0, (svgX / chart.width) * 100))
+        setCursorFocusPct(focusPct)
+
+        if (svgX < chart.padLeft - 8 || svgX > chart.width - chart.padRight + 8) {
             setHoverValue(null)
             return
         }
