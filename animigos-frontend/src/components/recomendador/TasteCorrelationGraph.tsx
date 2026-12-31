@@ -31,7 +31,14 @@ interface TasteCorrelationGraphProps {
 
 type TaxonomyFilterId = 'main_tags' | 'secondary_tags' | 'Theme' | 'Cast' | 'Setting' | 'Genre'
 type ScoreFilterMode = 'all' | 'high_8' | 'good_7' | 'low_6'
-type ColorMode = 'score' | 'palette'
+type ColorMode = 'relative' | 'synergy' | 'score' | 'palette'
+
+interface RelativeThresholds {
+    gold: number
+    high: number
+    mid: number
+    low: number
+}
 
 const CHORD_PALETTE = [
     '#4a8fe7', // Blue
@@ -84,6 +91,44 @@ function getScoreSynergyLabel(score: number): string {
     if (score >= 7.3) return 'Combinación Sólida'
     if (score >= 6.5) return 'Gusto Moderado'
     return 'Baja Afinidad'
+}
+
+function getRelativeDeltaColor(delta: number, thr: RelativeThresholds): string {
+    if (delta >= thr.gold) return '#10b981' // Esmeralda: Top para ti
+    if (delta >= thr.high) return '#a855f7' // Púrpura: Sobre tu media
+    if (delta >= thr.mid) return '#38bdf8' // Azul: En tu promedio
+    if (delta >= thr.low) return '#f59e0b' // Ámbar: Algo bajo tu media
+    return '#f43f5e' // Coral: Baja afinidad para ti
+}
+
+function getRelativeDeltaLabel(delta: number, thr: RelativeThresholds): string {
+    if (delta >= thr.gold) return 'Top para ti'
+    if (delta >= thr.high) return 'Sobre tu media'
+    if (delta >= thr.mid) return 'En tu promedio'
+    if (delta >= thr.low) return 'Bajo tu media'
+    return 'Baja afinidad'
+}
+
+function getSynergyLiftColor(lift: number): string {
+    if (lift >= 0.35) return '#10b981' // Combo explosivo
+    if (lift >= 0.12) return '#a855f7' // Sinergia positiva
+    if (lift >= -0.12) return '#38bdf8' // Efecto neutro
+    if (lift >= -0.35) return '#f59e0b' // Ligera fricción
+    return '#f43f5e' // Mejor por separado
+}
+
+function getSynergyLiftLabel(lift: number): string {
+    if (lift >= 0.35) return 'Combo Explosivo'
+    if (lift >= 0.12) return 'Sinergia Positiva'
+    if (lift >= -0.12) return 'Efecto Neutro'
+    if (lift >= -0.35) return 'Ligera Fricción'
+    return 'Mejor por Separado'
+}
+
+function formatSignedDelta(val: number): string {
+    const rounded = Number(val.toFixed(2))
+    if (rounded > 0) return `+${rounded.toFixed(2)}`
+    return rounded.toFixed(2)
 }
 
 function polarToCartesian(cx: number, cy: number, r: number, angleInRadians: number) {
@@ -158,7 +203,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
         'Genre',
     ])
     const [scoreFilter, setScoreFilter] = useState<ScoreFilterMode>('all')
-    const [colorMode, setColorMode] = useState<ColorMode>('score')
+    const [colorMode, setColorMode] = useState<ColorMode>('relative')
 
     // Interacción: clic fija un género/tag individual o una correlación (cuerda/línea) entre dos tags
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
@@ -492,7 +537,59 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
     // Geometría matemática del Diagrama de Cuerdas Circular (Chord Diagram)
     const chordLayout = useMemo(() => {
         const { nodes, links } = computedDataset
-        if (!nodes.length) return { arcs: [], chords: [] }
+        if (!nodes.length) {
+            return {
+                arcs: [],
+                chords: [],
+                userMean: 7.5,
+                relThresholds: { gold: 0.45, high: 0.18, mid: -0.15, low: -0.45 } as RelativeThresholds,
+            }
+        }
+
+        // Media personal global (μ) del usuario para calibrar afinidad relativa
+        const ratedScores: number[] = []
+        for (const f of filas) {
+            if (f.estado === 'pendiente' || f.estado === 'dropeado' || f.estado === 'esperando') continue
+            if (f.estado !== 'visto' && f.estado !== 'viendo') continue
+            if (f.estado === 'viendo' && f.episodiosVistos === 0) continue
+            if (f.nota !== null && f.nota !== undefined) {
+                ratedScores.push(Number(f.nota))
+            }
+        }
+
+        let userMean = 7.5
+        if (ratedScores.length >= 3) {
+            userMean = ratedScores.reduce((acc, v) => acc + v, 0) / ratedScores.length
+        } else {
+            const totalW = nodes.reduce((acc, n) => acc + Math.max(1, n.count), 0) || 1
+            userMean =
+                nodes.reduce((acc, n) => acc + (n.mean_score ?? 7.5) * Math.max(1, n.count), 0) /
+                totalW
+        }
+
+        // Suavizado Bayesiano suave (m=3) para evitar que un tag de 1-2 obras distorsione la escala
+        const BAYES_M = 3
+        const calcSmoothedDelta = (mean: number, count: number) => {
+            const n = Math.max(1, count)
+            const smoothed = (n * mean + BAYES_M * userMean) / (n + BAYES_M)
+            return Number((smoothed - userMean).toFixed(2))
+        }
+
+        const sampleDeltas = [
+            ...nodes.map((n) => calcSmoothedDelta(n.mean_score ?? userMean, n.count)),
+            ...links.map((lk) => calcSmoothedDelta(lk.mean_score ?? userMean, lk.strength)),
+        ]
+        const variance =
+            sampleDeltas.length > 1
+                ? sampleDeltas.reduce((acc, d) => acc + d * d, 0) / sampleDeltas.length
+                : 0.16
+        const spread = Math.max(0.22, Math.min(0.85, Math.sqrt(variance)))
+        const relThresholds: RelativeThresholds = {
+            gold: Number(Math.max(0.28, spread * 1.15).toFixed(2)),
+            high: Number(Math.max(0.11, spread * 0.42).toFixed(2)),
+            mid: Number((-Math.max(0.11, spread * 0.38)).toFixed(2)),
+            low: Number((-Math.max(0.28, spread * 1.05)).toFixed(2)),
+        }
 
         const cx = 310
         const cy = 275
@@ -529,8 +626,12 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
             const midAngle = (startAngle + endAngle) / 2
             currentAngle = endAngle + padAngle
 
+            const nodeMean = node.mean_score ?? userMean
+            const rawDelta = Number((nodeMean - userMean).toFixed(2))
+            const relativeDelta = calcSmoothedDelta(nodeMean, node.count)
             const paletteColor = CHORD_PALETTE[idx % CHORD_PALETTE.length]
-            const scoreColor = getScoreSynergyColor(node.mean_score ?? 8.0)
+            const scoreColor = getScoreSynergyColor(nodeMean)
+            const relativeColor = getRelativeDeltaColor(relativeDelta, relThresholds)
 
             return {
                 ...node,
@@ -541,6 +642,9 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                 midAngle,
                 paletteColor,
                 scoreColor,
+                relativeColor,
+                relativeDelta,
+                rawDelta,
                 path: describeArcBand(cx, cy, innerR, outerR, startAngle, endAngle),
             }
         })
@@ -574,8 +678,18 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                 arcOffsets.set(lk.target, t1)
 
                 const key = `${lk.source}__${lk.target}`
-                const meanScore = lk.mean_score ?? 8.0
+                const meanScore = lk.mean_score ?? userMean
+                const rawDelta = Number((meanScore - userMean).toFixed(2))
+                const relativeDelta = calcSmoothedDelta(meanScore, lk.strength)
+                const bestSingle = Math.max(
+                    srcArc.mean_score ?? userMean,
+                    tgtArc.mean_score ?? userMean
+                )
+                const synergyLift = Number((meanScore - bestSingle).toFixed(2))
+
                 const scoreColor = getScoreSynergyColor(meanScore)
+                const relativeColor = getRelativeDeltaColor(relativeDelta, relThresholds)
+                const synergyColor = getSynergyLiftColor(synergyLift)
 
                 return {
                     ...lk,
@@ -587,7 +701,12 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                     t0,
                     t1,
                     meanScore,
+                    rawDelta,
+                    relativeDelta,
+                    synergyLift,
                     scoreColor,
+                    relativeColor,
+                    synergyColor,
                     path: describeChordRibbon(cx, cy, ribbonR, s0, s1, t0, t1),
                 }
             })
@@ -601,13 +720,36 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                 t0: number
                 t1: number
                 meanScore: number
+                rawDelta: number
+                relativeDelta: number
+                synergyLift: number
                 scoreColor: string
+                relativeColor: string
+                synergyColor: string
                 path: string
             }
         >
 
-        return { arcs, chords, cx, cy, outerR, innerR }
-    }, [computedDataset])
+        return { arcs, chords, cx, cy, outerR, innerR, userMean, relThresholds }
+    }, [computedDataset, filas])
+
+    const getArcDisplayColor = (arc: (typeof chordLayout.arcs)[number]) => {
+        if (colorMode === 'palette') return arc.paletteColor
+        if (colorMode === 'score') return arc.scoreColor
+        return arc.relativeColor
+    }
+
+    const getChordDisplayColor = (
+        ch: (typeof chordLayout.chords)[number],
+        activeNodeForPalette?: string | null
+    ) => {
+        if (colorMode === 'palette') {
+            return activeNodeForPalette === ch.target ? ch.tgtArc.paletteColor : ch.srcArc.paletteColor
+        }
+        if (colorMode === 'synergy') return ch.synergyColor
+        if (colorMode === 'score') return ch.scoreColor
+        return ch.relativeColor
+    }
 
     // Si el género o la correlación seleccionada desaparece al cambiar filtros, se desfija
     useEffect(() => {
@@ -912,8 +1054,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                 const focusOpacity = involvesFocus
                                                     ? baseOpacity * (1 - focusP)
                                                     : baseOpacity + (0.035 - baseOpacity) * focusP
-                                                const ribbonColor =
-                                                    colorMode === 'palette' ? ch.srcArc.paletteColor : ch.scoreColor
+                                                const ribbonColor = getChordDisplayColor(ch, focusId)
                                                 return (
                                                     <path
                                                         key={ch.key}
@@ -934,14 +1075,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                             const hasAnyFocus =
                                                 effectiveNodeId !== null || effectiveChordKey !== null
 
-                                            let fillColor = ch.scoreColor
-                                            if (colorMode === 'palette') {
-                                                if (effectiveNodeId === ch.target) {
-                                                    fillColor = ch.tgtArc.paletteColor
-                                                } else {
-                                                    fillColor = ch.srcArc.paletteColor
-                                                }
-                                            }
+                                            const fillColor = getChordDisplayColor(ch, effectiveNodeId)
 
                                             const fillOpacity =
                                                 isChordHovered || isChordSelected
@@ -1002,7 +1136,9 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                 const anyActive =
                                                     effectiveChordKey !== null || hoveredNodeId !== null
                                                 const spokeColor =
-                                                    colorMode === 'palette' ? otherArc.paletteColor : ch.scoreColor
+                                                    colorMode === 'palette'
+                                                        ? otherArc.paletteColor
+                                                        : getChordDisplayColor(ch, focusId)
                                                 const spokeWidth =
                                                     2.2 + (ch.strength / maxSpokeStrength) * 11 + (isSpokeActive ? 2.5 : 0)
                                                 const spokeOpacity = isSpokeActive ? 1 : anyActive ? 0.26 : 0.82
@@ -1074,8 +1210,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                             const isConnected =
                                                 (!effectiveNodeId && !effectiveChordKey) ||
                                                 connectedNodeIds.has(arc.id)
-                                            const arcColor =
-                                                colorMode === 'palette' ? arc.paletteColor : arc.scoreColor
+                                            const arcColor = getArcDisplayColor(arc)
                                             const isFocusOrigin = focusId === arc.id
                                             const originFade = isFocusOrigin ? 1 - Math.min(1, focusP * 1.6) : 1
 
@@ -1156,13 +1291,11 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                 <title>{`${focusArc.label} · clic para volver a su posición`}</title>
                                                 <circle
                                                     r={hubR}
-                                                    fill={colorMode === 'palette' ? focusArc.paletteColor : focusArc.scoreColor}
+                                                    fill={getArcDisplayColor(focusArc)}
                                                     stroke="#ffffff"
                                                     strokeWidth={2.2}
                                                     style={{
-                                                        filter: `drop-shadow(0 0 12px ${
-                                                            colorMode === 'palette' ? focusArc.paletteColor : focusArc.scoreColor
-                                                        }aa)`,
+                                                        filter: `drop-shadow(0 0 12px ${getArcDisplayColor(focusArc)}aa)`,
                                                     }}
                                                 />
                                                 {focusP > 0.55 && (
@@ -1198,11 +1331,9 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                     fill="rgba(18, 19, 28, 0.94)"
                                                     stroke={
                                                         activeChord
-                                                            ? activeChord.scoreColor
+                                                            ? getChordDisplayColor(activeChord, effectiveNodeId)
                                                             : activeArc
-                                                              ? colorMode === 'palette'
-                                                                  ? activeArc.paletteColor
-                                                                  : activeArc.scoreColor
+                                                              ? getArcDisplayColor(activeArc)
                                                               : accentColor
                                                     }
                                                     strokeWidth="1.5"
@@ -1228,17 +1359,69 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                                     fontWeight="600"
                                                 >
                                                     {activeChord
-                                                        ? `${activeChord.strength} obras compartidas · ★ ${activeChord.meanScore.toFixed(2)} media`
-                                                        : `${activeArc?.count || 0} obras · ★ ${(activeArc?.mean_score ?? 8.0).toFixed(2)} nota media`}
+                                                        ? colorMode === 'synergy'
+                                                            ? `${activeChord.strength} obras · ★ ${activeChord.meanScore.toFixed(2)} (${formatSignedDelta(activeChord.synergyLift)} sinergia)`
+                                                            : colorMode === 'relative'
+                                                              ? `${activeChord.strength} obras · ★ ${activeChord.meanScore.toFixed(2)} (${formatSignedDelta(activeChord.rawDelta)} vs tu media)`
+                                                              : `${activeChord.strength} obras compartidas · ★ ${activeChord.meanScore.toFixed(2)} media`
+                                                        : colorMode === 'relative' && activeArc
+                                                          ? `${activeArc.count} obras · ★ ${(activeArc.mean_score ?? chordLayout.userMean).toFixed(2)} (${formatSignedDelta(activeArc.rawDelta)} vs tu media)`
+                                                          : `${activeArc?.count || 0} obras · ★ ${(activeArc?.mean_score ?? 8.0).toFixed(2)} nota media`}
                                                 </text>
                                             </g>
                                         )}
                                     </svg>
                                 </div>
 
-                                {/* Leyenda inferior de temperatura de Nota Media */}
+                                {/* Leyenda inferior dinámica según el modo de coloración */}
                                 <div className="rec-graph-legend">
-                                    {colorMode === 'score' ? (
+                                    {colorMode === 'relative' ? (
+                                        <>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#10b981' }} />
+                                                ★ ≥{(chordLayout.userMean + chordLayout.relThresholds.gold).toFixed(2)} Top para ti
+                                            </span>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#a855f7' }} />
+                                                ★ {(chordLayout.userMean + chordLayout.relThresholds.high).toFixed(2)}+ Sobre tu media
+                                            </span>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#38bdf8' }} />
+                                                ≈ {chordLayout.userMean.toFixed(2)} Tu promedio
+                                            </span>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#f59e0b' }} />
+                                                Bajo tu media
+                                            </span>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#f43f5e' }} />
+                                                ★ &lt;{(chordLayout.userMean + chordLayout.relThresholds.low).toFixed(2)} Baja afinidad
+                                            </span>
+                                        </>
+                                    ) : colorMode === 'synergy' ? (
+                                        <>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#10b981' }} />
+                                                ≥ +0.35 Combo Explosivo
+                                            </span>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#a855f7' }} />
+                                                +0.12 a +0.34 Sinergia Positiva
+                                            </span>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#38bdf8' }} />
+                                                Efecto Neutro
+                                            </span>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#f59e0b' }} />
+                                                Ligera Fricción
+                                            </span>
+                                            <span className="rec-graph-legend-item">
+                                                <span className="rec-graph-legend-dot" style={{ backgroundColor: '#f43f5e' }} />
+                                                &lt; -0.35 Mejor por Separado
+                                            </span>
+                                        </>
+                                    ) : colorMode === 'score' ? (
                                         <>
                                             <span className="rec-graph-legend-item">
                                                 <span
@@ -1295,13 +1478,28 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                     <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
                                         <span
                                             className="rec-inspector-cat"
-                                            style={{ color: activeChord.scoreColor }}
+                                            style={{ color: getChordDisplayColor(activeChord, effectiveNodeId) }}
                                         >
-                                            {getScoreSynergyLabel(activeChord.meanScore)}
+                                            {colorMode === 'synergy'
+                                                ? getSynergyLiftLabel(activeChord.synergyLift)
+                                                : colorMode === 'relative'
+                                                  ? getRelativeDeltaLabel(activeChord.relativeDelta, chordLayout.relThresholds)
+                                                  : getScoreSynergyLabel(activeChord.meanScore)}
                                         </span>
                                         <span className="rec-inspector-weight d-inline-flex align-items-center gap-1">
                                             <Star size={11} fill="#facc15" color="#facc15" />
-                                            {activeChord.meanScore.toFixed(2)} media
+                                            {activeChord.meanScore.toFixed(2)}
+                                            {colorMode === 'synergy' ? (
+                                                <span style={{ opacity: 0.85, fontSize: '0.68rem' }}>
+                                                    ({formatSignedDelta(activeChord.synergyLift)})
+                                                </span>
+                                            ) : colorMode === 'relative' ? (
+                                                <span style={{ opacity: 0.85, fontSize: '0.68rem' }}>
+                                                    ({formatSignedDelta(activeChord.rawDelta)} vs media)
+                                                </span>
+                                            ) : (
+                                                ' media'
+                                            )}
                                         </span>
                                     </div>
                                     <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
@@ -1326,10 +1524,7 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                         <span
                                             className="rec-inspector-cat"
                                             style={{
-                                                color:
-                                                    colorMode === 'palette'
-                                                        ? activeArc.paletteColor
-                                                        : activeArc.scoreColor,
+                                                color: getArcDisplayColor(activeArc),
                                             }}
                                         >
                                             {CATEGORY_LABELS[activeArc.category] || activeArc.category} ·{' '}
@@ -1339,7 +1534,12 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                         <div className="d-flex align-items-center gap-1.5">
                                             <span className="rec-inspector-weight d-inline-flex align-items-center gap-1">
                                                 <Star size={11} fill="#facc15" color="#facc15" />
-                                                {(activeArc.mean_score ?? 8.0).toFixed(2)}
+                                                {(activeArc.mean_score ?? chordLayout.userMean).toFixed(2)}
+                                                {colorMode === 'relative' && (
+                                                    <span style={{ opacity: 0.85, fontSize: '0.68rem' }}>
+                                                        ({formatSignedDelta(activeArc.rawDelta)})
+                                                    </span>
+                                                )}
                                             </span>
 
                                             {/* Icono "i" de información arriba a la derecha para explicar el género/taxonomía individual */}
@@ -1612,7 +1812,9 @@ export const TasteCorrelationGraph: React.FC<TasteCorrelationGraphProps> = ({
                                         value={colorMode}
                                         onChange={(e) => setColorMode(e.target.value as ColorMode)}
                                     >
-                                        <option value="score">★ Por Nota Media (Sinergia)</option>
+                                        <option value="relative">★ Relativo a tu media ({chordLayout.userMean.toFixed(2)})</option>
+                                        <option value="synergy">⚡ Sinergia combinada (A+B)</option>
+                                        <option value="score">📊 Nota absoluta (0 – 10)</option>
                                         <option value="palette">🎨 Por Color del Tag</option>
                                     </select>
                                 </div>
