@@ -754,26 +754,50 @@ export const NormalDistributionChart: React.FC<NormalDistributionChartProps> = (
                                 />
                             ))}
 
-                            {/* Línea del Promedio de la comunidad */}
+                            {/* Línea del Promedio de la comunidad + pill interior (libre de avatares) */}
                             <line
                                 x1={chart.meanX}
                                 y1={chart.meanY}
                                 x2={chart.meanX}
                                 y2={chart.baseY}
-                                stroke="rgba(255, 255, 255, 0.32)"
+                                stroke="rgba(255, 255, 255, 0.36)"
                                 strokeDasharray="4 4"
-                                strokeWidth="1.2"
+                                strokeWidth="1.25"
                             />
-                            <text
-                                x={Math.min(chart.width - 68, Math.max(68, chart.meanX))}
-                                y={Math.max(18, chart.meanY - 10)}
-                                textAnchor="middle"
-                                fill="rgba(226, 232, 240, 0.72)"
-                                fontSize="10.5"
-                                fontWeight="600"
-                            >
-                                Promedio ({Math.round(mean_hours).toLocaleString()} {unitLabel})
-                            </text>
+                            {(() => {
+                                const meanText = `Promedio · ${Math.round(mean_hours).toLocaleString()} ${unitLabel}`
+                                const pillW = Math.max(106, meanText.length * 6.1 + 18)
+                                const pillH = 20
+                                const pillCenterX = Math.min(
+                                    chart.width - chart.padRight - pillW / 2 - 4,
+                                    Math.max(chart.padLeft + pillW / 2 + 4, chart.meanX)
+                                )
+                                const pillY = chart.baseY - pillH - 12
+                                return (
+                                    <g style={{ pointerEvents: 'none' }}>
+                                        <rect
+                                            x={pillCenterX - pillW / 2}
+                                            y={pillY}
+                                            width={pillW}
+                                            height={pillH}
+                                            rx={10}
+                                            fill="rgba(11, 13, 20, 0.86)"
+                                            stroke="rgba(255, 255, 255, 0.24)"
+                                            strokeWidth="1"
+                                        />
+                                        <text
+                                            x={pillCenterX}
+                                            y={pillY + 13.5}
+                                            textAnchor="middle"
+                                            fill="rgba(241, 245, 249, 0.92)"
+                                            fontSize="10"
+                                            fontWeight="700"
+                                        >
+                                            {meanText}
+                                        </text>
+                                    </g>
+                                )
+                            })()}
 
                             {/* Guía interactiva del cursor */}
                             {hoverDetails && !activePin && (
