@@ -1291,12 +1291,34 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                                         onClick={(e) => handleSpaLinkClick(e, () => handleOpenAnimeProfile(anime))}
                                         title={`Ver perfil completo de ${anime.title}`}
                                     >
-                                        <img
-                                            src={anime.image_url}
-                                            alt={anime.title}
-                                            loading="lazy"
-                                            className="cat-poster-img"
-                                        />
+                                        {anime.image_url && !anime.image_url.toLowerCase().includes('placeholder') ? (
+                                            <img
+                                                src={anime.image_url}
+                                                alt={anime.title}
+                                                loading="lazy"
+                                                className="cat-poster-img"
+                                                onError={(e) => {
+                                                    const img = e.currentTarget
+                                                    img.style.display = 'none'
+                                                    const fb = img.nextElementSibling as HTMLElement | null
+                                                    if (fb?.classList.contains('cat-poster-fallback')) {
+                                                        fb.style.display = 'flex'
+                                                    }
+                                                }}
+                                            />
+                                        ) : null}
+                                        <div
+                                            className="cat-poster-fallback"
+                                            style={{
+                                                display:
+                                                    anime.image_url && !anime.image_url.toLowerCase().includes('placeholder')
+                                                        ? 'none'
+                                                        : 'flex',
+                                            }}
+                                        >
+                                            <Film size={26} className="opacity-50" />
+                                            <span>{anime.title}</span>
+                                        </div>
 
                                         {/* Badge de Ranking Estático Global (#1, #2, #3...) */}
                                         {staticRank !== null && (

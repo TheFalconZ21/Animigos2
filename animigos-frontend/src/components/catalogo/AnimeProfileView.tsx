@@ -74,6 +74,14 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
     const { data: charsStreamingData, isLoading: loadingCharsStreaming } = useAnimeCharactersStreamingQuery(malId)
 
     const anime = fetchedAnime || initialAnime
+    const isInitialStub = Boolean(
+        !fetchedAnime &&
+            initialAnime &&
+            (!initialAnime.image_url ||
+                initialAnime.image_url.toLowerCase().includes('placeholder') ||
+                (initialAnime.synopsis || '').startsWith('Importado desde Top MyAnimeList') ||
+                (initialAnime.synopsis || '').startsWith('Importado automáticamente desde MyAnimeList'))
+    )
     const characters = charsStreamingData?.characters || []
     const streamingPlatforms =
         charsStreamingData?.streaming && charsStreamingData.streaming.length > 0
@@ -341,7 +349,7 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
         }
     }
 
-    if (isLoading && !anime) {
+    if (isLoading && (!anime || isInitialStub)) {
         return (
             <section className="cat-root py-5 px-3">
                 <div className="container text-center py-5" style={{ maxWidth: '1240px' }}>
