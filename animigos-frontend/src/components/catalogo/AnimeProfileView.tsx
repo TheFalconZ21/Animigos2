@@ -553,13 +553,13 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                 </span>
                             )}
                             {anime.studio && (
-                                <button
-                                    type="button"
-                                    className="anime-profile-studio-pill"
-                                    onClick={() => onFilterByStudio?.(anime.studio!)}
+                                <a
+                                    href={`/catalogo/1?studio=${encodeURIComponent(anime.studio)}`}
+                                    className="anime-profile-studio-pill text-decoration-none"
+                                    onClick={(e) => handleSpaLinkClick(e, () => onFilterByStudio?.(anime.studio!))}
                                 >
                                     <Building2 size={12} /> {anime.studio}
-                                </button>
+                                </a>
                             )}
                         </div>
                         <h1 className="anime-profile-main-title">{anime.title}</h1>
@@ -832,34 +832,42 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                     <span>Manga / Obra Original</span>
                                 </div>
                                 <div className="d-flex flex-column gap-2">
-                                    {relatedMangas.map((rm) => (
-                                        <button
-                                            key={rm.id || rm.anilist_id}
-                                            type="button"
-                                            onClick={() => {
-                                                navigate(`/manga/${rm.anilist_id || rm.id}`)
-                                                window.scrollTo({ top: 0, behavior: 'smooth' })
-                                            }}
-                                            className="d-flex align-items-center gap-2.5 p-2 rounded-3 text-start w-100"
-                                            style={{
-                                                background: 'rgba(16, 185, 129, 0.08)',
-                                                border: '1px solid rgba(16, 185, 129, 0.28)',
-                                                cursor: 'pointer',
-                                            }}
-                                        >
-                                            <img
-                                                src={rm.image_url}
-                                                alt={rm.title}
-                                                style={{ width: 38, height: 54, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }}
-                                            />
-                                            <div style={{ minWidth: 0 }}>
-                                                <div className="small fw-bold text-white text-truncate">{rm.title}</div>
-                                                <div style={{ fontSize: '0.7rem', color: '#34d399' }}>
-                                                    {rm.subtype_display} · Ver ficha de manga →
+                                    {relatedMangas.map((rm) => {
+                                        const mangaHref =
+                                            rm.format === 'NOVEL'
+                                                ? `/novela/${rm.anilist_id || rm.id}`
+                                                : `/manga/${rm.anilist_id || rm.id}`
+                                        return (
+                                            <a
+                                                key={rm.id || rm.anilist_id}
+                                                href={mangaHref}
+                                                onClick={(e) =>
+                                                    handleSpaLinkClick(e, () => {
+                                                        navigate(mangaHref)
+                                                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                    })
+                                                }
+                                                className="d-flex align-items-center gap-2.5 p-2 rounded-3 text-start w-100 text-decoration-none"
+                                                style={{
+                                                    background: 'rgba(16, 185, 129, 0.08)',
+                                                    border: '1px solid rgba(16, 185, 129, 0.28)',
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <img
+                                                    src={rm.image_url}
+                                                    alt={rm.title}
+                                                    style={{ width: 38, height: 54, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }}
+                                                />
+                                                <div style={{ minWidth: 0 }}>
+                                                    <div className="small fw-bold text-white text-truncate">{rm.title}</div>
+                                                    <div style={{ fontSize: '0.7rem', color: '#34d399' }}>
+                                                        {rm.subtype_display} · Ver ficha de manga →
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        </button>
-                                    ))}
+                                            </a>
+                                        )
+                                    })}
                                 </div>
                             </div>
                         )}
@@ -908,13 +916,13 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                 <div className="anime-profile-info-row">
                                     <span className="anime-profile-info-key">Estudio:</span>
                                     {anime.studio ? (
-                                        <button
-                                            type="button"
-                                            className="anime-profile-inline-link"
-                                            onClick={() => onFilterByStudio?.(anime.studio!)}
+                                        <a
+                                            href={`/catalogo/1?studio=${encodeURIComponent(anime.studio)}`}
+                                            className="anime-profile-inline-link text-decoration-none"
+                                            onClick={(e) => handleSpaLinkClick(e, () => onFilterByStudio?.(anime.studio!))}
                                         >
                                             {anime.studio}
-                                        </button>
+                                        </a>
                                     ) : (
                                         <span className="anime-profile-info-val">No especificado</span>
                                     )}
@@ -931,13 +939,13 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                         <span className="anime-profile-info-val d-inline-flex flex-wrap gap-1">
                                             {anime.genres.map((g, i) => (
                                                 <React.Fragment key={g}>
-                                                    <button
-                                                        type="button"
-                                                        className="anime-profile-inline-link"
-                                                        onClick={() => onFilterByGenreOrTag?.(g, false)}
+                                                    <a
+                                                        href={`/catalogo/1?tags=${encodeURIComponent(g)}`}
+                                                        className="anime-profile-inline-link text-decoration-none"
+                                                        onClick={(e) => handleSpaLinkClick(e, () => onFilterByGenreOrTag?.(g, false))}
                                                     >
                                                         {g}
-                                                    </button>
+                                                    </a>
                                                     {i < anime.genres.length - 1 && (
                                                         <span className="text-secondary">,</span>
                                                     )}
@@ -1023,13 +1031,13 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                     <span>{anime.type || 'TV'}</span>
                                     {episodesShortLabel && <span>{episodesShortLabel}</span>}
                                     {anime.studio && (
-                                        <button
-                                            type="button"
-                                            className="anime-profile-inline-link"
-                                            onClick={() => onFilterByStudio?.(anime.studio!)}
+                                        <a
+                                            href={`/catalogo/1?studio=${encodeURIComponent(anime.studio)}`}
+                                            className="anime-profile-inline-link text-decoration-none"
+                                            onClick={(e) => handleSpaLinkClick(e, () => onFilterByStudio?.(anime.studio!))}
                                         >
                                             {anime.studio}
-                                        </button>
+                                        </a>
                                     )}
                                     {anime.episodes && <span>{anime.episodes} episodios</span>}
                                 </div>
@@ -1120,10 +1128,10 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                             <div className="d-flex flex-wrap gap-2">
                                                 {anime.genres.map((g) => (
                                                     <div key={g} className="position-relative d-inline-flex">
-                                                        <button
-                                                            type="button"
-                                                            className="anime-profile-tag-chip genre"
-                                                            onClick={() => onFilterByGenreOrTag?.(g, false)}
+                                                        <a
+                                                            href={`/catalogo/1?tags=${encodeURIComponent(g)}`}
+                                                            className="anime-profile-tag-chip genre text-decoration-none"
+                                                            onClick={(e) => handleSpaLinkClick(e, () => onFilterByGenreOrTag?.(g, false))}
                                                         >
                                                             <span>{g}</span>
                                                             <span
@@ -1134,13 +1142,14 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                                 }}
                                                                 onMouseLeave={() => setHoveredTag(null)}
                                                                 onClick={(e) => {
+                                                                    e.preventDefault()
                                                                     e.stopPropagation()
                                                                     setHoveredTag((prev) => (prev === `genre_${g}` ? null : `genre_${g}`))
                                                                 }}
                                                             >
                                                                 i
                                                             </span>
-                                                        </button>
+                                                        </a>
                                                         {hoveredTag === `genre_${g}` && (
                                                             <div className="anime-tag-info-popover">
                                                                 <div className="anime-tag-info-popover-title">{g}</div>
@@ -1164,10 +1173,10 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                             <div className="d-flex flex-wrap gap-2">
                                                 {mainTags.map((t) => (
                                                     <div key={t.name} className="position-relative d-inline-flex">
-                                                        <button
-                                                            type="button"
-                                                            className="anime-profile-tag-chip main"
-                                                            onClick={() => onFilterByGenreOrTag?.(t.name, true)}
+                                                        <a
+                                                            href={`/catalogo/1?tags=${encodeURIComponent(t.name)}`}
+                                                            className="anime-profile-tag-chip main text-decoration-none"
+                                                            onClick={(e) => handleSpaLinkClick(e, () => onFilterByGenreOrTag?.(t.name, true))}
                                                         >
                                                             <Tag size={11} className="opacity-75" />
                                                             <span>{t.name}</span>
@@ -1184,13 +1193,14 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                                 }}
                                                                 onMouseLeave={() => setHoveredTag(null)}
                                                                 onClick={(e) => {
+                                                                    e.preventDefault()
                                                                     e.stopPropagation()
                                                                     setHoveredTag((prev) => (prev === `main_${t.name}` ? null : `main_${t.name}`))
                                                                 }}
                                                             >
                                                                 i
                                                             </span>
-                                                        </button>
+                                                        </a>
                                                         {hoveredTag === `main_${t.name}` && (
                                                             <div className="anime-tag-info-popover">
                                                                 <div className="anime-tag-info-popover-title">
@@ -1216,10 +1226,10 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                             <div className="d-flex flex-wrap gap-2">
                                                 {secondaryTags.map((t) => (
                                                     <div key={t.name} className="position-relative d-inline-flex">
-                                                        <button
-                                                            type="button"
-                                                            className="anime-profile-tag-chip secondary"
-                                                            onClick={() => onFilterByGenreOrTag?.(t.name, true)}
+                                                        <a
+                                                            href={`/catalogo/1?tags=${encodeURIComponent(t.name)}`}
+                                                            className="anime-profile-tag-chip secondary text-decoration-none"
+                                                            onClick={(e) => handleSpaLinkClick(e, () => onFilterByGenreOrTag?.(t.name, true))}
                                                         >
                                                             <span>{t.name}</span>
                                                             {t.rank && (
@@ -1235,13 +1245,14 @@ export const AnimeProfileView: React.FC<AnimeProfileViewProps> = ({
                                                                 }}
                                                                 onMouseLeave={() => setHoveredTag(null)}
                                                                 onClick={(e) => {
+                                                                    e.preventDefault()
                                                                     e.stopPropagation()
                                                                     setHoveredTag((prev) => (prev === `sec_${t.name}` ? null : `sec_${t.name}`))
                                                                 }}
                                                             >
                                                                 i
                                                             </span>
-                                                        </button>
+                                                        </a>
                                                         {hoveredTag === `sec_${t.name}` && (
                                                             <div className="anime-tag-info-popover">
                                                                 <div className="anime-tag-info-popover-title">

@@ -2762,11 +2762,18 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 10px;
     flex: 1;
     min-width: 0;
     overflow: hidden;
     padding: 2px 4px;
+}
+
+.cat-bottom-pages-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
 }
 
 .cat-page-num-btn {
@@ -2794,6 +2801,14 @@
     transform: translateY(-1px);
 }
 
+.cat-page-num-btn.is-active {
+    background: color-mix(in srgb, var(--cat-acento) 22%, #12121a);
+    border: 1.5px solid var(--cat-acento);
+    color: #ffffff;
+    font-weight: 800;
+    box-shadow: 0 2px 12px color-mix(in srgb, var(--cat-acento) 30%, transparent);
+}
+
 .cat-page-ellipsis {
     min-width: 24px;
     height: 36px;
@@ -2807,34 +2822,52 @@
     flex-shrink: 0;
 }
 
-.cat-page-current-input-wrap {
+.cat-page-jump-center {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     flex-shrink: 0;
+    margin: 0 2px;
 }
 
-.cat-page-current-input {
-    min-width: 40px;
-    height: 36px;
-    padding: 0 8px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--cat-acento) 20%, #12121a);
-    border: 1.5px solid var(--cat-acento);
+.cat-page-jump-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--cat-text-dim);
+    user-select: none;
+}
+
+.cat-page-jump-input {
+    height: 28px;
+    padding: 0 6px;
+    border-radius: 7px;
+    background: #0a0a10;
+    border: 1.5px solid color-mix(in srgb, var(--cat-acento) 55%, rgba(255, 255, 255, 0.18));
     color: #ffffff;
     font-size: 0.82rem;
     font-weight: 800;
     text-align: center;
     outline: none;
-    box-shadow: 0 2px 12px color-mix(in srgb, var(--cat-acento) 30%, transparent);
-    transition: all 0.16s ease;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.cat-page-current-input:focus {
-    background: #0a0a10;
-    box-shadow:
-        0 0 0 2px color-mix(in srgb, var(--cat-acento) 38%, transparent),
-        0 4px 14px color-mix(in srgb, var(--cat-acento) 35%, transparent);
+.cat-page-jump-input:focus {
+    border-color: var(--cat-acento);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--cat-acento) 34%, transparent);
+}
+
+.cat-page-jump-total {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--cat-text-muted);
+    user-select: none;
 }
 
 /* ============================================================

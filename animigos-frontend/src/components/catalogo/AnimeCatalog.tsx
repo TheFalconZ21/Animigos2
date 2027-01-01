@@ -226,22 +226,25 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
 
     // --- Filtros ---
     const initialUrlFilters = useMemo(() => {
-        if (typeof window === 'undefined') return { tags: [] as string[], notInMyList: false }
+        if (typeof window === 'undefined') {
+            return { tags: [] as string[], studio: '', notInMyList: false }
+        }
         try {
             const params = new URLSearchParams(window.location.search)
-            const rawTags = params.get('tags') || ''
+            const rawTags = params.get('tags') || params.get('genre') || ''
             const parsedTags = rawTags
                 .split(',')
                 .map((t) => t.trim())
                 .filter(Boolean)
+            const parsedStudio = (params.get('studio') || '').trim()
             const notInListParam = params.get('notInMyList') === '1' || params.get('notInMyList') === 'true'
-            return { tags: parsedTags, notInMyList: notInListParam }
+            return { tags: parsedTags, studio: parsedStudio, notInMyList: notInListParam }
         } catch {
-            return { tags: [] as string[], notInMyList: false }
+            return { tags: [] as string[], studio: '', notInMyList: false }
         }
     }, [])
 
-    const [studio, setStudio] = useState('')
+    const [studio, setStudio] = useState(initialUrlFilters.studio)
     // Lista combinada de Géneros y Taxonomías de AniList seleccionados (Intersección AND)
     const [selectedTerms, setSelectedTerms] = useState<string[]>(
         initialUrlFilters.tags.length > 0
@@ -474,10 +477,10 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
     useEffect(() => {
         const updateSlots = () => {
             const width = bottomPaginationRef.current?.clientWidth || window.innerWidth
-            // Reservar espacio para los botones "Página Anterior" y "Siguiente Página" (~360px en desktop)
-            const availableForPages = Math.max(200, width - 370)
-            const calculated = Math.floor(availableForPages / 46)
-            const clamped = Math.max(5, Math.min(15, calculated))
+            // Reservar espacio para botones Anterior/Siguiente (~290px) y el input central de salto de página (~165px)
+            const availableForPages = Math.max(180, width - 470)
+            const calculated = Math.floor(availableForPages / 44)
+            const clamped = Math.max(6, Math.min(15, calculated))
             setMaxPageSlots(clamped)
         }
         updateSlots()
@@ -1537,27 +1540,52 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                         </button>
 
                         <div className="cat-bottom-pages-strip">
-                            {paginationItems.map((item) => {
-                                if (item === 'ellipsis-start' || item === 'ellipsis-end') {
+                            {(() => {
+                                const splitIdx = Math.floor(paginationItems.length / 2)
+                                const leftItems = paginationItems.slice(0, splitIdx)
+                                const rightItems = paginationItems.slice(splitIdx)
+
+                                const renderPageToken = (item: number | 'ellipsis-start' | 'ellipsis-end') => {
+                                    if (item === 'ellipsis-start' || item === 'ellipsis-end') {
+                                        return (
+                                            <span key={item} className="cat-page-ellipsis" aria-hidden="true">
+                                                …
+                                            </span>
+                                        )
+                                    }
+                                    const isCurrent = item === currentPage
                                     return (
-                                        <span key={item} className="cat-page-ellipsis" aria-hidden="true">
-                                            …
-                                        </span>
+                                        <button
+                                            key={item}
+                                            type="button"
+                                            disabled={isFetching}
+                                            aria-current={isCurrent ? 'page' : undefined}
+                                            onClick={() => {
+                                                if (!isCurrent) setCurrentPage(item)
+                                            }}
+                                            className={`cat-page-num-btn font-mono ${isCurrent ? 'is-active' : ''}`}
+                                            title={isCurrent ? `Página actual (${item})` : `Ir a la página ${item}`}
+                                        >
+                                            {item}
+                                        </button>
                                     )
                                 }
 
-                                const isCurrent = item === currentPage
-                                if (isCurrent) {
-                                    return (
+                                return (
+                                    <>
+                                        <div className="cat-bottom-pages-group">
+                                            {leftItems.map(renderPageToken)}
+                                        </div>
+
                                         <div
-                                            key={`current-${item}`}
-                                            className="cat-page-current-input-wrap"
-                                            title={`Página actual (${currentPage} de ${totalPages}). Escribe un número y presiona Enter para ir`}
+                                            className="cat-page-jump-center"
+                                            title={`Ir a una página específica (1 a ${totalPages}). Escribe el número y presiona Enter`}
                                         >
+                                            <span className="cat-page-jump-label">Pág.</span>
                                             <input
                                                 type="text"
                                                 inputMode="numeric"
-                                                aria-label={`Página actual, ${currentPage} de ${totalPages}`}
+                                                aria-label={`Ir a página (1 a ${totalPages})`}
                                                 value={pageInputStr}
                                                 onChange={(e) => {
                                                     const clean = e.target.value.replace(/[^\d]/g, '')
@@ -1575,30 +1603,20 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                                                         e.currentTarget.blur()
                                                     }
                                                 }}
-                                                className="cat-page-current-input font-mono"
+                                                className="cat-page-jump-input font-mono"
                                                 style={{
-                                                    width: `${Math.max(40, String(pageInputStr || currentPage).length * 10 + 22)}px`,
+                                                    width: `${Math.max(46, String(totalPages).length * 10 + 18)}px`,
                                                 }}
                                             />
+                                            <span className="cat-page-jump-total font-mono">/ {totalPages}</span>
                                         </div>
-                                    )
-                                }
 
-                                return (
-                                    <button
-                                        key={item}
-                                        type="button"
-                                        disabled={isFetching}
-                                        onClick={() => {
-                                            setCurrentPage(item)
-                                        }}
-                                        className="cat-page-num-btn font-mono"
-                                        title={`Ir a la página ${item}`}
-                                    >
-                                        {item}
-                                    </button>
+                                        <div className="cat-bottom-pages-group">
+                                            {rightItems.map(renderPageToken)}
+                                        </div>
+                                    </>
                                 )
-                            })}
+                            })()}
                         </div>
 
                         <button
