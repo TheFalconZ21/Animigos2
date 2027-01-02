@@ -523,7 +523,7 @@ export function MiLista({
                         <h1 className="ml-titulo">
                             {isReadOnlyVisit
                                 ? `Lista de ${visitedProfile?.user?.display_name || visitedProfile?.user?.username || visitedUsername}`
-                                : 'Mi Lista'}
+                                : 'Mi Lista de Anime'}
                         </h1>
                         <p className="ml-sub">
                             <strong>{filas.length}</strong> animes guardados · <strong>~{horas} horas</strong> frente a la pantalla

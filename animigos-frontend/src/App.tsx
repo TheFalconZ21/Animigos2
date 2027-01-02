@@ -987,10 +987,10 @@ function App() {
                     title="Cambiar cantidad de columnas en Mi Lista"
                   >
                     {([
-                      { cols: 1 as const, label: '1 col', Icon: LayoutList, title: 'Vista clásica (1 columna)' },
-                      { cols: 2 as const, label: '2 cols', Icon: Columns2, title: 'Vista ampliada (2 columnas)' },
-                      { cols: 3 as const, label: '3 cols', Icon: Columns3, title: 'Vista compacta (3 columnas)' },
-                    ]).map(({ cols, label, Icon, title }) => {
+                      { cols: 1 as const, Icon: LayoutList, title: 'Vista clásica (1 columna)' },
+                      { cols: 2 as const, Icon: Columns2, title: 'Vista ampliada (2 columnas)' },
+                      { cols: 3 as const, Icon: Columns3, title: 'Vista compacta (3 columnas)' },
+                    ]).map(({ cols, Icon, title }) => {
                       const isActive = miListaColumns === cols
                       return (
                         <button
@@ -998,19 +998,20 @@ function App() {
                           type="button"
                           onClick={() => handleMiListaColumnsChange(cols)}
                           aria-pressed={isActive}
+                          aria-label={title}
                           title={title}
-                          className="d-inline-flex align-items-center gap-1.5 border-0 rounded-pill px-2.5 py-1"
+                          className="d-inline-flex align-items-center justify-content-center border-0 rounded-pill"
                           style={{
-                            fontSize: '0.74rem',
-                            fontWeight: 700,
+                            width: '30px',
+                            height: '26px',
+                            padding: 0,
                             cursor: 'pointer',
                             transition: 'all 0.18s ease',
                             background: isActive ? activeColAccent : 'transparent',
                             color: isActive ? activeColText : '#a1a1aa',
                           }}
                         >
-                          <Icon size={13} />
-                          <span>{label}</span>
+                          <Icon size={14} />
                         </button>
                       )
                     })}
