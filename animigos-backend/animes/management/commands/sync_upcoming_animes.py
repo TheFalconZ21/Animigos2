@@ -342,11 +342,13 @@ class Command(BaseCommand):
                 continue
 
             items = ((resp.get('data') or {}).get('Page') or {}).get('media') or []
+            found_ids = set()
             for m in items:
                 mal_id = m.get('idMal')
                 anime = by_id.get(mal_id)
                 if not anime:
                     continue
+                found_ids.add(mal_id)
                 cover = m.get('coverImage') or {}
                 hd_img = (cover.get('extraLarge') or cover.get('large') or '').strip()
                 banner = (m.get('bannerImage') or '').strip()
@@ -383,6 +385,21 @@ class Command(BaseCommand):
                     fields.append('last_synced_at')
                     anime.save(update_fields=fields)
                     fixed += 1
+
+            # Fallback MAL HTML para especiales/recaps FINISHED que no existen en AniList
+            missing_finished = [
+                a for mid, a in by_id.items()
+                if mid not in found_ids and str(a.status or '').upper() == 'FINISHED'
+            ]
+            if missing_finished:
+                from animes.enrichment import enrich_anime_from_mal_html
+                for mf_anime in missing_finished:
+                    try:
+                        if enrich_anime_from_mal_html(mf_anime):
+                            fixed += 1
+                    except Exception:
+                        pass
+                    time.sleep(0.5)
             time.sleep(delay)
         self.stdout.write(f"  -> {fixed} entradas reparadas (imágenes HD y años corregidos).")
         return fixed

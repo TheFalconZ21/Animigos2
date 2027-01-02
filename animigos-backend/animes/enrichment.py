@@ -366,11 +366,17 @@ def enrich_anime_from_mal_html(anime: Anime, timeout: float = 8.0) -> bool:
 
     # 7. Año (Aired:)
     aired_m = re.search(r'<span class="dark_text">Aired:</span>\s*([^<\n]+)', page_html, re.IGNORECASE)
-    if aired_m and not anime.season_year:
+    if aired_m:
         yr_m = re.search(r'(19\d{2}|20\d{2})', aired_m.group(1))
         if yr_m:
-            anime.season_year = int(yr_m.group(1))
-            updated_fields.add('season_year')
+            real_yr = int(yr_m.group(1))
+            if not anime.season_year or (
+                str(anime.status or '').upper() == 'FINISHED'
+                and anime.season_year >= 2027
+                and real_yr < anime.season_year
+            ):
+                anime.season_year = real_yr
+                updated_fields.add('season_year')
 
     # 8. Duración
     dur_m = re.search(r'<span class="dark_text">Duration:</span>\s*([^<\n]+)', page_html, re.IGNORECASE)
