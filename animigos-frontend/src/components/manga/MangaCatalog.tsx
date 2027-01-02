@@ -1273,9 +1273,9 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                             </div>
                         </div>
 
-                        {/* 6. FORMATO / ORIGEN (presente tanto en Manga como en Novelas Ligeras) */}
+                        {/* 6. ORIGEN (presente tanto en Manga como en Novelas Ligeras) */}
                         <div className="cat-filter-col">
-                            <label className="cat-filter-label">{isNovel ? 'ORIGEN' : 'FORMATO'}</label>
+                            <label className="cat-filter-label">ORIGEN</label>
                             {isNovel ? (
                                 <select
                                     className="cat-select"
@@ -1367,42 +1367,24 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                 Filtros rápidos:
                             </span>
 
-                            {isNovel
-                                ? [
-                                      { id: 'JP', label: 'Japón (JP)' },
-                                      { id: 'KR', label: 'Corea (KR)' },
-                                      { id: 'CN', label: 'China (CN)' },
-                                  ].map((chip) => (
-                                      <button
-                                          key={chip.id}
-                                          type="button"
-                                          onClick={() => {
-                                              setNovelOrigin((prev) => (prev === chip.id ? '' : chip.id))
-                                              setPage(1)
-                                          }}
-                                          className={`cat-toggle-chip ${novelOrigin === chip.id ? 'active' : ''}`}
-                                      >
-                                          <span>{chip.label}</span>
-                                      </button>
-                                  ))
-                                : [
-                                      { id: 'MANGA', label: 'Manga (JP)' },
-                                      { id: 'MANHWA', label: 'Manhwa (KR)' },
-                                      { id: 'MANHUA', label: 'Manhua (CN)' },
-                                      { id: 'PORNHWA', label: '🔞 Pornhwa (+18)' },
-                                  ].map((chip) => (
-                                      <button
-                                          key={chip.id}
-                                          type="button"
-                                          onClick={() => {
-                                              setFormato((prev) => (prev === chip.id ? '' : chip.id))
-                                              setPage(1)
-                                          }}
-                                          className={`cat-toggle-chip ${formato === chip.id ? 'active' : ''}`}
-                                      >
-                                          <span>{chip.label}</span>
-                                      </button>
-                                  ))}
+                            {isNovel &&
+                                [
+                                    { id: 'JP', label: 'Japón (JP)' },
+                                    { id: 'KR', label: 'Corea (KR)' },
+                                    { id: 'CN', label: 'China (CN)' },
+                                ].map((chip) => (
+                                    <button
+                                        key={chip.id}
+                                        type="button"
+                                        onClick={() => {
+                                            setNovelOrigin((prev) => (prev === chip.id ? '' : chip.id))
+                                            setPage(1)
+                                        }}
+                                        className={`cat-toggle-chip ${novelOrigin === chip.id ? 'active' : ''}`}
+                                    >
+                                        <span>{chip.label}</span>
+                                    </button>
+                                ))}
 
                             <button
                                 type="button"
