@@ -444,6 +444,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
             no_sequels: noSequels ? true : undefined,
             japanese_only: japaneseOnly ? true : undefined,
             rated_only: ratedOnly ? true : undefined,
+            exclude_music: true,
             not_in_my_list: isAuthenticated && notInMyList ? true : undefined,
             exclude_ids:
                 isAuthenticated && notInMyList && filas.length

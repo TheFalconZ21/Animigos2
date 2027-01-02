@@ -142,6 +142,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         no_sequels = params.get('no_sequels') or params.get('noSequels')
         japanese_only = params.get('japanese_only') or params.get('japaneseOnly')
         rated_only = params.get('rated_only') or params.get('ratedOnly')
+        exclude_music = params.get('exclude_music') or params.get('excludeMusic')
         not_in_my_list = params.get('not_in_my_list') or params.get('notInMyList')
         recommended_by_friends = params.get('recommended_by_friends') or params.get('recommendedByFriends')
         exclude_ids_param = params.get('exclude_ids')
@@ -294,6 +295,10 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         # 9c. Filtro Solo con Nota (excluye animes sin puntuación)
         if rated_only and str(rated_only).lower() in ('true', '1', 'yes'):
             qs = qs.filter(score__isnull=False, score__gt=0)
+
+        # 9d. Excluir videos musicales en el catálogo principal (siguen accesibles en buscador superior, relaciones y ficha directa)
+        if self.action == 'list' and exclude_music and str(exclude_music).lower() in ('true', '1', 'yes'):
+            qs = qs.exclude(type__iexact='Music')
 
         # 10. Filtro No en Mi Lista
         if not_in_my_list and str(not_in_my_list).lower() in ('true', '1', 'yes'):
