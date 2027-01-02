@@ -1420,17 +1420,6 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                     <span>No en mi lista</span>
                                 </button>
                             )}
-
-                            {hasActiveFilters && (
-                                <button
-                                    type="button"
-                                    onClick={handleClearFilters}
-                                    className="btn btn-link text-secondary text-decoration-none p-0 ms-2 small"
-                                    style={{ fontSize: '0.74rem' }}
-                                >
-                                    ✕ Limpiar filtros
-                                </button>
-                            )}
                         </div>
 
                         <div className="cat-streaming-inline-group">
@@ -1464,6 +1453,19 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                             </div>
                         </div>
                     </div>
+
+                    {hasActiveFilters && (
+                        <div className="mt-2 d-flex align-items-center">
+                            <button
+                                type="button"
+                                onClick={handleClearFilters}
+                                className="btn btn-link text-secondary text-decoration-none p-0 small"
+                                style={{ fontSize: '0.74rem' }}
+                            >
+                                ✕ Limpiar filtros
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {/* ---------- Conteo y Paginación Rápida Superior ---------- */}
