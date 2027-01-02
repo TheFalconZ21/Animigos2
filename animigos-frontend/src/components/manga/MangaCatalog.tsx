@@ -19,13 +19,18 @@ import { useAuth } from '../../context/AuthContext'
 import { useMangaCatalogQuery, useMangaTaxonomiesQuery } from '../../hooks/useManga'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
 import {
+    deleteMyMangaEntry,
     fetchMangaAuthors,
     fetchMyMangaList,
     getMangaDisplayTitle,
+    updateMyMangaEntry,
     upsertMyMangaEntry,
     type ApiMangaData,
+    type EstadoListaManga,
     type MangaAuthorTaxonomyItem,
+    type UserMangaEntryItem,
 } from '../../services/mangaApi'
+import { ESCALA_NOTAS } from '../mi-lista/mi-lista-data'
 import { getReturnOrigin, navigate, handleSpaLinkClick } from '../../utils/navigation'
 import { MangaProfileView } from './MangaProfileView'
 import '../catalogo/catalogo.css'
@@ -259,7 +264,34 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     const [maxPageSlots, setMaxPageSlots] = useState<number>(11)
 
     const [myMangaIds, setMyMangaIds] = useState<Set<number>>(new Set())
+    const [myMangaMap, setMyMangaMap] = useState<Map<number, UserMangaEntryItem>>(new Map())
     const [addedMangaId, setAddedMangaId] = useState<number | null>(null)
+
+    // Menú rápido inline de incorporación / edición (auto-guardado al cambiar estado, progreso o nota)
+    const [quickMenuMangaId, setQuickMenuMangaId] = useState<number | null>(null)
+    const [quickStatus, setQuickStatus] = useState<EstadoListaManga>('pendiente')
+    const [quickProgress, setQuickProgress] = useState<string>('0')
+    const [quickScore, setQuickScore] = useState<string>('')
+    const [quickSaving, setQuickSaving] = useState(false)
+    const quickMenuCardRef = useRef<HTMLElement | null>(null)
+
+    useEffect(() => {
+        if (quickMenuMangaId === null) return
+        const handleOutside = (ev: MouseEvent) => {
+            if (quickMenuCardRef.current && !quickMenuCardRef.current.contains(ev.target as Node)) {
+                setQuickMenuMangaId(null)
+            }
+        }
+        const handleEsc = (ev: KeyboardEvent) => {
+            if (ev.key === 'Escape') setQuickMenuMangaId(null)
+        }
+        document.addEventListener('mousedown', handleOutside)
+        document.addEventListener('keydown', handleEsc)
+        return () => {
+            document.removeEventListener('mousedown', handleOutside)
+            document.removeEventListener('keydown', handleEsc)
+        }
+    }, [quickMenuMangaId])
 
     useEffect(() => {
         setSelectedMangaId(initialMangaId)
@@ -325,6 +357,7 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     useEffect(() => {
         if (!isAuthenticated) {
             setMyMangaIds(new Set())
+            setMyMangaMap(new Map())
             return
         }
         let active = true
@@ -332,11 +365,19 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
             .then((res) => {
                 if (!active) return
                 const ids = new Set<number>()
+                const map = new Map<number, UserMangaEntryItem>()
                 res.entries.forEach((e) => {
-                    if (e.manga_id) ids.add(Number(e.manga_id))
-                    if (e.anilist_id) ids.add(Number(e.anilist_id))
+                    if (e.manga_id) {
+                        ids.add(Number(e.manga_id))
+                        map.set(Number(e.manga_id), e)
+                    }
+                    if (e.anilist_id) {
+                        ids.add(Number(e.anilist_id))
+                        map.set(Number(e.anilist_id), e)
+                    }
                 })
                 setMyMangaIds(ids)
+                setMyMangaMap(map)
             })
             .catch(() => {})
         return () => {
@@ -640,32 +681,163 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
         window.scrollTo({ top: 0, behavior: 'smooth' })
     }
 
-    const handleQuickAdd = async (manga: ApiMangaData, e: React.MouseEvent) => {
-        e.stopPropagation()
+    const getExistingMangaEntry = (manga: ApiMangaData): UserMangaEntryItem | undefined => {
+        if (manga.anilist_id && myMangaMap.has(Number(manga.anilist_id))) {
+            return myMangaMap.get(Number(manga.anilist_id))
+        }
+        if (manga.id && myMangaMap.has(Number(manga.id))) {
+            return myMangaMap.get(Number(manga.id))
+        }
+        return undefined
+    }
+
+    const syncLocalMangaEntry = (manga: ApiMangaData, entry: UserMangaEntryItem | null) => {
+        setMyMangaIds((prev) => {
+            const next = new Set(prev)
+            if (entry) {
+                if (manga.id) next.add(Number(manga.id))
+                if (manga.anilist_id) next.add(Number(manga.anilist_id))
+            } else {
+                if (manga.id) next.delete(Number(manga.id))
+                if (manga.anilist_id) next.delete(Number(manga.anilist_id))
+            }
+            return next
+        })
+        setMyMangaMap((prev) => {
+            const next = new Map(prev)
+            if (entry) {
+                if (manga.id) next.set(Number(manga.id), entry)
+                if (manga.anilist_id) next.set(Number(manga.anilist_id), entry)
+            } else {
+                if (manga.id) next.delete(Number(manga.id))
+                if (manga.anilist_id) next.delete(Number(manga.anilist_id))
+            }
+            return next
+        })
+    }
+
+    const handleOpenQuickMenu = (manga: ApiMangaData, e?: React.MouseEvent) => {
+        if (e) e.stopPropagation()
         if (!isAuthenticated) {
             const dialog = document.getElementById('loginDialog') as HTMLDialogElement | null
             dialog?.showModal()
             return
         }
         const keyId = manga.anilist_id || manga.id || 0
-        if (myMangaIds.has(keyId)) return
-        try {
-            await upsertMyMangaEntry({
-                manga_id: manga.id,
-                anilist_id: manga.anilist_id,
-                status: 'pendiente',
-            })
-            setMyMangaIds((prev) => {
-                const next = new Set(prev)
-                if (manga.id) next.add(Number(manga.id))
-                if (manga.anilist_id) next.add(Number(manga.anilist_id))
-                return next
-            })
-            setAddedMangaId(keyId)
-            setTimeout(() => setAddedMangaId(null), 2200)
-        } catch (err) {
-            console.error(err)
+        if (quickMenuMangaId === keyId) {
+            setQuickMenuMangaId(null)
+            return
         }
+        const existing = getExistingMangaEntry(manga)
+        const itemIsNovel = isNovel || String(manga.format || '').toUpperCase() === 'NOVEL'
+        if (existing) {
+            setQuickStatus(existing.status)
+            setQuickProgress(String(itemIsNovel ? existing.volumes_read ?? 0 : existing.chapters_read ?? 0))
+            setQuickScore(existing.score !== null && existing.score !== undefined ? String(existing.score) : '')
+        } else {
+            const defaultStatus: EstadoListaManga =
+                String(manga.status || '').toUpperCase() === 'NOT_YET_RELEASED' ? 'esperando' : 'pendiente'
+            setQuickStatus(defaultStatus)
+            setQuickProgress('0')
+            setQuickScore('')
+        }
+        setQuickMenuMangaId(keyId)
+    }
+
+    const persistQuickManga = async (
+        manga: ApiMangaData,
+        next: { status: EstadoListaManga; progress: number; score: number | null }
+    ) => {
+        const keyId = manga.anilist_id || manga.id || 0
+        const itemIsNovel = isNovel || String(manga.format || '').toUpperCase() === 'NOVEL'
+        const existing = getExistingMangaEntry(manga)
+        const safeProg = Math.max(0, next.progress)
+
+        setQuickSaving(true)
+        try {
+            let saved: UserMangaEntryItem
+            if (existing) {
+                saved = await updateMyMangaEntry(existing.id, {
+                    status: next.status,
+                    score: next.score,
+                    ...(itemIsNovel ? { volumes_read: safeProg } : { chapters_read: safeProg }),
+                })
+            } else {
+                saved = await upsertMyMangaEntry({
+                    manga_id: manga.id,
+                    anilist_id: manga.anilist_id,
+                    status: next.status,
+                    score: next.score,
+                    ...(itemIsNovel ? { volumes_read: safeProg } : { chapters_read: safeProg }),
+                })
+            }
+            syncLocalMangaEntry(manga, saved)
+            setAddedMangaId(keyId)
+            setTimeout(() => setAddedMangaId((prev) => (prev === keyId ? null : prev)), 1800)
+        } catch (err) {
+            console.error('Error al guardar obra en Mi Lista:', err)
+        } finally {
+            setQuickSaving(false)
+        }
+    }
+
+    const handleQuickMangaStatusChange = (manga: ApiMangaData, nextVal: string) => {
+        if (nextVal === 'eliminar') {
+            const existing = getExistingMangaEntry(manga)
+            if (!existing) {
+                setQuickMenuMangaId(null)
+                return
+            }
+            setQuickSaving(true)
+            deleteMyMangaEntry(existing.id)
+                .then(() => {
+                    syncLocalMangaEntry(manga, null)
+                })
+                .catch((err) => console.error('Error al quitar obra de Mi Lista:', err))
+                .finally(() => {
+                    setQuickSaving(false)
+                    setQuickMenuMangaId(null)
+                })
+            return
+        }
+        const nextStatus = nextVal as EstadoListaManga
+        const itemIsNovel = isNovel || String(manga.format || '').toUpperCase() === 'NOVEL'
+        const knownMax = itemIsNovel
+            ? manga.volumes && manga.volumes > 0
+                ? manga.volumes
+                : null
+            : manga.chapters && manga.chapters > 0
+              ? manga.chapters
+              : manga.latest_chapter_num && manga.latest_chapter_num > 0
+                ? Math.floor(manga.latest_chapter_num)
+                : null
+        const nextProg =
+            nextStatus === 'leido' && knownMax
+                ? knownMax
+                : parseInt(quickProgress || '0', 10) || 0
+        setQuickStatus(nextStatus)
+        if (nextStatus === 'leido' && knownMax) {
+            setQuickProgress(String(knownMax))
+        }
+        const parsedScore = quickScore === '' ? null : Number(quickScore)
+        void persistQuickManga(manga, { status: nextStatus, progress: nextProg, score: parsedScore })
+    }
+
+    const handleQuickMangaScoreChange = (manga: ApiMangaData, nextVal: string) => {
+        setQuickScore(nextVal)
+        const parsedScore = nextVal === '' ? null : Number(nextVal)
+        const parsedProg = parseInt(quickProgress || '0', 10) || 0
+        void persistQuickManga(manga, { status: quickStatus, progress: parsedProg, score: parsedScore })
+    }
+
+    const handleQuickMangaProgressCommit = (
+        manga: ApiMangaData,
+        nextProg: number,
+        nextStatusOverride?: EstadoListaManga
+    ) => {
+        const finalStatus = nextStatusOverride ?? quickStatus
+        const parsedScore = quickScore === '' ? null : Number(quickScore)
+        void persistQuickManga(manga, { status: finalStatus, progress: nextProg, score: parsedScore })
     }
 
     if (selectedMangaId) {
@@ -1429,13 +1601,38 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                 : manga.subtype_display
 
                             const targetDetailId = manga.anilist_id || manga.id
-                            const detailHref =
-                                mode === 'novel' || (manga.format || '').toUpperCase() === 'NOVEL'
-                                    ? `/novela/${targetDetailId}`
-                                    : `/manga/${targetDetailId}`
+                            const itemIsNovel = mode === 'novel' || (manga.format || '').toUpperCase() === 'NOVEL'
+                            const detailHref = itemIsNovel
+                                ? `/novela/${targetDetailId}`
+                                : `/manga/${targetDetailId}`
+
+                            const isQuickOpen = quickMenuMangaId === keyId
+                            const itemOngoing =
+                                String(manga.status || '').toUpperCase() === 'RELEASING' ||
+                                String(manga.status || '').toUpperCase() === 'HIATUS'
+                            const totalUnits = itemIsNovel
+                                ? manga.volumes && manga.volumes > 0
+                                    ? manga.volumes
+                                    : null
+                                : manga.chapters && manga.chapters > 0
+                                  ? manga.chapters
+                                  : manga.latest_chapter_num && manga.latest_chapter_num > 0
+                                    ? Math.floor(manga.latest_chapter_num)
+                                    : null
+                            const totalUnitsLabel = totalUnits
+                                ? itemOngoing && (itemIsNovel || !manga.chapters)
+                                    ? `${totalUnits}+`
+                                    : String(totalUnits)
+                                : '?'
+                            const quickProgNum = Math.max(0, parseInt(quickProgress || '0', 10) || 0)
+                            const quickPct = totalUnits ? Math.min(100, Math.round((quickProgNum / totalUnits) * 100)) : 0
 
                             return (
-                                <article key={keyId} className="cat-anime-card">
+                                <article
+                                    key={keyId}
+                                    ref={isQuickOpen ? quickMenuCardRef : undefined}
+                                    className={`cat-anime-card ${isQuickOpen ? 'is-quick-open' : ''}`}
+                                >
                                     <a
                                         href={detailHref}
                                         className="cat-poster-wrapper text-decoration-none d-block"
@@ -1487,9 +1684,13 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                         <div className="cat-card-actions">
                                             <button
                                                 type="button"
-                                                onClick={(e) => handleQuickAdd(manga, e)}
+                                                onClick={(e) => handleOpenQuickMenu(manga, e)}
                                                 className={`cat-btn-add flex-grow-1 ${inMyList ? 'in-list' : ''}`}
-                                                disabled={inMyList}
+                                                title={
+                                                    inMyList
+                                                        ? 'Editar estado, progreso o nota en Mi Lista'
+                                                        : 'Añadir a Mi Lista'
+                                                }
                                             >
                                                 {justAdded ? (
                                                     <>
@@ -1510,6 +1711,174 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
                                             </button>
                                         </div>
                                     </div>
+
+                                    {/* Menú rápido inline con auto-guardado al cambiar estado, progreso o nota */}
+                                    {isQuickOpen && (
+                                        <div
+                                            className="cat-quick-add-sheet"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <div className="cat-quick-add-header">
+                                                <span className="cat-quick-add-title" title={displayTitle}>
+                                                    {displayTitle}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    className="cat-quick-add-close"
+                                                    onClick={() => setQuickMenuMangaId(null)}
+                                                    aria-label="Cerrar"
+                                                >
+                                                    <X size={13} />
+                                                </button>
+                                            </div>
+
+                                            <div className="cat-quick-add-body">
+                                                <div className="anime-mylist-field">
+                                                    <label className="anime-mylist-label">Estado</label>
+                                                    <select
+                                                        className="cat-select anime-mylist-select cat-quick-select"
+                                                        value={quickStatus}
+                                                        onChange={(e) => handleQuickMangaStatusChange(manga, e.target.value)}
+                                                    >
+                                                        <option value="leyendo">🟢 Leyendo</option>
+                                                        <option value="leido">🔵 Leído</option>
+                                                        <option value="pendiente">⚪ Pendiente</option>
+                                                        <option value="esperando">⏳ Esperando</option>
+                                                        <option value="dropeado">🔴 Dropeado</option>
+                                                        {inMyList && <option value="eliminar">🗑️ Quitar de Mi Lista</option>}
+                                                    </select>
+                                                </div>
+
+                                                <div className="anime-mylist-field">
+                                                    <div className="d-flex align-items-center justify-content-between">
+                                                        <label className="anime-mylist-label mb-0">
+                                                            {itemIsNovel ? 'Volúmenes' : 'Capítulos'}
+                                                        </label>
+                                                        {totalUnits !== null && (
+                                                            <span className="anime-mylist-pct">{quickPct}%</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="anime-mylist-stepper cat-quick-stepper">
+                                                        <button
+                                                            type="button"
+                                                            className="anime-mylist-step-btn"
+                                                            disabled={quickProgNum <= 0}
+                                                            onClick={() => {
+                                                                const nextP = Math.max(0, quickProgNum - 1)
+                                                                setQuickProgress(String(nextP))
+                                                                handleQuickMangaProgressCommit(manga, nextP)
+                                                            }}
+                                                            aria-label={itemIsNovel ? 'Restar volumen' : 'Restar capítulo'}
+                                                        >
+                                                            −
+                                                        </button>
+                                                        <div className="anime-mylist-ep-center">
+                                                            <input
+                                                                type="text"
+                                                                inputMode="numeric"
+                                                                pattern="[0-9]*"
+                                                                value={quickProgress}
+                                                                onChange={(e) =>
+                                                                    setQuickProgress(e.target.value.replace(/[^0-9]/g, ''))
+                                                                }
+                                                                onBlur={() =>
+                                                                    handleQuickMangaProgressCommit(
+                                                                        manga,
+                                                                        parseInt(quickProgress || '0', 10) || 0
+                                                                    )
+                                                                }
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Enter') {
+                                                                        handleQuickMangaProgressCommit(
+                                                                            manga,
+                                                                            parseInt(quickProgress || '0', 10) || 0
+                                                                        )
+                                                                        e.currentTarget.blur()
+                                                                    }
+                                                                }}
+                                                                className="anime-mylist-ep-input"
+                                                            />
+                                                            <span className="anime-mylist-ep-total">
+                                                                / {totalUnitsLabel}
+                                                            </span>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            className="anime-mylist-step-btn is-plus"
+                                                            onClick={() => {
+                                                                const nextP = quickProgNum + 1
+                                                                setQuickProgress(String(nextP))
+                                                                let nextSt: EstadoListaManga = quickStatus
+                                                                if (totalUnits && !itemOngoing && nextP >= totalUnits) {
+                                                                    nextSt = 'leido'
+                                                                    setQuickStatus('leido')
+                                                                } else if (quickStatus === 'pendiente') {
+                                                                    nextSt = 'leyendo'
+                                                                    setQuickStatus('leyendo')
+                                                                }
+                                                                handleQuickMangaProgressCommit(manga, nextP, nextSt)
+                                                            }}
+                                                            aria-label={itemIsNovel ? 'Sumar volumen' : 'Sumar capítulo'}
+                                                        >
+                                                            +
+                                                        </button>
+                                                    </div>
+                                                    {totalUnits !== null && (
+                                                        <div className="anime-mylist-progress-track">
+                                                            <div
+                                                                className="anime-mylist-progress-fill"
+                                                                style={{ width: `${quickPct}%` }}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div className="anime-mylist-field">
+                                                    <label className="anime-mylist-label">Tu Nota</label>
+                                                    <select
+                                                        className="cat-select anime-mylist-select cat-quick-select"
+                                                        value={quickScore}
+                                                        onChange={(e) => handleQuickMangaScoreChange(manga, e.target.value)}
+                                                    >
+                                                        <option value="">Sin calificar</option>
+                                                        {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                                                            <option key={n} value={n}>
+                                                                ({n}) {ESCALA_NOTAS[n]}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                disabled={quickSaving}
+                                                onClick={() => {
+                                                    if (inMyList) {
+                                                        setQuickMenuMangaId(null)
+                                                    } else {
+                                                        const parsedProg = parseInt(quickProgress || '0', 10) || 0
+                                                        const parsedScore = quickScore === '' ? null : Number(quickScore)
+                                                        void persistQuickManga(manga, {
+                                                            status: quickStatus,
+                                                            progress: parsedProg,
+                                                            score: parsedScore,
+                                                        }).then(() => setQuickMenuMangaId(null))
+                                                    }
+                                                }}
+                                                className="cat-quick-add-save-btn"
+                                            >
+                                                <Check size={13} />
+                                                <span>
+                                                    {quickSaving
+                                                        ? 'Guardando...'
+                                                        : inMyList
+                                                          ? 'Guardado · Listo'
+                                                          : 'Añadir como Pendiente'}
+                                                </span>
+                                            </button>
+                                        </div>
+                                    )}
                                 </article>
                             )
                         })}
