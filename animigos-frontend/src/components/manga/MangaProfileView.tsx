@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import {
     ArrowLeft,
     BookOpen,
+    Briefcase,
     Calendar,
     ExternalLink,
     Eye,
@@ -11,10 +12,11 @@ import {
     Loader2,
     PenTool,
     Plus,
+    Search,
     Sparkles,
     Tag,
-    Trash2,
     Users,
+    X,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useMangaDetailQuery, useMangaSimilarRecommendationsQuery } from '../../hooks/useManga'
@@ -33,7 +35,7 @@ import {
     type UserMangaEntryItem,
 } from '../../services/mangaApi'
 import { getTagDescription } from '../../shared/tagDescriptions'
-import { navigate } from '../../utils/navigation'
+import { navigate, handleSpaLinkClick } from '../../utils/navigation'
 import { ESCALA_NOTAS } from '../mi-lista/mi-lista-data'
 import { AnimeStaffView } from '../catalogo/AnimeStaffView'
 import { AnimeCharacterView } from '../catalogo/AnimeCharacterView'
@@ -69,9 +71,13 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
     const manga = fetchedManga || initialManga
     const isNovel = manga?.format === 'NOVEL'
 
-    const [activeTab, setActiveTab] = useState<'details' | 'characters' | 'relations' | 'recommendations'>('details')
+    const [activeTab, setActiveTab] = useState<'details' | 'characters' | 'staff' | 'relations' | 'recommendations'>('details')
     const [showSpoilers, setShowSpoilers] = useState(false)
     const [hoveredTag, setHoveredTag] = useState<string | null>(null)
+    const [charRoleFilter, setCharRoleFilter] = useState<'all' | 'main' | 'supporting'>('all')
+    const [charSearch, setCharSearch] = useState('')
+    const [staffCategoryFilter, setStaffCategoryFilter] = useState<'all' | 'story' | 'art' | 'other'>('all')
+    const [staffSearch, setStaffSearch] = useState('')
     const [selectedStaff, setSelectedStaff] = useState<MangaAuthorItem | null>(null)
     const [selectedCharacter, setSelectedCharacter] = useState<MangaCharacterItem | null>(null)
     const [readerOpen, setReaderOpen] = useState(false)
@@ -419,6 +425,70 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
             : String(manga.start_year)
         : null
 
+    const catalogTagsBase = isNovel ? '/novelas/1' : '/mangas/1'
+
+    const totalChaptersNum =
+        typeof manga.chapters === 'number' && manga.chapters > 0 ? manga.chapters : null
+    const totalVolumesNum =
+        typeof manga.volumes === 'number' && manga.volumes > 0 ? manga.volumes : null
+
+    const charCounts = {
+        all: characters.length,
+        main: characters.filter((c) => String(c.role || '').toUpperCase() === 'MAIN').length,
+        supporting: characters.filter((c) => String(c.role || '').toUpperCase() !== 'MAIN').length,
+    }
+    const charQueryNorm = charSearch.trim().toLowerCase()
+    const filteredCharacters = characters.filter((ch) => {
+        if (charRoleFilter === 'main' && String(ch.role || '').toUpperCase() !== 'MAIN') return false
+        if (charRoleFilter === 'supporting' && String(ch.role || '').toUpperCase() === 'MAIN') return false
+        if (!charQueryNorm) return true
+        return (
+            (ch.name || '').toLowerCase().includes(charQueryNorm) ||
+            (ch.native_name || '').toLowerCase().includes(charQueryNorm) ||
+            (ch.role_display || '').toLowerCase().includes(charQueryNorm)
+        )
+    })
+
+    const classifyAuthorRole = (au: MangaAuthorItem): 'story' | 'art' | 'other' => {
+        const r = `${au.role || ''} ${au.role_display || ''}`.toLowerCase()
+        if (r.includes('art') || r.includes('ilustr') || r.includes('dibuj') || r.includes('character design')) {
+            if (r.includes('story') || r.includes('historia') || r.includes('autor') || r.includes('original')) {
+                return 'story'
+            }
+            return 'art'
+        }
+        if (r.includes('story') || r.includes('historia') || r.includes('autor') || r.includes('original') || r.includes('escritor')) {
+            return 'story'
+        }
+        return 'other'
+    }
+    const staffCounts = {
+        all: authors.length,
+        story: authors.filter((a) => classifyAuthorRole(a) === 'story').length,
+        art: authors.filter((a) => classifyAuthorRole(a) === 'art').length,
+        other: authors.filter((a) => classifyAuthorRole(a) === 'other').length,
+    }
+    const staffQueryNorm = staffSearch.trim().toLowerCase()
+    const filteredAuthors = authors.filter((au) => {
+        if (staffCategoryFilter !== 'all' && classifyAuthorRole(au) !== staffCategoryFilter) return false
+        if (!staffQueryNorm) return true
+        return (
+            (au.name || '').toLowerCase().includes(staffQueryNorm) ||
+            (au.native_name || '').toLowerCase().includes(staffQueryNorm) ||
+            (au.role_display || '').toLowerCase().includes(staffQueryNorm) ||
+            (au.role || '').toLowerCase().includes(staffQueryNorm)
+        )
+    })
+
+    const getRelationHref = (rel: MangaRelationItem): string | null => {
+        if (rel.media_type === 'ANIME' && rel.mal_id) return `/anime/${rel.mal_id}`
+        if (rel.anilist_id) {
+            const fmt = String(rel.format || rel.format_display || '').toUpperCase()
+            return fmt.includes('NOVEL') ? `/novela/${rel.anilist_id}` : `/manga/${rel.anilist_id}`
+        }
+        return null
+    }
+
     return (
         <section
             className="cat-root py-4 px-3 px-md-4"
@@ -460,15 +530,24 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                 </span>
                             )}
                             {primaryAuthor && (
-                                <button
-                                    type="button"
-                                    className="anime-profile-studio-pill"
-                                    onClick={() => {
-                                        if (primaryAuthor.id) setSelectedStaff(primaryAuthor)
-                                    }}
-                                >
-                                    <PenTool size={12} /> {primaryAuthor.name}
-                                </button>
+                                primaryAuthor.id ? (
+                                    <a
+                                        href={`/staff/${primaryAuthor.id}`}
+                                        className="anime-profile-studio-pill text-decoration-none"
+                                        onClick={(e) =>
+                                            handleSpaLinkClick(e, () => {
+                                                setSelectedStaff(primaryAuthor)
+                                                window.scrollTo({ top: 0, behavior: 'smooth' })
+                                            })
+                                        }
+                                    >
+                                        <PenTool size={12} /> {primaryAuthor.name}
+                                    </a>
+                                ) : (
+                                    <span className="anime-profile-studio-pill">
+                                        <PenTool size={12} /> {primaryAuthor.name}
+                                    </span>
+                                )
                             )}
                         </div>
                         <h1 className="anime-profile-main-title">{getMangaDisplayTitle(manga)}</h1>
@@ -547,12 +626,12 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                     </div>
                                 </div>
                             ) : (
-                                <div className="d-flex flex-column gap-2.5">
-                                    <div className="d-flex align-items-center justify-content-between">
-                                        <span className="anime-profile-field-label">Estado:</span>
+                                <div className="anime-mylist-body">
+                                    {/* Estado */}
+                                    <div className="anime-mylist-field">
+                                        <label className="anime-mylist-label">Estado</label>
                                         <select
-                                            className="cat-select py-1 px-2"
-                                            style={{ width: '165px', maxWidth: '62%', fontSize: '0.78rem' }}
+                                            className="cat-select anime-mylist-select"
                                             value={myEntry.status}
                                             onChange={(e) => {
                                                 if (e.target.value === 'eliminar') handleRemoveFromMyList()
@@ -568,10 +647,18 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                         </select>
                                     </div>
 
+                                    {/* Volúmenes (solo para Novelas Ligeras) */}
                                     {isNovel && (
-                                        <div className="d-flex align-items-center justify-content-between">
-                                            <span className="anime-profile-field-label">Volúmenes:</span>
-                                            <div className="d-flex align-items-center gap-1.5">
+                                        <div className="anime-mylist-field">
+                                            <div className="d-flex align-items-center justify-content-between">
+                                                <label className="anime-mylist-label mb-0">Volúmenes</label>
+                                                {totalVolumesNum !== null && (
+                                                    <span className="anime-mylist-pct">
+                                                        {Math.min(100, Math.round(((myEntry.volumes_read || 0) / totalVolumesNum) * 100))}%
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="anime-mylist-stepper">
                                                 <button
                                                     type="button"
                                                     onClick={() =>
@@ -579,25 +666,30 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                                             volumes_read: Math.max(0, (myEntry.volumes_read || 0) - 1),
                                                         })
                                                     }
-                                                    className="anime-profile-ep-minus"
+                                                    className="anime-mylist-step-btn"
                                                     disabled={(myEntry.volumes_read || 0) <= 0}
+                                                    title="Restar 1 volumen leído"
                                                 >
-                                                    -
+                                                    −
                                                 </button>
-                                                <input
-                                                    type="text"
-                                                    inputMode="numeric"
-                                                    value={localVol}
-                                                    onChange={(e) => setLocalVol(e.target.value.replace(/[^0-9]/g, ''))}
-                                                    onBlur={handleCommitVolumes}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter') handleCommitVolumes()
-                                                    }}
-                                                    className="anime-profile-ep-input"
-                                                />
-                                                <span className="small text-secondary font-mono px-1">
-                                                    / {manga.volumes || '?'}
-                                                </span>
+                                                <div className="anime-mylist-ep-center">
+                                                    <input
+                                                        type="text"
+                                                        inputMode="numeric"
+                                                        pattern="[0-9]*"
+                                                        value={localVol}
+                                                        onChange={(e) => setLocalVol(e.target.value.replace(/[^0-9]/g, ''))}
+                                                        onBlur={handleCommitVolumes}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter') handleCommitVolumes()
+                                                        }}
+                                                        className="anime-mylist-ep-input"
+                                                        title="Escribe el volumen y presiona Enter"
+                                                    />
+                                                    <span className="anime-mylist-ep-total">
+                                                        / {totalVolumesNum || '?'}
+                                                    </span>
+                                                </div>
                                                 <button
                                                     type="button"
                                                     onClick={() =>
@@ -605,54 +697,89 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                                             volumes_read: (myEntry.volumes_read || 0) + 1,
                                                         })
                                                     }
-                                                    className="anime-profile-ep-plus"
+                                                    className="anime-mylist-step-btn is-plus"
+                                                    title="Sumar 1 volumen leído"
                                                 >
                                                     +
                                                 </button>
                                             </div>
+                                            {totalVolumesNum !== null && (
+                                                <div className="anime-mylist-progress-track">
+                                                    <div
+                                                        className="anime-mylist-progress-fill"
+                                                        style={{
+                                                            width: `${Math.min(100, Math.round(((myEntry.volumes_read || 0) / totalVolumesNum) * 100))}%`,
+                                                        }}
+                                                    />
+                                                </div>
+                                            )}
                                         </div>
                                     )}
 
-                                    <div className="d-flex align-items-center justify-content-between">
-                                        <span className="anime-profile-field-label">Capítulos:</span>
-                                        <div className="d-flex align-items-center gap-1.5">
+                                    {/* Capítulos */}
+                                    <div className="anime-mylist-field">
+                                        <div className="d-flex align-items-center justify-content-between">
+                                            <label className="anime-mylist-label mb-0">Capítulos</label>
+                                            {totalChaptersNum !== null && (
+                                                <span className="anime-mylist-pct">
+                                                    {Math.min(100, Math.round(((myEntry.chapters_read || 0) / totalChaptersNum) * 100))}%
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="anime-mylist-stepper">
                                             <button
                                                 type="button"
                                                 onClick={() => handlePatchEntry({ chapters_read: Math.max(0, (myEntry.chapters_read || 0) - 1) })}
-                                                className="anime-profile-ep-minus"
+                                                className="anime-mylist-step-btn"
                                                 disabled={(myEntry.chapters_read || 0) <= 0}
+                                                title="Restar 1 capítulo leído"
                                             >
-                                                -
+                                                −
                                             </button>
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                value={localChap}
-                                                onChange={(e) => setLocalChap(e.target.value.replace(/[^0-9]/g, ''))}
-                                                onBlur={handleCommitChapters}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') handleCommitChapters()
-                                                }}
-                                                className="anime-profile-ep-input"
-                                            />
-                                            <span className="small text-secondary font-mono px-1">
-                                                / {manga.chapters || manga.latest_chapter || '?'}
-                                            </span>
+                                            <div className="anime-mylist-ep-center">
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    pattern="[0-9]*"
+                                                    value={localChap}
+                                                    onChange={(e) => setLocalChap(e.target.value.replace(/[^0-9]/g, ''))}
+                                                    onBlur={handleCommitChapters}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') handleCommitChapters()
+                                                    }}
+                                                    className="anime-mylist-ep-input"
+                                                    title="Escribe el capítulo y presiona Enter"
+                                                />
+                                                <span className="anime-mylist-ep-total">
+                                                    / {totalChaptersNum || manga.latest_chapter || '?'}
+                                                </span>
+                                            </div>
                                             <button
                                                 type="button"
                                                 onClick={() => handlePatchEntry({ chapters_read: (myEntry.chapters_read || 0) + 1 })}
-                                                className="anime-profile-ep-plus"
+                                                className="anime-mylist-step-btn is-plus"
+                                                title="Sumar 1 capítulo leído"
                                             >
                                                 +
                                             </button>
                                         </div>
+                                        {totalChaptersNum !== null && (
+                                            <div className="anime-mylist-progress-track">
+                                                <div
+                                                    className="anime-mylist-progress-fill"
+                                                    style={{
+                                                        width: `${Math.min(100, Math.round(((myEntry.chapters_read || 0) / totalChaptersNum) * 100))}%`,
+                                                    }}
+                                                />
+                                            </div>
+                                        )}
                                     </div>
 
-                                    <div className="d-flex align-items-center justify-content-between">
-                                        <span className="anime-profile-field-label">Tu Nota:</span>
+                                    {/* Tu Nota */}
+                                    <div className="anime-mylist-field">
+                                        <label className="anime-mylist-label">Tu Nota</label>
                                         <select
-                                            className="cat-select py-1 px-2"
-                                            style={{ width: '145px', maxWidth: '58%', fontSize: '0.78rem' }}
+                                            className="cat-select anime-mylist-select"
                                             value={myEntry.score ?? ''}
                                             onChange={(e) =>
                                                 handlePatchEntry({ score: e.target.value === '' ? null : Number(e.target.value) })
@@ -678,16 +805,6 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                             color={myEntry.is_favorite ? '#f43f5e' : 'currentColor'}
                                         />
                                         <span>{myEntry.is_favorite ? 'En tus Favoritos' : 'Añadir a Favoritos'}</span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={handleRemoveFromMyList}
-                                        disabled={savingList}
-                                        className="anime-profile-remove-btn"
-                                    >
-                                        <Trash2 size={13} />
-                                        <span>{savingList ? 'Quitando...' : 'Quitar de Mi Lista'}</span>
                                     </button>
                                 </div>
                             )}
@@ -797,13 +914,43 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                 {primaryAuthor && (
                                     <div className="anime-profile-info-row">
                                         <span className="anime-profile-info-key">Autor:</span>
-                                        <button
-                                            type="button"
-                                            className="anime-profile-inline-link"
-                                            onClick={() => primaryAuthor.id && setSelectedStaff(primaryAuthor)}
-                                        >
-                                            {primaryAuthor.name}
-                                        </button>
+                                        {primaryAuthor.id ? (
+                                            <a
+                                                href={`/staff/${primaryAuthor.id}`}
+                                                className="anime-profile-inline-link text-decoration-none"
+                                                onClick={(e) =>
+                                                    handleSpaLinkClick(e, () => {
+                                                        setSelectedStaff(primaryAuthor)
+                                                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                    })
+                                                }
+                                            >
+                                                {primaryAuthor.name}
+                                            </a>
+                                        ) : (
+                                            <span className="anime-profile-info-val">{primaryAuthor.name}</span>
+                                        )}
+                                    </div>
+                                )}
+                                {manga.genres && manga.genres.length > 0 && (
+                                    <div className="anime-profile-info-row">
+                                        <span className="anime-profile-info-key">Géneros:</span>
+                                        <span className="anime-profile-info-val d-inline-flex flex-wrap gap-1">
+                                            {manga.genres.map((g, i) => (
+                                                <React.Fragment key={g}>
+                                                    <a
+                                                        href={`${catalogTagsBase}?tags=${encodeURIComponent(g)}`}
+                                                        className="anime-profile-inline-link text-decoration-none"
+                                                        onClick={(e) => handleSpaLinkClick(e, () => onFilterByGenreOrTag?.(g, false))}
+                                                    >
+                                                        {g}
+                                                    </a>
+                                                    {i < manga.genres.length - 1 && (
+                                                        <span className="text-secondary">,</span>
+                                                    )}
+                                                </React.Fragment>
+                                            ))}
+                                        </span>
                                     </div>
                                 )}
                             </div>
@@ -894,20 +1041,29 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                     {yearsLabel && <span>{yearsLabel}</span>}
                                     <span>{manga.subtype_display}</span>
                                     {primaryAuthor && (
-                                        <button
-                                            type="button"
-                                            className="anime-profile-inline-link"
-                                            onClick={() => primaryAuthor.id && setSelectedStaff(primaryAuthor)}
-                                        >
-                                            {primaryAuthor.name}
-                                        </button>
+                                        primaryAuthor.id ? (
+                                            <a
+                                                href={`/staff/${primaryAuthor.id}`}
+                                                className="anime-profile-inline-link text-decoration-none"
+                                                onClick={(e) =>
+                                                    handleSpaLinkClick(e, () => {
+                                                        setSelectedStaff(primaryAuthor)
+                                                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                    })
+                                                }
+                                            >
+                                                {primaryAuthor.name}
+                                            </a>
+                                        ) : (
+                                            <span>{primaryAuthor.name}</span>
+                                        )
                                     )}
                                     <span>{manga.status_display}</span>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Pestañas de navegación */}
+                        {/* Pestañas de navegación (Personajes y Staff separados igual que en Anime) */}
                         <div className="anime-profile-tabs mb-3">
                             <button
                                 type="button"
@@ -921,7 +1077,14 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                 className={`anime-profile-tab ${activeTab === 'characters' ? 'active' : ''}`}
                                 onClick={() => setActiveTab('characters')}
                             >
-                                <Users size={14} /> Personajes &amp; Autores ({characters.length + authors.length})
+                                <Users size={14} /> Personajes ({characters.length})
+                            </button>
+                            <button
+                                type="button"
+                                className={`anime-profile-tab ${activeTab === 'staff' ? 'active' : ''}`}
+                                onClick={() => setActiveTab('staff')}
+                            >
+                                <Briefcase size={14} /> Autores &amp; Staff ({authors.length})
                             </button>
                             <button
                                 type="button"
@@ -929,7 +1092,7 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                 onClick={() => setActiveTab('relations')}
                             >
                                 <GitFork size={14} />{' '}
-                                {isNovel ? `Relaciones & Adaptaciones (${relations.length})` : `Relaciones & Anime (${relations.length})`}
+                                {isNovel ? `Relaciones (${relations.length})` : `Relaciones & Anime (${relations.length})`}
                             </button>
                             <button
                                 type="button"
@@ -984,10 +1147,10 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                             <div className="d-flex flex-wrap gap-2">
                                                 {manga.genres.map((g) => (
                                                     <div key={g} className="position-relative d-inline-flex">
-                                                        <button
-                                                            type="button"
-                                                            className="anime-profile-tag-chip genre"
-                                                            onClick={() => onFilterByGenreOrTag?.(g, false)}
+                                                        <a
+                                                            href={`${catalogTagsBase}?tags=${encodeURIComponent(g)}`}
+                                                            className="anime-profile-tag-chip genre text-decoration-none"
+                                                            onClick={(e) => handleSpaLinkClick(e, () => onFilterByGenreOrTag?.(g, false))}
                                                         >
                                                             <span>{g}</span>
                                                             <span
@@ -998,13 +1161,14 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                                                 }}
                                                                 onMouseLeave={() => setHoveredTag(null)}
                                                                 onClick={(e) => {
+                                                                    e.preventDefault()
                                                                     e.stopPropagation()
                                                                     setHoveredTag((prev) => (prev === `genre_${g}` ? null : `genre_${g}`))
                                                                 }}
                                                             >
                                                                 i
                                                             </span>
-                                                        </button>
+                                                        </a>
                                                         {hoveredTag === `genre_${g}` && (
                                                             <div className="anime-tag-info-popover">
                                                                 <div className="anime-tag-info-popover-title">{g}</div>
@@ -1025,10 +1189,10 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                             <div className="d-flex flex-wrap gap-2">
                                                 {mainTags.map((t) => (
                                                     <div key={t.name} className="position-relative d-inline-flex">
-                                                        <button
-                                                            type="button"
-                                                            className="anime-profile-tag-chip main"
-                                                            onClick={() => onFilterByGenreOrTag?.(t.name, true)}
+                                                        <a
+                                                            href={`${catalogTagsBase}?tags=${encodeURIComponent(t.name)}`}
+                                                            className="anime-profile-tag-chip main text-decoration-none"
+                                                            onClick={(e) => handleSpaLinkClick(e, () => onFilterByGenreOrTag?.(t.name, true))}
                                                         >
                                                             <Tag size={11} className="opacity-75" />
                                                             <span>{t.name}</span>
@@ -1041,13 +1205,14 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                                                 }}
                                                                 onMouseLeave={() => setHoveredTag(null)}
                                                                 onClick={(e) => {
+                                                                    e.preventDefault()
                                                                     e.stopPropagation()
                                                                     setHoveredTag((prev) => (prev === `main_${t.name}` ? null : `main_${t.name}`))
                                                                 }}
                                                             >
                                                                 i
                                                             </span>
-                                                        </button>
+                                                        </a>
                                                         {hoveredTag === `main_${t.name}` && (
                                                             <div className="anime-tag-info-popover">
                                                                 <div className="anime-tag-info-popover-title">
@@ -1070,14 +1235,39 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                             <div className="d-flex flex-wrap gap-2">
                                                 {secondaryTags.map((t) => (
                                                     <div key={t.name} className="position-relative d-inline-flex">
-                                                        <button
-                                                            type="button"
-                                                            className="anime-profile-tag-chip secondary"
-                                                            onClick={() => onFilterByGenreOrTag?.(t.name, true)}
+                                                        <a
+                                                            href={`${catalogTagsBase}?tags=${encodeURIComponent(t.name)}`}
+                                                            className="anime-profile-tag-chip secondary text-decoration-none"
+                                                            onClick={(e) => handleSpaLinkClick(e, () => onFilterByGenreOrTag?.(t.name, true))}
                                                         >
                                                             <span>{t.name}</span>
                                                             {t.rank && <span className="anime-profile-tag-rank">{t.rank}%</span>}
-                                                        </button>
+                                                            <span
+                                                                className="anime-profile-tag-info-dot"
+                                                                onMouseEnter={(e) => {
+                                                                    e.stopPropagation()
+                                                                    setHoveredTag(`sec_${t.name}`)
+                                                                }}
+                                                                onMouseLeave={() => setHoveredTag(null)}
+                                                                onClick={(e) => {
+                                                                    e.preventDefault()
+                                                                    e.stopPropagation()
+                                                                    setHoveredTag((prev) => (prev === `sec_${t.name}` ? null : `sec_${t.name}`))
+                                                                }}
+                                                            >
+                                                                i
+                                                            </span>
+                                                        </a>
+                                                        {hoveredTag === `sec_${t.name}` && (
+                                                            <div className="anime-tag-info-popover">
+                                                                <div className="anime-tag-info-popover-title">
+                                                                    {t.name} ({t.rank ?? 60}%)
+                                                                </div>
+                                                                <p className="anime-tag-info-popover-desc mb-0">
+                                                                    {getTagDescription(t.name, t.category, false)}
+                                                                </p>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 ))}
                                             </div>
@@ -1098,14 +1288,327 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                             </span>
                                         </div>
                                         <div className="anime-profile-relations-grid">
-                                            {relations.map((rel, idx) => (
-                                                <div
-                                                    key={`${rel.media_type}-${rel.anilist_id || rel.mal_id || idx}`}
-                                                    className="anime-relation-card"
-                                                    onClick={() => handleRelationClick(rel)}
-                                                    role="button"
-                                                    tabIndex={0}
+                                            {relations.map((rel, idx) => {
+                                                const relHref = getRelationHref(rel)
+                                                const inner = (
+                                                    <>
+                                                        <div className="anime-relation-poster-wrap">
+                                                            <img
+                                                                src={rel.image_url}
+                                                                alt={rel.title}
+                                                                className="anime-relation-poster-img"
+                                                                loading="lazy"
+                                                            />
+                                                        </div>
+                                                        <div className="anime-relation-info">
+                                                            <div className="anime-relation-badge-row">
+                                                                <span className={`anime-relation-badge relation-${(rel.relation_type || 'other').toLowerCase()}`}>
+                                                                    {rel.relation_type_display || rel.relation_type} ({rel.format_display || rel.media_type})
+                                                                </span>
+                                                            </div>
+                                                            <div className="anime-relation-title">{rel.title}</div>
+                                                            <div className="anime-relation-meta">
+                                                                {rel.year && <span>{rel.year}</span>}
+                                                                {rel.media_type === 'ANIME' && <span>· Ver ficha de Anime</span>}
+                                                            </div>
+                                                        </div>
+                                                    </>
+                                                )
+                                                return relHref ? (
+                                                    <a
+                                                        key={`${rel.media_type}-${rel.anilist_id || rel.mal_id || idx}`}
+                                                        href={relHref}
+                                                        className="anime-relation-card text-decoration-none"
+                                                        onClick={(e) => handleSpaLinkClick(e, () => handleRelationClick(rel))}
+                                                    >
+                                                        {inner}
+                                                    </a>
+                                                ) : (
+                                                    <div
+                                                        key={`${rel.media_type}-${rel.anilist_id || rel.mal_id || idx}`}
+                                                        className="anime-relation-card"
+                                                        onClick={() => handleRelationClick(rel)}
+                                                        role="button"
+                                                        tabIndex={0}
+                                                    >
+                                                        {inner}
+                                                    </div>
+                                                )
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {activeTab === 'characters' && (
+                            <div className="anime-profile-section-card">
+                                <div className="mb-3">
+                                    <h3 className="anime-profile-section-heading mb-1 d-flex align-items-center gap-2">
+                                        <Users size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
+                                        <span>Personajes de {manga.title}</span>
+                                    </h3>
+                                    <p className="small text-secondary mb-0" style={{ fontSize: '0.78rem' }}>
+                                        Haz clic en cualquier personaje para abrir su ficha dedicada (o clic derecho para abrir en nueva pestaña).
+                                    </p>
+                                </div>
+
+                                {characters.length > 0 && (
+                                    <div className="anime-cast-toolbar">
+                                        <div className="anime-cast-filter-pills">
+                                            <button
+                                                type="button"
+                                                className={`anime-cast-filter-pill ${charRoleFilter === 'all' ? 'active' : ''}`}
+                                                onClick={() => setCharRoleFilter('all')}
+                                            >
+                                                <span>Todos</span>
+                                                <span className="anime-cast-filter-count">{charCounts.all}</span>
+                                            </button>
+                                            {charCounts.main > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`anime-cast-filter-pill ${charRoleFilter === 'main' ? 'active' : ''}`}
+                                                    onClick={() => setCharRoleFilter('main')}
                                                 >
+                                                    <span>Principales</span>
+                                                    <span className="anime-cast-filter-count">{charCounts.main}</span>
+                                                </button>
+                                            )}
+                                            {charCounts.supporting > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`anime-cast-filter-pill ${charRoleFilter === 'supporting' ? 'active' : ''}`}
+                                                    onClick={() => setCharRoleFilter('supporting')}
+                                                >
+                                                    <span>Secundarios</span>
+                                                    <span className="anime-cast-filter-count">{charCounts.supporting}</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="anime-cast-search-wrap">
+                                            <Search size={13} className="anime-cast-search-icon" />
+                                            <input
+                                                type="text"
+                                                className="anime-cast-search-input"
+                                                placeholder="Buscar personaje..."
+                                                value={charSearch}
+                                                onChange={(e) => setCharSearch(e.target.value)}
+                                            />
+                                            {charSearch && (
+                                                <button
+                                                    type="button"
+                                                    className="anime-cast-search-clear"
+                                                    onClick={() => setCharSearch('')}
+                                                    aria-label="Limpiar búsqueda"
+                                                >
+                                                    <X size={11} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {characters.length === 0 ? (
+                                    <div className="text-center py-4 text-secondary small">
+                                        No se encontraron personajes registrados para esta obra aún.
+                                    </div>
+                                ) : filteredCharacters.length === 0 ? (
+                                    <div className="text-center py-4 text-secondary small">
+                                        No hay personajes que coincidan con "{charSearch}".
+                                    </div>
+                                ) : (
+                                    <div className="anime-char-grid">
+                                        {filteredCharacters.map((ch) => (
+                                            <a
+                                                key={ch.id}
+                                                href={`/personaje/${ch.id}`}
+                                                className="anime-char-card anime-va-card-clickable text-decoration-none"
+                                                onClick={(e) =>
+                                                    handleSpaLinkClick(e, () => {
+                                                        setSelectedCharacter(ch)
+                                                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                    })
+                                                }
+                                                title={`Ver ficha unificada de ${ch.name}`}
+                                            >
+                                                <div className="anime-char-side">
+                                                    <img src={ch.image_url} alt={ch.name} loading="lazy" className="anime-char-avatar" />
+                                                    <div className="overflow-hidden">
+                                                        <div className="anime-cast-name">{ch.name}</div>
+                                                        {ch.native_name && (
+                                                            <div className="small text-secondary text-truncate" style={{ fontSize: '0.7rem' }}>
+                                                                {ch.native_name}
+                                                            </div>
+                                                        )}
+                                                        <div className="mt-1">
+                                                            <span
+                                                                className={`anime-staff-role-pill ${
+                                                                    String(ch.role || '').toUpperCase() === 'MAIN' ? 'is-author' : ''
+                                                                }`}
+                                                            >
+                                                                {ch.role_display}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </a>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {activeTab === 'staff' && (
+                            <div className="anime-profile-section-card">
+                                <div className="mb-3">
+                                    <h3 className="anime-profile-section-heading mb-1 d-flex align-items-center gap-2">
+                                        <Briefcase size={15} style={{ color: 'var(--cat-acento, #a855f7)' }} />
+                                        <span>Autores, Ilustradores y Staff</span>
+                                    </h3>
+                                    <p className="small text-secondary mb-0" style={{ fontSize: '0.78rem' }}>
+                                        Selecciona cualquier autor o miembro del equipo para ver su ficha y bibliografía completa.
+                                    </p>
+                                </div>
+
+                                {authors.length > 0 && (
+                                    <div className="anime-cast-toolbar">
+                                        <div className="anime-cast-filter-pills">
+                                            <button
+                                                type="button"
+                                                className={`anime-cast-filter-pill ${staffCategoryFilter === 'all' ? 'active' : ''}`}
+                                                onClick={() => setStaffCategoryFilter('all')}
+                                            >
+                                                <span>Todos</span>
+                                                <span className="anime-cast-filter-count">{staffCounts.all}</span>
+                                            </button>
+                                            {staffCounts.story > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`anime-cast-filter-pill ${staffCategoryFilter === 'story' ? 'active' : ''}`}
+                                                    onClick={() => setStaffCategoryFilter('story')}
+                                                >
+                                                    <span>Autores / Historia</span>
+                                                    <span className="anime-cast-filter-count">{staffCounts.story}</span>
+                                                </button>
+                                            )}
+                                            {staffCounts.art > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`anime-cast-filter-pill ${staffCategoryFilter === 'art' ? 'active' : ''}`}
+                                                    onClick={() => setStaffCategoryFilter('art')}
+                                                >
+                                                    <span>Ilustración</span>
+                                                    <span className="anime-cast-filter-count">{staffCounts.art}</span>
+                                                </button>
+                                            )}
+                                            {staffCounts.other > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`anime-cast-filter-pill ${staffCategoryFilter === 'other' ? 'active' : ''}`}
+                                                    onClick={() => setStaffCategoryFilter('other')}
+                                                >
+                                                    <span>Otros roles</span>
+                                                    <span className="anime-cast-filter-count">{staffCounts.other}</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="anime-cast-search-wrap">
+                                            <Search size={13} className="anime-cast-search-icon" />
+                                            <input
+                                                type="text"
+                                                className="anime-cast-search-input"
+                                                placeholder="Buscar autor o rol..."
+                                                value={staffSearch}
+                                                onChange={(e) => setStaffSearch(e.target.value)}
+                                            />
+                                            {staffSearch && (
+                                                <button
+                                                    type="button"
+                                                    className="anime-cast-search-clear"
+                                                    onClick={() => setStaffSearch('')}
+                                                    aria-label="Limpiar búsqueda"
+                                                >
+                                                    <X size={11} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {authors.length === 0 ? (
+                                    <div className="text-center py-4 text-secondary small">
+                                        No hay información de autores o staff registrada para esta obra.
+                                    </div>
+                                ) : filteredAuthors.length === 0 ? (
+                                    <div className="text-center py-4 text-secondary small">
+                                        No hay miembros del equipo que coincidan con "{staffSearch}".
+                                    </div>
+                                ) : (
+                                    <div className="anime-staff-grid">
+                                        {filteredAuthors.map((au) => (
+                                            <a
+                                                key={`${au.id}-${au.role}`}
+                                                href={au.id ? `/staff/${au.id}` : '#'}
+                                                onClick={(e) => {
+                                                    if (!au.id) {
+                                                        e.preventDefault()
+                                                        return
+                                                    }
+                                                    handleSpaLinkClick(e, () => {
+                                                        setSelectedStaff(au)
+                                                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                    })
+                                                }}
+                                                className="anime-staff-card text-decoration-none"
+                                                title={`Ver ficha de ${au.name}`}
+                                            >
+                                                <img
+                                                    src={au.image_url || manga.image_url}
+                                                    alt={au.name}
+                                                    loading="lazy"
+                                                    className="anime-char-avatar"
+                                                />
+                                                <div className="overflow-hidden flex-grow-1">
+                                                    <div className="anime-cast-name">{au.name}</div>
+                                                    {au.native_name && (
+                                                        <div className="small text-secondary text-truncate" style={{ fontSize: '0.7rem' }}>
+                                                            {au.native_name}
+                                                        </div>
+                                                    )}
+                                                    <div className="mt-1">
+                                                        <span
+                                                            className={`anime-staff-role-pill ${
+                                                                classifyAuthorRole(au) === 'story' ? 'is-author' : ''
+                                                            }`}
+                                                        >
+                                                            {au.role_display}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </a>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {activeTab === 'relations' && (
+                            <div className="anime-profile-section-card">
+                                <h3 className="anime-profile-section-heading">
+                                    Adaptaciones al Anime y Franquicia de {manga.title}
+                                </h3>
+                                {relations.length === 0 ? (
+                                    <div className="small text-secondary py-2">
+                                        Esta obra no tiene adaptaciones al anime ni obras vinculadas registradas aún.
+                                    </div>
+                                ) : (
+                                    <div className="anime-profile-relations-grid">
+                                        {relations.map((rel, idx) => {
+                                            const relHref = getRelationHref(rel)
+                                            const inner = (
+                                                <>
                                                     <div className="anime-relation-poster-wrap">
                                                         <img
                                                             src={rel.image_url}
@@ -1123,141 +1626,32 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                                         <div className="anime-relation-title">{rel.title}</div>
                                                         <div className="anime-relation-meta">
                                                             {rel.year && <span>{rel.year}</span>}
-                                                            {rel.media_type === 'ANIME' && <span>· Ver ficha de Anime</span>}
+                                                            {rel.media_type === 'ANIME' && <span>· Abrir en Catálogo de Anime</span>}
                                                         </div>
                                                     </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        {activeTab === 'characters' && (
-                            <div className="anime-profile-section-card">
-                                <h3 className="anime-profile-section-heading">Personajes de {manga.title}</h3>
-                                {characters.length === 0 ? (
-                                    <div className="small text-secondary py-2">No se encontraron personajes registrados aún.</div>
-                                ) : (
-                                    <div className="anime-char-grid mb-4">
-                                        {characters.map((ch) => (
-                                            <div
-                                                key={ch.id}
-                                                className="anime-char-card anime-va-card-clickable"
-                                                onClick={() => {
-                                                    setSelectedCharacter(ch)
-                                                    window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                }}
-                                                role="button"
-                                                tabIndex={0}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter' || e.key === ' ') {
-                                                        e.preventDefault()
-                                                        setSelectedCharacter(ch)
-                                                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                    }
-                                                }}
-                                                title={`Ver ficha unificada de ${ch.name}`}
-                                                style={{ cursor: 'pointer' }}
-                                            >
-                                                <div className="anime-char-side">
-                                                    <img src={ch.image_url} alt={ch.name} loading="lazy" className="anime-char-avatar" />
-                                                    <div className="overflow-hidden">
-                                                        <div className="small fw-bold text-white text-truncate">{ch.name}</div>
-                                                        {ch.native_name && (
-                                                            <div className="small text-secondary text-truncate" style={{ fontSize: '0.7rem' }}>
-                                                                {ch.native_name}
-                                                            </div>
-                                                        )}
-                                                        <div className="small text-secondary" style={{ fontSize: '0.7rem' }}>
-                                                            {ch.role_display}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-
-                                {authors.length > 0 && (
-                                    <div className="pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                                        <h3 className="anime-profile-section-heading">Autores e Ilustradores ({authors.length})</h3>
-                                        <div className="anime-staff-grid">
-                                            {authors.map((au) => (
+                                                </>
+                                            )
+                                            return relHref ? (
+                                                <a
+                                                    key={`${rel.media_type}-${rel.anilist_id || rel.mal_id || idx}`}
+                                                    href={relHref}
+                                                    className="anime-relation-card text-decoration-none"
+                                                    onClick={(e) => handleSpaLinkClick(e, () => handleRelationClick(rel))}
+                                                >
+                                                    {inner}
+                                                </a>
+                                            ) : (
                                                 <div
-                                                    key={`${au.id}-${au.role}`}
-                                                    onClick={() => au.id && setSelectedStaff(au)}
+                                                    key={`${rel.media_type}-${rel.anilist_id || rel.mal_id || idx}`}
+                                                    className="anime-relation-card"
+                                                    onClick={() => handleRelationClick(rel)}
                                                     role="button"
                                                     tabIndex={0}
-                                                    className="anime-va-card-clickable d-flex align-items-center gap-3 p-2 rounded-3"
                                                 >
-                                                    <img
-                                                        src={au.image_url || manga.image_url}
-                                                        alt={au.name}
-                                                        loading="lazy"
-                                                        className="anime-char-avatar"
-                                                    />
-                                                    <div className="overflow-hidden flex-grow-1">
-                                                        <div className="small fw-bold text-white text-truncate">{au.name}</div>
-                                                        {au.native_name && (
-                                                            <div className="small text-secondary text-truncate" style={{ fontSize: '0.7rem' }}>
-                                                                {au.native_name}
-                                                            </div>
-                                                        )}
-                                                        <div className="mt-1">
-                                                            <span className="anime-staff-role-pill is-author">{au.role_display}</span>
-                                                        </div>
-                                                    </div>
+                                                    {inner}
                                                 </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        {activeTab === 'relations' && (
-                            <div className="anime-profile-section-card">
-                                <h3 className="anime-profile-section-heading">
-                                    Adaptaciones al Anime y Franquicia de {manga.title}
-                                </h3>
-                                {relations.length === 0 ? (
-                                    <div className="small text-secondary py-2">
-                                        Esta obra no tiene adaptaciones al anime ni obras vinculadas registradas aún.
-                                    </div>
-                                ) : (
-                                    <div className="anime-profile-relations-grid">
-                                        {relations.map((rel, idx) => (
-                                            <div
-                                                key={`${rel.media_type}-${rel.anilist_id || rel.mal_id || idx}`}
-                                                className="anime-relation-card"
-                                                onClick={() => handleRelationClick(rel)}
-                                                role="button"
-                                                tabIndex={0}
-                                            >
-                                                <div className="anime-relation-poster-wrap">
-                                                    <img
-                                                        src={rel.image_url}
-                                                        alt={rel.title}
-                                                        className="anime-relation-poster-img"
-                                                        loading="lazy"
-                                                    />
-                                                </div>
-                                                <div className="anime-relation-info">
-                                                    <div className="anime-relation-badge-row">
-                                                        <span className={`anime-relation-badge relation-${(rel.relation_type || 'other').toLowerCase()}`}>
-                                                            {rel.relation_type_display || rel.relation_type} ({rel.format_display || rel.media_type})
-                                                        </span>
-                                                    </div>
-                                                    <div className="anime-relation-title">{rel.title}</div>
-                                                    <div className="anime-relation-meta">
-                                                        {rel.year && <span>{rel.year}</span>}
-                                                        {rel.media_type === 'ANIME' && <span>· Abrir en Catálogo de Anime</span>}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ))}
+                                            )
+                                        })}
                                     </div>
                                 )}
                             </div>
@@ -1284,51 +1678,55 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                     </div>
                                 ) : (
                                     <div className="anime-profile-recs-grid">
-                                        {similarRecs.map((rec) => (
-                                            <div
-                                                key={rec.anilist_id}
-                                                className="anime-profile-rec-card"
-                                                onClick={() => {
-                                                    if (rec.is_novel) {
-                                                        navigate(`/novela/${rec.anilist_id}`)
-                                                    } else if (onSelectManga && !isNovel) {
-                                                        onSelectManga(rec.anilist_id)
-                                                    } else {
-                                                        navigate(`/manga/${rec.anilist_id}`)
+                                        {similarRecs.map((rec) => {
+                                            const recHref = rec.is_novel ? `/novela/${rec.anilist_id}` : `/manga/${rec.anilist_id}`
+                                            return (
+                                                <a
+                                                    key={rec.anilist_id}
+                                                    href={recHref}
+                                                    className="anime-profile-rec-card text-decoration-none"
+                                                    onClick={(e) =>
+                                                        handleSpaLinkClick(e, () => {
+                                                            if (rec.is_novel) {
+                                                                navigate(`/novela/${rec.anilist_id}`)
+                                                            } else if (onSelectManga && !isNovel) {
+                                                                onSelectManga(rec.anilist_id)
+                                                            } else {
+                                                                navigate(`/manga/${rec.anilist_id}`)
+                                                            }
+                                                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                                                        })
                                                     }
-                                                    window.scrollTo({ top: 0, behavior: 'smooth' })
-                                                }}
-                                                role="button"
-                                                tabIndex={0}
-                                            >
-                                                <img
-                                                    src={rec.image_url}
-                                                    alt={rec.title}
-                                                    loading="lazy"
-                                                    className="anime-profile-rec-img"
-                                                />
-                                                <div className="p-2">
-                                                    <div className="small fw-bold text-white text-truncate">
-                                                        {rec.title}
+                                                >
+                                                    <img
+                                                        src={rec.image_url}
+                                                        alt={rec.title}
+                                                        loading="lazy"
+                                                        className="anime-profile-rec-img"
+                                                    />
+                                                    <div className="p-2">
+                                                        <div className="small fw-bold text-white text-truncate">
+                                                            {rec.title}
+                                                        </div>
+                                                        <div
+                                                            className="small text-secondary d-flex align-items-center justify-content-between mt-1"
+                                                            style={{ fontSize: '0.72rem' }}
+                                                        >
+                                                            <span className="text-warning">
+                                                                ★ {rec.score ? Number(rec.score).toFixed(2) : 'N/A'}
+                                                            </span>
+                                                            <span>
+                                                                {rec.strength
+                                                                    ? `${rec.strength} votos`
+                                                                    : rec.match_percent
+                                                                      ? `${rec.match_percent}% afín`
+                                                                      : rec.subtype_display}
+                                                            </span>
+                                                        </div>
                                                     </div>
-                                                    <div
-                                                        className="small text-secondary d-flex align-items-center justify-content-between mt-1"
-                                                        style={{ fontSize: '0.72rem' }}
-                                                    >
-                                                        <span className="text-warning">
-                                                            ★ {rec.score ? Number(rec.score).toFixed(2) : 'N/A'}
-                                                        </span>
-                                                        <span>
-                                                            {rec.strength
-                                                                ? `${rec.strength} votos`
-                                                                : rec.match_percent
-                                                                  ? `${rec.match_percent}% afín`
-                                                                  : rec.subtype_display}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ))}
+                                                </a>
+                                            )
+                                        })}
                                     </div>
                                 )}
                             </div>

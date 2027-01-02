@@ -220,7 +220,18 @@ export const MangaCatalog: React.FC<MangaCatalogProps> = ({
     const [authorLoading, setAuthorLoading] = useState(false)
     const [authorHighlightIdx, setAuthorHighlightIdx] = useState(-1)
     const authorDropdownRef = useRef<HTMLDivElement | null>(null)
-    const [selectedTerms, setSelectedTerms] = useState<string[]>([])
+    const initialUrlTags = useMemo(() => {
+        if (typeof window === 'undefined') return [] as string[]
+        try {
+            const params = new URLSearchParams(window.location.search)
+            const raw = params.get('tags') || params.get('genre') || ''
+            return raw.split(',').map((t) => t.trim()).filter(Boolean)
+        } catch {
+            return [] as string[]
+        }
+    }, [])
+
+    const [selectedTerms, setSelectedTerms] = useState<string[]>(initialUrlTags)
     const [formato, setFormato] = useState('')
     const [novelOrigin, setNovelOrigin] = useState('')
     const [status, setStatus] = useState('')

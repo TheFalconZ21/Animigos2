@@ -213,8 +213,11 @@ class MangaViewSet(viewsets.GenericViewSet):
             return Response({'error': 'Manga no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
 
         if not manga.synopsis_es and manga.synopsis:
+            import re, html as _html
             from core.services.fuentes_externas import traducir_sinopsis_es
-            translated = traducir_sinopsis_es(manga.synopsis)
+            clean_syn = re.sub(r'<br\s*/?>', '\n', manga.synopsis, flags=re.IGNORECASE)
+            clean_syn = _html.unescape(re.sub(r'<[^>]+>', '', clean_syn)).strip()
+            translated = traducir_sinopsis_es(clean_syn)
             if translated:
                 manga.synopsis_es = translated
                 try:
