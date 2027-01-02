@@ -733,11 +733,13 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                         </div>
                                     )}
 
-                                    {/* Capítulos */}
+                                    {/* Capítulos (progreso principal en Manga; contador libre en Novelas Ligeras) */}
                                     <div className="anime-mylist-field">
                                         <div className="d-flex align-items-center justify-content-between">
-                                            <label className="anime-mylist-label mb-0">Capítulos</label>
-                                            {totalChaptersNum !== null && (
+                                            <label className="anime-mylist-label mb-0">
+                                                {isNovel ? 'Capítulos (opcional)' : 'Capítulos'}
+                                            </label>
+                                            {!isNovel && totalChaptersNum !== null && (
                                                 <span className="anime-mylist-pct">
                                                     {Math.min(100, Math.round(((myEntry.chapters_read || 0) / totalChaptersNum) * 100))}%
                                                 </span>
@@ -765,11 +767,17 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                                         if (e.key === 'Enter') handleCommitChapters()
                                                     }}
                                                     className="anime-mylist-ep-input"
-                                                    title="Escribe el capítulo y presiona Enter"
+                                                    title={
+                                                        isNovel
+                                                            ? 'Contador libre (capítulo del tomo actual o Web Novel)'
+                                                            : 'Escribe el capítulo y presiona Enter'
+                                                    }
                                                 />
-                                                <span className="anime-mylist-ep-total">
-                                                    / {chaptersDisplayLabel}
-                                                </span>
+                                                {!isNovel && (
+                                                    <span className="anime-mylist-ep-total">
+                                                        / {chaptersDisplayLabel}
+                                                    </span>
+                                                )}
                                             </div>
                                             <button
                                                 type="button"
@@ -780,7 +788,7 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                                 +
                                             </button>
                                         </div>
-                                        {totalChaptersNum !== null && (
+                                        {!isNovel && totalChaptersNum !== null && (
                                             <div className="anime-mylist-progress-track">
                                                 <div
                                                     className="anime-mylist-progress-fill"
@@ -911,11 +919,15 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                 <div className="anime-profile-info-row">
                                     <span className="anime-profile-info-key">Capítulos:</span>
                                     <span className="anime-profile-info-val">
-                                        {totalChaptersNum
-                                            ? isOngoing && !manga.chapters
-                                                ? `${totalChaptersNum}+ (En publicación)`
-                                                : totalChaptersNum
-                                            : manga.latest_chapter || 'En publicación'}
+                                        {isNovel
+                                            ? manga.chapters && manga.chapters > 0
+                                                ? manga.chapters
+                                                : 'Por volumen'
+                                            : totalChaptersNum
+                                              ? isOngoing && !manga.chapters
+                                                  ? `${totalChaptersNum}+ (En publicación)`
+                                                  : totalChaptersNum
+                                              : manga.latest_chapter || 'En publicación'}
                                     </span>
                                 </div>
                                 <div className="anime-profile-info-row">
