@@ -296,7 +296,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
     // Toggles rápidos y Plataformas de Streaming Oficiales
     const [noSequels, setNoSequels] = useState(false)
     const [japaneseOnly, setJapaneseOnly] = useState(false)
-    const [ratedOnly, setRatedOnly] = useState(false)
+    const [excludeMusic, setExcludeMusic] = useState(true)
     const [notInMyList, setNotInMyList] = useState(initialUrlFilters.notInMyList)
     const [selectedStreaming, setSelectedStreaming] = useState<string[]>([])
 
@@ -443,8 +443,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
             ordering: ordering || '-score',
             no_sequels: noSequels ? true : undefined,
             japanese_only: japaneseOnly ? true : undefined,
-            rated_only: ratedOnly ? true : undefined,
-            exclude_music: true,
+            exclude_music: excludeMusic ? true : undefined,
             not_in_my_list: isAuthenticated && notInMyList ? true : undefined,
             exclude_ids:
                 isAuthenticated && notInMyList && filas.length
@@ -465,7 +464,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         ordering,
         noSequels,
         japaneseOnly,
-        ratedOnly,
+        excludeMusic,
         notInMyList,
         filas.length,
         myListIds,
@@ -572,7 +571,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         setOrdering('-score')
         setNoSequels(false)
         setJapaneseOnly(false)
-        setRatedOnly(false)
+        setExcludeMusic(true)
         setNotInMyList(false)
         setSearchInput('')
         setSubmittedSearch('')
@@ -591,7 +590,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         ordering !== '-score' ||
         noSequels ||
         japaneseOnly ||
-        ratedOnly ||
+        !excludeMusic ||
         (isAuthenticated && notInMyList) ||
         submittedSearch
     )
@@ -1166,13 +1165,13 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                             <button
                                 type="button"
                                 onClick={() => {
-                                    setRatedOnly(!ratedOnly)
+                                    setExcludeMusic(!excludeMusic)
                                     setCurrentPage(1)
                                 }}
-                                className={`cat-toggle-chip ${ratedOnly ? 'active' : ''}`}
-                                title="Muestra únicamente animes que ya cuentan con calificación"
+                                className={`cat-toggle-chip ${excludeMusic ? 'active' : ''}`}
+                                title="Oculta los videos musicales (Music) de los resultados del catálogo"
                             >
-                                <span>Solo con nota</span>
+                                <span>No videoclips</span>
                             </button>
 
                             {isAuthenticated && (
