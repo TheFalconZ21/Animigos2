@@ -771,7 +771,7 @@ export const TemporadasView: React.FC<TemporadasViewProps> = ({
                                             )}
                                             <div className="anime-votes">
                                                 <TrendingUp size={12} className="me-1" />
-                                                {anime.scored_by.toLocaleString()} votos
+                                                {anime.scored_by.toLocaleString()} {anime.score > 0 ? 'votos' : 'miembros'}
                                             </div>
                                         </div>
                                     </div>
@@ -1013,7 +1013,7 @@ export const TemporadasView: React.FC<TemporadasViewProps> = ({
                                                 )}
                                                 <div className="anime-votes">
                                                     <TrendingUp size={12} className="me-1" />
-                                                    {anime.scored_by.toLocaleString()} votos
+                                                    {anime.scored_by.toLocaleString()} {anime.score > 0 ? 'votos' : 'miembros'}
                                                 </div>
                                             </div>
                                         </div>

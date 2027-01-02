@@ -605,7 +605,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(list(years))
 
     @action(detail=False, methods=['get'], url_path='seasons-timeline')
-    @cached_api_response(timeout=CACHE_TTL_LONG, prefix='seasons_timeline_asc_v6')
+    @cached_api_response(timeout=CACHE_TTL_LONG, prefix='seasons_timeline_asc_v7')
     def seasons_timeline(self, request):
         """
         Retorna la lista ordenada de años disponibles (de pasado a futuro: izquierda a derecha)
@@ -613,6 +613,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         para alimentar la vista previa interactiva de la línea de tiempo.
         """
         from datetime import date as _date
+        from django.db.models.functions import Coalesce, Greatest
         max_year = max(2027, _date.today().year)
 
         years_qs = (
@@ -625,8 +626,9 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         popular_animes = (
             Anime.objects.filter(season_year__gte=1960, season_year__lte=max_year)
             .exclude(image_url='')
-            .order_by('season_year', '-scored_by', F('popularity').asc(nulls_last=True))
-            .values('mal_id', 'title', 'title_english', 'image_url', 'banner_url', 'scored_by', 'score', 'season_year')
+            .annotate(effective_members=Greatest(Coalesce('scored_by', 0), Coalesce('popularity', 0)))
+            .order_by('season_year', '-effective_members')
+            .values('mal_id', 'title', 'title_english', 'image_url', 'banner_url', 'scored_by', 'popularity', 'score', 'season_year')
         )
         popular_by_year = defaultdict(list)
         for a in popular_animes.iterator(chunk_size=1000):
@@ -652,7 +654,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(data)
 
     @action(detail=False, methods=['get'], url_path='season-metrics')
-    @cached_api_response(timeout=CACHE_TTL_LONG, prefix='season_metrics_v2')
+    @cached_api_response(timeout=CACHE_TTL_LONG, prefix='season_metrics_v3')
     def season_metrics(self, request):
         """
         Retorna las métricas cuantitativas y cualitativas de un año específico y sus 4 temporadas:
@@ -679,21 +681,26 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             except ValueError:
                 return Response({'error': 'Parámetro year inválido'}, status=status.HTTP_400_BAD_REQUEST)
 
+        from django.db.models.functions import Coalesce, Greatest
+
         def serialize_top(items):
-            return [
-                {
+            out = []
+            for it in items:
+                sc = float(it['score']) if it['score'] is not None else 0.0
+                votes = it['scored_by'] or 0
+                pop_members = it.get('popularity') or 0
+                out.append({
                     'mal_id': it['mal_id'],
                     'title': it['title'],
                     'title_english': it['title_english'] or it['title'],
-                    'score': float(it['score']) if it['score'] is not None else 0.0,
-                    'scored_by': it['scored_by'] or 0,
+                    'score': sc,
+                    'scored_by': votes if sc > 0 else max(votes, pop_members),
                     'image_url': it['image_url'],
                     'type': it['type'] or 'TV',
                     'season': it['season'] or '',
                     'studio': it['studio'] or ''
-                }
-                for it in items
-            ]
+                })
+            return out
 
         qs_year = Anime.objects.filter(season_year=year)
         total_year = qs_year.count()
@@ -711,15 +718,16 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         top_3_year_raw = list(
             qs_year.filter(score__gt=0)
             .order_by('-score', '-scored_by')[:3]
-            .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'image_url', 'type', 'season', 'studio')
+            .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'popularity', 'image_url', 'type', 'season', 'studio')
         )
         if len(top_3_year_raw) < 3:
             seen_top_ids = [it['mal_id'] for it in top_3_year_raw]
             fallback_year = list(
                 qs_year.exclude(mal_id__in=seen_top_ids)
                 .exclude(image_url='')
-                .order_by(F('popularity').asc(nulls_last=True), '-scored_by')[: 3 - len(top_3_year_raw)]
-                .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'image_url', 'type', 'season', 'studio')
+                .annotate(effective_members=Greatest(Coalesce('scored_by', 0), Coalesce('popularity', 0)))
+                .order_by('-effective_members')[: 3 - len(top_3_year_raw)]
+                .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'popularity', 'image_url', 'type', 'season', 'studio')
             )
             top_3_year_raw.extend(fallback_year)
         top_3_year = serialize_top(top_3_year_raw)
@@ -746,15 +754,16 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             s_top_3_raw = list(
                 qs_s.filter(score__gt=0)
                 .order_by('-score', '-scored_by')[:3]
-                .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'image_url', 'type', 'season', 'studio')
+                .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'popularity', 'image_url', 'type', 'season', 'studio')
             )
             if len(s_top_3_raw) < 3:
                 seen_s_ids = [it['mal_id'] for it in s_top_3_raw]
                 fallback_s = list(
                     qs_s.exclude(mal_id__in=seen_s_ids)
                     .exclude(image_url='')
-                    .order_by(F('popularity').asc(nulls_last=True), '-scored_by')[: 3 - len(s_top_3_raw)]
-                    .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'image_url', 'type', 'season', 'studio')
+                    .annotate(effective_members=Greatest(Coalesce('scored_by', 0), Coalesce('popularity', 0)))
+                    .order_by('-effective_members')[: 3 - len(s_top_3_raw)]
+                    .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'popularity', 'image_url', 'type', 'season', 'studio')
                 )
                 s_top_3_raw.extend(fallback_s)
             seasons_dict[s_key] = {
