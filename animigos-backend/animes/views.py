@@ -605,23 +605,27 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(list(years))
 
     @action(detail=False, methods=['get'], url_path='seasons-timeline')
-    @cached_api_response(timeout=CACHE_TTL_LONG, prefix='seasons_timeline_asc_v5')
+    @cached_api_response(timeout=CACHE_TTL_LONG, prefix='seasons_timeline_asc_v6')
     def seasons_timeline(self, request):
         """
         Retorna la lista ordenada de años disponibles (de pasado a futuro: izquierda a derecha)
         con su conteo de animes, nota media y los top 10 animes más populares (por miembros/votos)
         para alimentar la vista previa interactiva de la línea de tiempo.
         """
+        from datetime import date as _date
+        max_year = max(2027, _date.today().year)
+
         years_qs = (
-            Anime.objects.filter(season_year__gte=1960, season_year__lte=2026)
+            Anime.objects.filter(season_year__gte=1960, season_year__lte=max_year)
             .values('season_year')
             .annotate(count=Count('mal_id'), avg_score=Avg('score'))
             .order_by('season_year')
         )
 
         popular_animes = (
-            Anime.objects.filter(season_year__gte=1960, season_year__lte=2026, scored_by__gt=0)
-            .order_by('season_year', '-scored_by')
+            Anime.objects.filter(season_year__gte=1960, season_year__lte=max_year)
+            .exclude(image_url='')
+            .order_by('season_year', '-scored_by', F('popularity').asc(nulls_last=True))
             .values('mal_id', 'title', 'title_english', 'image_url', 'banner_url', 'scored_by', 'score', 'season_year')
         )
         popular_by_year = defaultdict(list)
@@ -648,7 +652,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(data)
 
     @action(detail=False, methods=['get'], url_path='season-metrics')
-    @cached_api_response(timeout=CACHE_TTL_LONG, prefix=CACHE_PREFIX_SEASON_METRICS)
+    @cached_api_response(timeout=CACHE_TTL_LONG, prefix='season_metrics_v2')
     def season_metrics(self, request):
         """
         Retorna las métricas cuantitativas y cualitativas de un año específico y sus 4 temporadas:
@@ -709,6 +713,15 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
             .order_by('-score', '-scored_by')[:3]
             .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'image_url', 'type', 'season', 'studio')
         )
+        if len(top_3_year_raw) < 3:
+            seen_top_ids = [it['mal_id'] for it in top_3_year_raw]
+            fallback_year = list(
+                qs_year.exclude(mal_id__in=seen_top_ids)
+                .exclude(image_url='')
+                .order_by(F('popularity').asc(nulls_last=True), '-scored_by')[: 3 - len(top_3_year_raw)]
+                .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'image_url', 'type', 'season', 'studio')
+            )
+            top_3_year_raw.extend(fallback_year)
         top_3_year = serialize_top(top_3_year_raw)
 
         # 4 temporadas del año
@@ -735,6 +748,15 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
                 .order_by('-score', '-scored_by')[:3]
                 .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'image_url', 'type', 'season', 'studio')
             )
+            if len(s_top_3_raw) < 3:
+                seen_s_ids = [it['mal_id'] for it in s_top_3_raw]
+                fallback_s = list(
+                    qs_s.exclude(mal_id__in=seen_s_ids)
+                    .exclude(image_url='')
+                    .order_by(F('popularity').asc(nulls_last=True), '-scored_by')[: 3 - len(s_top_3_raw)]
+                    .values('mal_id', 'title', 'title_english', 'score', 'scored_by', 'image_url', 'type', 'season', 'studio')
+                )
+                s_top_3_raw.extend(fallback_s)
             seasons_dict[s_key] = {
                 'season': s_key,
                 'name_es': s_es,

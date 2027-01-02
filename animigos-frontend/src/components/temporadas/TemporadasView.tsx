@@ -374,7 +374,7 @@ export const TemporadasView: React.FC<TemporadasViewProps> = ({
                                 Explora temporadas pasadas y descubre joyas ocultas
                             </span>
                             <span className="direction-label right-label">
-                                Futuro (2026) <ChevronRight size={14} />
+                                Futuro ({timeline.length > 0 ? timeline[timeline.length - 1].year : 2027}) <ChevronRight size={14} />
                             </span>
                         </div>
 
