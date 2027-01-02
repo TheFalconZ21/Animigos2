@@ -1,16 +1,25 @@
 import React, { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import {
     BookOpen,
+    ChevronDown,
+    ChevronRight,
+    Compass,
+    Ellipsis,
     Folder,
+    FolderInput,
+    FolderPlus,
     Heart,
     Image as ImageIcon,
-    LayoutList,
     Loader2,
+    MessageSquare,
+    Pencil,
     Plus,
     RefreshCw,
     Search,
+    Send,
     Trash2,
     Upload,
+    X,
 } from 'lucide-react'
 import {
     createMangaFolder,
@@ -25,16 +34,16 @@ import {
     type UserMangaEntryItem,
 } from '../../services/mangaApi'
 import { useThemeAccent } from '../../hooks/useThemeAccent'
-import { ESCALA_NOTAS, type Carpeta, type FilaLista } from '../mi-lista/mi-lista-data'
+import { alFallarPoster, ESCALA_NOTAS, type Carpeta, type FilaLista } from '../mi-lista/mi-lista-data'
 import {
     DEFAULT_MILISTA_LATERAL_CONFIG,
     LateralesAnime,
     LateralBannerModal,
     type MiListaLateralConfig,
 } from '../mi-lista/LateralesAnime'
-import { PestanaCarpetas } from '../mi-lista/PestanaCarpetas'
 import { RecomendarDialog, type Paquete } from '../mi-lista/RecomendarDialog'
-import { SelloNota } from '../mi-lista/piezas'
+import { Menu, SelloNota } from '../mi-lista/piezas'
+import { handleSpaLinkClick } from '../../utils/navigation'
 import { ImportarYomiDialog } from './ImportarYomiDialog'
 import { MangaReaderModal } from './reader/MangaReaderModal'
 import '../mi-lista/mi-lista.css'
@@ -46,21 +55,20 @@ interface MiListaMangaProps {
     onExploreCatalog: () => void
 }
 
-type OrdenManga = 'reciente' | 'nota' | 'titulo' | 'capitulos'
-type PestanaManga = 'obras' | 'carpetas'
+type OrdenManga = 'nota' | 'reciente' | 'titulo' | 'capitulos'
 
-const ESTADOS_MANGA: { id: EstadoListaManga; cssKey: string; label: string }[] = [
-    { id: 'leyendo', cssKey: 'viendo', label: 'Leyendo' },
-    { id: 'leido', cssKey: 'visto', label: 'Leído' },
-    { id: 'pendiente', cssKey: 'pendiente', label: 'Pendiente' },
-    { id: 'esperando', cssKey: 'esperando', label: 'Esperando' },
-    { id: 'dropeado', cssKey: 'dropeado', label: 'Dropeado' },
+const ESTADOS_MANGA: { id: EstadoListaManga; cssKey: string; label: string; plural: string }[] = [
+    { id: 'leido', cssKey: 'visto', label: 'Leído', plural: 'leídos' },
+    { id: 'leyendo', cssKey: 'viendo', label: 'Leyendo', plural: 'leyendo' },
+    { id: 'pendiente', cssKey: 'pendiente', label: 'Pendiente', plural: 'pendientes' },
+    { id: 'esperando', cssKey: 'esperando', label: 'Esperando', plural: 'esperando' },
+    { id: 'dropeado', cssKey: 'dropeado', label: 'Dropeado', plural: 'dropeados' },
 ]
 
 const CHIPS_ESTADO: { id: EstadoListaManga | 'todos' | 'favoritos'; cssKey?: string; label: string }[] = [
     { id: 'todos', label: 'Todos' },
-    { id: 'leyendo', cssKey: 'viendo', label: 'Leyendo' },
     { id: 'leido', cssKey: 'visto', label: 'Leídos' },
+    { id: 'leyendo', cssKey: 'viendo', label: 'Leyendo' },
     { id: 'pendiente', cssKey: 'pendiente', label: 'Pendientes' },
     { id: 'esperando', cssKey: 'esperando', label: 'Esperando' },
     { id: 'dropeado', cssKey: 'dropeado', label: 'Dropeados' },
@@ -126,15 +134,25 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
     const [data, setData] = useState<MyMangaListResponse | null>(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
-    const [pestana, setPestana] = useState<PestanaManga>('obras')
     const [statusFilter, setStatusFilter] = useState<EstadoListaManga | 'todos' | 'favoritos'>('todos')
     const [query, setQuery] = useState('')
-    const [orden, setOrden] = useState<OrdenManga>('reciente')
+    const [orden, setOrden] = useState<OrdenManga>('nota')
     const [readerEntry, setReaderEntry] = useState<UserMangaEntryItem | null>(null)
     const [importYomiOpen, setImportYomiOpen] = useState(false)
     const [paqueteRecomendar, setPaqueteRecomendar] = useState<Paquete | null>(null)
     const [syncingAniList, setSyncingAniList] = useState(false)
     const [syncMessage, setSyncMessage] = useState<string | null>(null)
+
+    // Carpetas inline (idéntico a MiLista.tsx)
+    const [creandoCarpeta, setCreandoCarpeta] = useState(false)
+    const [nombreNuevaCarpeta, setNombreNuevaCarpeta] = useState('')
+    const [carpetasAbiertas, setCarpetasAbiertas] = useState<Set<string>>(() => new Set())
+    const [renombrandoCarpetaId, setRenombrandoCarpetaId] = useState<string | null>(null)
+    const [nombreEditCarpeta, setNombreEditCarpeta] = useState('')
+
+    // Edición inline de comentario por entrada
+    const [editandoComentarioId, setEditandoComentarioId] = useState<string | null>(null)
+    const [textoComentario, setTextoComentario] = useState('')
 
     const [hoveredId, setHoveredId] = useState<string | null>(null)
     const [lateralesAbierto, setLateralesAbierto] = useState(false)
@@ -257,6 +275,39 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
         })
     }, [entries, statusFilter, query, orden])
 
+    const hayFiltros = statusFilter !== 'todos' || query.trim() !== ''
+
+    type ItemLista =
+        | { tipo: 'entry'; entry: UserMangaEntryItem }
+        | { tipo: 'carpeta'; carpeta: Carpeta; entries: UserMangaEntryItem[]; notaMedia: number | null }
+
+    const itemsLista: ItemLista[] = useMemo(() => {
+        if (hayFiltros || carpetas.length === 0) {
+            return filtered.map((entry) => ({ tipo: 'entry', entry }))
+        }
+        const porCarpeta = new Map<string, UserMangaEntryItem[]>()
+        const sueltos: UserMangaEntryItem[] = []
+        filtered.forEach((entry) => {
+            if (entry.folder_id && carpetas.some((c) => c.id === entry.folder_id)) {
+                const arr = porCarpeta.get(entry.folder_id) || []
+                arr.push(entry)
+                porCarpeta.set(entry.folder_id, arr)
+            } else {
+                sueltos.push(entry)
+            }
+        })
+
+        const items: ItemLista[] = []
+        carpetas.forEach((carpeta) => {
+            const lista = porCarpeta.get(carpeta.id) || []
+            const notas = lista.map((e) => e.score).filter((n): n is number => n !== null && n !== undefined)
+            const avg = notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : null
+            items.push({ tipo: 'carpeta', carpeta, entries: lista, notaMedia: avg })
+        })
+        sueltos.forEach((entry) => items.push({ tipo: 'entry', entry }))
+        return items
+    }, [filtered, carpetas, hayFiltros])
+
     const filasAdaptadas = useMemo(() => entries.map(entryToFila), [entries])
     const visiblesAdaptadas = useMemo(() => filtered.map(entryToFila), [filtered])
     const activeFila = useMemo(() => {
@@ -264,6 +315,15 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
         const found = entries.find((e) => e.id === hoveredId)
         return found ? entryToFila(found) : null
     }, [hoveredId, entries])
+
+    const toggleCarpetaAbierta = (id: string) => {
+        setCarpetasAbiertas((prev) => {
+            const next = new Set(prev)
+            if (next.has(id)) next.delete(id)
+            else next.add(id)
+            return next
+        })
+    }
 
     const patchEntry = async (entry: UserMangaEntryItem, patch: Parameters<typeof updateMyMangaEntry>[1]) => {
         try {
@@ -379,16 +439,335 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
         }
     }
 
-    const handleMoverACarpeta = async (mangaKey: number, carpetaId: string | undefined) => {
-        const entry = entries.find(
-            (e) => (e.manga_id || e.anilist_id || 0) === mangaKey
-        )
-        if (!entry) return
-        await patchEntry(entry, { folder_id: carpetaId || null })
+    const mediaNounPlural = isNovel ? 'novelas ligeras' : 'mangas'
+    const mediaNounSingular = isNovel ? 'novela' : 'manga'
+    const mediaSavedLabel = isNovel ? 'novelas ligeras guardadas' : 'mangas guardados'
+    const detailPrefix = isNovel ? '/novelas' : '/mangas'
+
+    const recomendarSeleccion = () => {
+        setPaqueteRecomendar({
+            titulo: isNovel ? 'Recomendar novelas' : 'Recomendar mangas',
+            criterio: `Selecciona una o varias obras de tu lista de ${mediaNounPlural}`,
+            filas: visiblesAdaptadas,
+            seleccionable: true,
+            mediaKind: isNovel ? 'novel' : 'manga',
+        })
     }
 
-    const mediaNounPlural = isNovel ? 'novelas ligeras' : 'mangas'
-    const tabLabelObras = isNovel ? 'Novelas' : 'Mangas'
+    const renderEntryRow = (entry: UserMangaEntryItem, posicion: number) => {
+        const cssKey = CSS_KEY_BY_STATUS[entry.status] || 'pendiente'
+        const maxCaps = entry.manga.chapters || entry.manga.latest_chapter || null
+        const maxVols = entry.manga.volumes || null
+        const targetId = entry.anilist_id || entry.manga_id
+        const itemHref = `${detailPrefix}/${targetId}`
+        const editandoEsteComentario = editandoComentarioId === entry.id
+        const carpetaActual = entry.folder_id
+            ? carpetas.find((c) => c.id === entry.folder_id)
+            : undefined
+
+        return (
+            <article
+                key={entry.id}
+                className="ml-fila"
+                onMouseEnter={() => setHoveredId(entry.id)}
+                onMouseLeave={() => setHoveredId(null)}
+            >
+                <span className="ml-posicion">{String(posicion).padStart(2, '0')}</span>
+
+                <a
+                    href={itemHref}
+                    className="ml-poster-btn text-decoration-none d-block"
+                    onClick={(e) => handleSpaLinkClick(e, () => onOpenMangaDetail(targetId))}
+                    aria-label={`Ver ficha de ${entry.manga.title}`}
+                >
+                    <img
+                        className="ml-poster"
+                        src={entry.manga.image_url}
+                        alt=""
+                        loading="lazy"
+                        onError={alFallarPoster}
+                    />
+                    {entry.is_favorite && (
+                        <span className="ml-marcapaginas" title="Favorito">
+                            <Heart size={10} fill="currentColor" />
+                        </span>
+                    )}
+                </a>
+
+                <div className="ml-fila-info" style={{ minWidth: 0 }}>
+                    <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <select
+                            className={`ml-select ml-estado ml-estado-${cssKey}`}
+                            value={entry.status}
+                            onChange={(e) =>
+                                patchEntry(entry, {
+                                    status: e.target.value as EstadoListaManga,
+                                })
+                            }
+                            aria-label="Estado"
+                        >
+                            {ESTADOS_MANGA.map((st) => (
+                                <option key={st.id} value={st.id}>
+                                    {st.label}
+                                </option>
+                            ))}
+                        </select>
+
+                        {entry.status === 'leyendo' && (
+                            <span className="ml-ep-actual">
+                                {isNovel ? (
+                                    <>
+                                        Vol {entry.volumes_read || 0}/{maxVols || '?'}
+                                        <button
+                                            type="button"
+                                            className="ml-mas-ep"
+                                            onClick={() =>
+                                                patchEntry(entry, {
+                                                    volumes_read: (entry.volumes_read || 0) + 1,
+                                                })
+                                            }
+                                            title="Marcar un volumen más"
+                                        >
+                                            +1
+                                        </button>
+                                    </>
+                                ) : (
+                                    <>
+                                        Cap {entry.chapters_read || 0}/{maxCaps || '?'}
+                                        <button
+                                            type="button"
+                                            className="ml-mas-ep"
+                                            onClick={() =>
+                                                patchEntry(entry, {
+                                                    chapters_read: (entry.chapters_read || 0) + 1,
+                                                })
+                                            }
+                                            title="Marcar un capítulo más"
+                                        >
+                                            +1
+                                        </button>
+                                    </>
+                                )}
+                            </span>
+                        )}
+
+                        <button
+                            type="button"
+                            className="ml-btn-ver-fila"
+                            onClick={() => setReaderEntry(entry)}
+                            title={`Leer ${entry.manga.title} en Animigos`}
+                        >
+                            <BookOpen size={10} />
+                            <span>Leer</span>
+                        </button>
+                    </div>
+
+                    <a
+                        href={itemHref}
+                        className="ml-fila-titulo text-decoration-none d-inline-block"
+                        onClick={(e) => handleSpaLinkClick(e, () => onOpenMangaDetail(targetId))}
+                    >
+                        {entry.manga.title}
+                    </a>
+
+                    <div className="ml-meta">
+                        <span>{entry.manga.subtype_display}</span>
+                        <span className="ml-meta-sep ml-meta-studio" />
+                        <span className="ml-meta-studio">{entry.manga.status_display}</span>
+                        {entry.manga.start_year && (
+                            <>
+                                <span className="ml-meta-sep" />
+                                <span>{entry.manga.start_year}</span>
+                            </>
+                        )}
+                        {entry.manga.score && (
+                            <>
+                                <span className="ml-meta-sep" />
+                                <span>★ {Number(entry.manga.score).toFixed(2)}</span>
+                            </>
+                        )}
+                    </div>
+
+                    {hayFiltros && carpetaActual && (
+                        <div className="d-flex flex-wrap align-items-center gap-1 mt-2">
+                            <span className="ml-tag ml-tag-carpeta">
+                                <Folder size={11} /> {carpetaActual.nombre}
+                            </span>
+                        </div>
+                    )}
+
+                    {editandoEsteComentario ? (
+                        <div className="ml-comentario-edicion">
+                            <textarea
+                                autoFocus
+                                className="ml-comentario-textarea"
+                                placeholder={`Escribe tu comentario o nota sobre esta ${mediaNounSingular}...`}
+                                value={textoComentario}
+                                onChange={(e) => setTextoComentario(e.target.value)}
+                                maxLength={500}
+                                rows={2}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                                        patchEntry(entry, { notes: textoComentario.trim() })
+                                        setEditandoComentarioId(null)
+                                    } else if (e.key === 'Escape') {
+                                        setEditandoComentarioId(null)
+                                    }
+                                }}
+                            />
+                            <div className="d-flex align-items-center gap-2 mt-1">
+                                <button
+                                    type="button"
+                                    className="ml-btn ml-btn-acento ml-btn-sm"
+                                    onClick={() => {
+                                        patchEntry(entry, { notes: textoComentario.trim() })
+                                        setEditandoComentarioId(null)
+                                    }}
+                                >
+                                    Guardar comentario
+                                </button>
+                                <button
+                                    type="button"
+                                    className="ml-btn ml-btn-sm"
+                                    onClick={() => setEditandoComentarioId(null)}
+                                >
+                                    Cancelar
+                                </button>
+                                {entry.notes && (
+                                    <button
+                                        type="button"
+                                        className="ml-btn ml-btn-sm text-danger ms-auto"
+                                        onClick={() => {
+                                            patchEntry(entry, { notes: '' })
+                                            setEditandoComentarioId(null)
+                                        }}
+                                    >
+                                        Eliminar comentario
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    ) : (
+                        entry.notes && <p className="ml-comentario">“{entry.notes}”</p>
+                    )}
+                </div>
+
+                <SelloNota
+                    nota={entry.score ?? null}
+                    onCambiar={(nota) => patchEntry(entry, { score: nota })}
+                />
+
+                <Menu etiqueta={`Acciones para ${entry.manga.title}`} boton={<Ellipsis size={18} />}>
+                    {(cerrar) => (
+                        <>
+                            <button
+                                type="button"
+                                className="ml-menu-item"
+                                onClick={() => {
+                                    setReaderEntry(entry)
+                                    cerrar()
+                                }}
+                            >
+                                <BookOpen size={15} /> Leer en Animigos
+                            </button>
+                            <button
+                                type="button"
+                                className="ml-menu-item"
+                                onClick={() => {
+                                    setTextoComentario(entry.notes || '')
+                                    setEditandoComentarioId(entry.id)
+                                    cerrar()
+                                }}
+                            >
+                                <MessageSquare size={15} /> {entry.notes ? 'Editar comentario' : 'Dejar comentario'}
+                            </button>
+                            <button
+                                type="button"
+                                className="ml-menu-item"
+                                onClick={() => {
+                                    patchEntry(entry, { is_favorite: !entry.is_favorite })
+                                    cerrar()
+                                }}
+                            >
+                                <Heart size={15} /> {entry.is_favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
+                            </button>
+                            <button
+                                type="button"
+                                className="ml-menu-item"
+                                onClick={() => {
+                                    setPaqueteRecomendar({
+                                        titulo: entry.manga.title,
+                                        criterio: `Recomendación desde tu lista de ${mediaNounPlural}`,
+                                        filas: [entryToFila(entry)],
+                                        mediaKind: isNovel ? 'novel' : 'manga',
+                                    })
+                                    cerrar()
+                                }}
+                            >
+                                <Send size={15} /> Recomendar a un amigo
+                            </button>
+                            <a
+                                href={itemHref}
+                                className="ml-menu-item text-decoration-none"
+                                onClick={(e) =>
+                                    handleSpaLinkClick(e, () => {
+                                        onOpenMangaDetail(targetId)
+                                        cerrar()
+                                    })
+                                }
+                            >
+                                <Compass size={15} /> Ficha de {isNovel ? 'la novela' : 'del manga'}
+                            </a>
+
+                            {carpetas.length > 0 && (
+                                <>
+                                    <div className="ml-menu-sep" />
+                                    <div className="ml-menu-titulo">Mover a carpeta</div>
+                                    {carpetas.map((c) => (
+                                        <button
+                                            key={c.id}
+                                            type="button"
+                                            className={`ml-menu-item ${c.id === entry.folder_id ? 'actual' : ''}`}
+                                            onClick={() => {
+                                                patchEntry(entry, { folder_id: c.id })
+                                                cerrar()
+                                            }}
+                                        >
+                                            <FolderInput size={15} /> {c.nombre}
+                                        </button>
+                                    ))}
+                                    {entry.folder_id && (
+                                        <button
+                                            type="button"
+                                            className="ml-menu-item"
+                                            onClick={() => {
+                                                patchEntry(entry, { folder_id: null })
+                                                cerrar()
+                                            }}
+                                        >
+                                            <X size={15} /> Sacar de la carpeta
+                                        </button>
+                                    )}
+                                </>
+                            )}
+
+                            <div className="ml-menu-sep" />
+                            <button
+                                type="button"
+                                className="ml-menu-item ml-peligro"
+                                onClick={() => {
+                                    handleRemove(entry.id)
+                                    cerrar()
+                                }}
+                            >
+                                <Trash2 size={15} /> Quitar de Mi Lista
+                            </button>
+                        </>
+                    )}
+                </Menu>
+            </article>
+        )
+    }
 
     const containerWidth = columns === 3 ? '1340px' : columns === 2 ? '1040px' : '900px'
 
@@ -415,8 +794,7 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
                         <p className="ml-sub">
                             {data ? (
                                 <>
-                                    <strong>{data.stats.total_entries}</strong> {mediaNounPlural} guardados ·{' '}
-                                    <strong>{data.stats.total_chapters.toLocaleString()}</strong> capítulos ·{' '}
+                                    <strong>{data.stats.total_entries}</strong> {mediaSavedLabel} ·{' '}
                                     <strong>~{data.stats.estimated_hours} horas</strong> de lectura
                                 </>
                             ) : (
@@ -460,6 +838,24 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
                                 aria-label="Importar respaldo .tachibk o Suwayomi"
                             >
                                 <Upload size={16} />
+                            </button>
+                            <button
+                                type="button"
+                                className="ml-btn"
+                                style={{
+                                    width: 38,
+                                    height: 38,
+                                    padding: 0,
+                                    justifyContent: 'center',
+                                    background: 'var(--cat-surface-2, #18181f)',
+                                    border: '1px solid var(--cat-border, rgba(255, 255, 255, 0.1))',
+                                    color: '#f4f4f5',
+                                }}
+                                onClick={() => setCreandoCarpeta((prev) => !prev)}
+                                title="Nueva carpeta de saga"
+                                aria-label="Nueva carpeta de saga"
+                            >
+                                <FolderPlus size={16} />
                             </button>
                             <button
                                 type="button"
@@ -521,7 +917,7 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
                                 {ESTADOS_MANGA.map((e) => (
                                     <li key={e.id}>
                                         <span className={`ml-punto ml-punto-${e.cssKey}`} />{' '}
-                                        <strong>{conteoEstado(e.id)}</strong> {e.label.toLowerCase()}
+                                        <strong>{conteoEstado(e.id)}</strong> {e.plural}
                                     </li>
                                 ))}
                             </ul>
@@ -551,129 +947,157 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
                             {isNovel ? '小説リスト' : '漫画リスト'}
                         </span>
                     </aside>
-
-                    {/* Pestañas: Mangas/Novelas y Carpetas (igual que MiLista.tsx) */}
-                    <div className="ml-header-tabs">
-                        <div className="ml-tabs" role="tablist" aria-label="Secciones de Mi Lista">
-                            <button
-                                type="button"
-                                role="tab"
-                                className="ml-tab"
-                                aria-selected={pestana === 'obras'}
-                                onClick={() => setPestana('obras')}
-                            >
-                                <LayoutList size={16} /> {tabLabelObras}{' '}
-                                <span className="ml-tab-num">{entries.length}</span>
-                            </button>
-                            <button
-                                type="button"
-                                role="tab"
-                                className="ml-tab"
-                                aria-selected={pestana === 'carpetas'}
-                                onClick={() => setPestana('carpetas')}
-                            >
-                                <Folder size={16} /> Carpetas{' '}
-                                <span className="ml-tab-num">{carpetas.length}</span>
-                            </button>
-                        </div>
-                    </div>
                 </header>
-            </div>
 
-            <div className="container pb-5">
-                {pestana === 'obras' && (
-                    <div className="ml-panel" role="tabpanel" key="obras">
-                        <div className="ml-toolbar">
-                            <div className="ml-buscador">
-                                <Search size={16} />
-                                <input
-                                    className="ml-input"
-                                    placeholder={`Buscar por título, autor o carpeta en tus ${mediaNounPlural}…`}
-                                    value={query}
-                                    onChange={(e) => setQuery(e.target.value)}
-                                    aria-label="Buscar en Mi Lista"
-                                />
-                            </div>
-                            <select
-                                className="ml-select"
-                                value={orden}
-                                onChange={(e) => setOrden(e.target.value as OrdenManga)}
-                                aria-label="Ordenar por"
-                            >
-                                <option value="reciente">Orden: Más reciente</option>
-                                <option value="nota">Orden: Mejor nota</option>
-                                <option value="capitulos">Orden: Capítulos leídos</option>
-                                <option value="titulo">Orden: Título (A-Z)</option>
-                            </select>
-                        </div>
-
-                        <div className="ml-chips-fila">
-                            <div className="ml-chips" role="group" aria-label="Filtrar por estado">
-                                {CHIPS_ESTADO.map((c) => (
-                                    <button
-                                        key={c.id}
-                                        type="button"
-                                        className="ml-chip"
-                                        aria-pressed={statusFilter === c.id}
-                                        onClick={() => setStatusFilter(c.id)}
-                                    >
-                                        {c.cssKey && (
-                                            <span className={`ml-punto ml-punto-${c.cssKey}`} />
-                                        )}
-                                        {c.label} <span className="ml-chip-num">{conteoEstado(c.id)}</span>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {loading ? (
-                            <div className="ml-vacio py-5 text-center">
-                                <Loader2
-                                    size={32}
-                                    className="text-secondary mx-auto mb-3"
-                                    style={{ animation: 'spin 1s linear infinite' }}
-                                />
-                                <p className="text-secondary mb-0">
-                                    Cargando colección de {mediaNounPlural}...
-                                </p>
-                            </div>
-                        ) : error ? (
-                            <div
-                                className="alert alert-danger py-2 px-3 mb-3 text-start"
-                                role="alert"
-                                style={{
-                                    background: 'rgba(239, 68, 68, 0.15)',
-                                    borderColor: 'rgba(239, 68, 68, 0.4)',
-                                    color: '#fca5a5',
+                <div className="ml-panel pb-5">
+                    {creandoCarpeta && (
+                        <form
+                            className="ml-crear-carpeta-bar mb-3 d-flex align-items-center gap-2"
+                            onSubmit={async (e) => {
+                                e.preventDefault()
+                                const clean = nombreNuevaCarpeta.trim()
+                                if (!clean) return
+                                await handleCrearCarpeta(clean)
+                                setNombreNuevaCarpeta('')
+                                setCreandoCarpeta(false)
+                            }}
+                        >
+                            <Folder size={16} style={{ color: 'var(--ml-acento)' }} />
+                            <input
+                                autoFocus
+                                className="ml-input flex-grow-1"
+                                placeholder={`Nombre de la saga o carpeta (ej: ${isNovel ? 'Monogatari, Re:Zero, Overlord...' : 'Tokyo Ghoul, JoJo, Berserk...'})`}
+                                value={nombreNuevaCarpeta}
+                                onChange={(e) => setNombreNuevaCarpeta(e.target.value)}
+                                maxLength={80}
+                            />
+                            <button type="submit" className="ml-btn ml-btn-acento ml-btn-sm">
+                                Crear carpeta
+                            </button>
+                            <button
+                                type="button"
+                                className="ml-btn ml-btn-sm"
+                                onClick={() => {
+                                    setCreandoCarpeta(false)
+                                    setNombreNuevaCarpeta('')
                                 }}
                             >
-                                ⚠️ {error}
-                            </div>
-                        ) : filtered.length === 0 ? (
-                            <div className="ml-vacio py-5 text-center">
-                                <BookOpen size={36} className="text-secondary mx-auto mb-2" />
-                                <p className="mb-3">Aún no tienes {mediaNounPlural} en esta vista.</p>
+                                Cancelar
+                            </button>
+                        </form>
+                    )}
+
+                    <div className="ml-toolbar">
+                        <div className="ml-buscador">
+                            <Search size={16} />
+                            <input
+                                className="ml-input"
+                                placeholder={`Buscar por título, autor o carpeta de saga…`}
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                aria-label="Buscar en Mi Lista"
+                            />
+                        </div>
+                        <select
+                            className="ml-select"
+                            value={orden}
+                            onChange={(e) => setOrden(e.target.value as OrdenManga)}
+                            aria-label="Ordenar por"
+                        >
+                            <option value="nota">Orden: Tu nota (mayor)</option>
+                            <option value="reciente">Orden: Más reciente</option>
+                            <option value="capitulos">Orden: Capítulos leídos</option>
+                            <option value="titulo">Orden: Título A–Z</option>
+                        </select>
+                        <button
+                            type="button"
+                            className="ml-btn"
+                            onClick={recomendarSeleccion}
+                            disabled={filtered.length === 0}
+                            title={`Elige una o varias obras de tu lista de ${mediaNounPlural} para recomendar`}
+                        >
+                            <Send size={15} /> {isNovel ? 'Recomendar novelas' : 'Recomendar mangas'}
+                        </button>
+                    </div>
+
+                    <div className="ml-chips-fila">
+                        <div className="ml-chips" role="group" aria-label="Filtrar por estado">
+                            {CHIPS_ESTADO.map((c) => (
                                 <button
+                                    key={c.id}
                                     type="button"
-                                    className="ml-btn ml-btn-acento"
-                                    onClick={onExploreCatalog}
+                                    className="ml-chip"
+                                    aria-pressed={statusFilter === c.id}
+                                    onClick={() => setStatusFilter(c.id)}
                                 >
-                                    <Plus size={15} /> Explorar Catálogo
+                                    {c.cssKey && (
+                                        <span className={`ml-punto ml-punto-${c.cssKey}`} />
+                                    )}
+                                    {c.label} <span className="ml-chip-num">{conteoEstado(c.id)}</span>
                                 </button>
-                            </div>
-                        ) : (
-                            <div className={`ml-lista ${columns > 1 ? `ml-cols-${columns}` : ''}`}>
-                                {filtered.map((entry, idx) => {
-                                    const cssKey = CSS_KEY_BY_STATUS[entry.status] || 'pendiente'
-                                    const maxCaps =
-                                        entry.manga.chapters || entry.manga.latest_chapter || null
-                                    const targetId = entry.anilist_id || entry.manga_id
-                                    return (
-                                        <article
-                                            key={entry.id}
-                                            className="ml-fila"
-                                            onMouseEnter={() => setHoveredId(entry.id)}
-                                            onMouseLeave={() => setHoveredId(null)}
+                            ))}
+                        </div>
+                    </div>
+
+                    {loading ? (
+                        <div className="ml-vacio py-5 text-center">
+                            <Loader2
+                                size={32}
+                                className="text-secondary mx-auto mb-3"
+                                style={{ animation: 'spin 1s linear infinite' }}
+                            />
+                            <p className="text-secondary mb-0">
+                                Cargando colección de {mediaNounPlural}...
+                            </p>
+                        </div>
+                    ) : error ? (
+                        <div
+                            className="alert alert-danger py-2 px-3 mb-3 text-start"
+                            role="alert"
+                            style={{
+                                background: 'rgba(239, 68, 68, 0.15)',
+                                borderColor: 'rgba(239, 68, 68, 0.4)',
+                                color: '#fca5a5',
+                            }}
+                        >
+                            ⚠️ {error}
+                        </div>
+                    ) : itemsLista.length === 0 ? (
+                        <div className="ml-vacio py-5 text-center">
+                            <BookOpen size={36} className="text-secondary mx-auto mb-2" />
+                            <p className="mb-3">Aún no tienes {mediaNounPlural} en esta vista.</p>
+                            <button
+                                type="button"
+                                className="ml-btn ml-btn-acento"
+                                onClick={onExploreCatalog}
+                            >
+                                <Plus size={15} /> Explorar Catálogo
+                            </button>
+                        </div>
+                    ) : (
+                        <div className={`ml-lista ${columns > 1 ? `ml-cols-${columns}` : ''}`}>
+                            {itemsLista.map((item, idx) => {
+                                if (item.tipo === 'entry') {
+                                    return renderEntryRow(item.entry, idx + 1)
+                                }
+
+                                const { carpeta, entries: entriesCarpeta, notaMedia: notaSaga } = item
+                                const abierta = carpetasAbiertas.has(carpeta.id)
+                                const leidosSaga = entriesCarpeta.filter((e) => e.status === 'leido').length
+                                const portadas = entriesCarpeta.slice(0, 3).map((e) => e.manga.image_url)
+
+                                return (
+                                    <div
+                                        key={`carpeta-${carpeta.id}`}
+                                        className={`ml-carpeta-inline ${abierta ? 'is-open' : ''}`}
+                                    >
+                                        <div
+                                            className="ml-carpeta-inline-head"
+                                            onClick={(e) => {
+                                                const target = e.target as HTMLElement
+                                                if (target.closest('button, input, .ml-menu, .ml-sello')) return
+                                                toggleCarpetaAbierta(carpeta.id)
+                                            }}
                                         >
                                             <span className="ml-posicion">
                                                 {String(idx + 1).padStart(2, '0')}
@@ -681,227 +1105,196 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
 
                                             <button
                                                 type="button"
-                                                className="ml-poster-btn"
-                                                onClick={() => onOpenMangaDetail(targetId)}
-                                                aria-label={`Ver detalle de ${entry.manga.title}`}
+                                                className="ml-carpeta-inline-collage"
+                                                onClick={() => toggleCarpetaAbierta(carpeta.id)}
+                                                aria-expanded={abierta}
+                                                aria-label={`Desplegar saga ${carpeta.nombre}`}
                                             >
-                                                <img
-                                                    className="ml-poster"
-                                                    src={entry.manga.image_url}
-                                                    alt=""
-                                                    loading="lazy"
-                                                />
-                                                {entry.is_favorite && (
-                                                    <span className="ml-marcapaginas" title="Favorito">
-                                                        <Heart size={10} fill="currentColor" />
-                                                    </span>
+                                                {portadas.length > 0 ? (
+                                                    portadas.map((url, pIdx) => (
+                                                        <img
+                                                            key={pIdx}
+                                                            src={url}
+                                                            alt=""
+                                                            loading="lazy"
+                                                            onError={alFallarPoster}
+                                                            className={`ml-collage-img img-${pIdx}`}
+                                                        />
+                                                    ))
+                                                ) : (
+                                                    <div className="ml-collage-empty">
+                                                        <Folder size={20} />
+                                                    </div>
                                                 )}
                                             </button>
 
                                             <div className="ml-fila-info" style={{ minWidth: 0 }}>
-                                                <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                                    <select
-                                                        className={`ml-select ml-estado ml-estado-${cssKey}`}
-                                                        value={entry.status}
-                                                        onChange={(e) =>
-                                                            patchEntry(entry, {
-                                                                status: e.target.value as EstadoListaManga,
-                                                            })
-                                                        }
-                                                        aria-label="Estado"
-                                                    >
-                                                        {ESTADOS_MANGA.map((st) => (
-                                                            <option key={st.id} value={st.id}>
-                                                                {st.label}
-                                                            </option>
-                                                        ))}
-                                                    </select>
+                                                <div className="d-flex align-items-center gap-2 mb-1">
+                                                    <span className="ml-tag ml-tag-carpeta">
+                                                        <Folder size={11} /> Saga / Carpeta
+                                                    </span>
+                                                    <span className="small text-secondary">
+                                                        {entriesCarpeta.length}{' '}
+                                                        {entriesCarpeta.length === 1
+                                                            ? mediaNounSingular
+                                                            : isNovel
+                                                              ? 'novelas'
+                                                              : 'mangas'}{' '}
+                                                        · {leidosSaga} {leidosSaga === 1 ? 'leído' : 'leídos'}
+                                                    </span>
+                                                </div>
 
-                                                    <span className="ml-ep-actual">
-                                                        Cap {entry.chapters_read}/{maxCaps || '?'}
+                                                {renombrandoCarpetaId === carpeta.id ? (
+                                                    <form
+                                                        className="d-flex align-items-center gap-2 mt-1"
+                                                        onSubmit={async (e) => {
+                                                            e.preventDefault()
+                                                            const clean = nombreEditCarpeta.trim()
+                                                            if (clean) await handleRenombrarCarpeta(carpeta.id, clean)
+                                                            setRenombrandoCarpetaId(null)
+                                                        }}
+                                                    >
+                                                        <input
+                                                            autoFocus
+                                                            className="ml-input"
+                                                            style={{
+                                                                maxWidth: 280,
+                                                                padding: '0.25rem 0.6rem',
+                                                                fontSize: '0.86rem',
+                                                            }}
+                                                            value={nombreEditCarpeta}
+                                                            onChange={(e) => setNombreEditCarpeta(e.target.value)}
+                                                        />
+                                                        <button
+                                                            type="submit"
+                                                            className="ml-btn ml-btn-acento ml-btn-sm"
+                                                        >
+                                                            Guardar
+                                                        </button>
                                                         <button
                                                             type="button"
-                                                            className="ml-mas-ep"
-                                                            onClick={() =>
-                                                                patchEntry(entry, {
-                                                                    chapters_read:
-                                                                        (entry.chapters_read || 0) + 1,
-                                                                })
-                                                            }
-                                                            title="Marcar un capítulo más"
+                                                            className="ml-btn ml-btn-sm"
+                                                            onClick={() => setRenombrandoCarpetaId(null)}
                                                         >
-                                                            +1
+                                                            Cancelar
                                                         </button>
-                                                    </span>
-
-                                                    {entry.folder_name && (
-                                                        <span className="ml-tag ml-tag-carpeta">
-                                                            <Folder size={11} /> {entry.folder_name}
-                                                        </span>
-                                                    )}
-                                                </div>
-
-                                                <button
-                                                    type="button"
-                                                    className="ml-fila-titulo"
-                                                    onClick={() => onOpenMangaDetail(targetId)}
-                                                >
-                                                    {entry.manga.title}
-                                                </button>
-
-                                                <div className="ml-meta">
-                                                    <span>{entry.manga.subtype_display}</span>
-                                                    <span className="ml-meta-sep ml-meta-studio" />
-                                                    <span className="ml-meta-studio">{entry.manga.status_display}</span>
-                                                    {entry.manga.start_year && (
-                                                        <>
-                                                            <span className="ml-meta-sep" />
-                                                            <span>{entry.manga.start_year}</span>
-                                                        </>
-                                                    )}
-                                                    {entry.manga.score && (
-                                                        <>
-                                                            <span className="ml-meta-sep" />
-                                                            <span>
-                                                                ★ {Number(entry.manga.score).toFixed(2)}
-                                                            </span>
-                                                        </>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            <div className="ml-fila-acciones d-flex align-items-center gap-2 flex-wrap">
-                                                <button
-                                                    type="button"
-                                                    className="ml-btn ml-btn-acento"
-                                                    onClick={() => setReaderEntry(entry)}
-                                                    title="Leer en Animigos (Suwayomi / Archivo local / MangaDex)"
-                                                    style={{
-                                                        padding: '0.42rem 0.7rem',
-                                                        fontSize: '0.78rem',
-                                                    }}
-                                                >
-                                                    <BookOpen size={14} /> Leer
-                                                </button>
-
-                                                {carpetas.length > 0 && (
-                                                    <select
-                                                        className="ml-select"
-                                                        value={entry.folder_id || ''}
-                                                        onChange={(e) =>
-                                                            patchEntry(entry, {
-                                                                folder_id: e.target.value || null,
-                                                            })
-                                                        }
-                                                        aria-label="Carpeta"
-                                                        title="Asignar a carpeta de serie"
-                                                        style={{ minWidth: '115px', maxWidth: '150px' }}
+                                                    </form>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        className="ml-fila-titulo d-inline-flex align-items-center gap-1.5"
+                                                        onClick={() => toggleCarpetaAbierta(carpeta.id)}
                                                     >
-                                                        <option value="">Sin carpeta</option>
-                                                        {carpetas.map((c) => (
-                                                            <option key={c.id} value={c.id}>
-                                                                📁 {c.nombre}
-                                                            </option>
-                                                        ))}
-                                                    </select>
+                                                        {abierta ? (
+                                                            <ChevronDown size={16} />
+                                                        ) : (
+                                                            <ChevronRight size={16} />
+                                                        )}
+                                                        <span>{carpeta.nombre}</span>
+                                                    </button>
                                                 )}
 
-                                                <select
-                                                    className="ml-select"
-                                                    value={entry.score ?? ''}
-                                                    onChange={(e) =>
-                                                        patchEntry(entry, {
-                                                            score:
-                                                                e.target.value === ''
-                                                                    ? null
-                                                                    : Number(e.target.value),
-                                                        })
-                                                    }
-                                                    aria-label="Tu nota"
-                                                    style={{ minWidth: '88px' }}
-                                                >
-                                                    <option value="">Sin nota</option>
-                                                    {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
-                                                        <option key={n} value={n}>
-                                                            ★ {n}
-                                                        </option>
-                                                    ))}
-                                                </select>
-
-                                                <button
-                                                    type="button"
-                                                    className="ml-btn"
-                                                    onClick={() =>
-                                                        patchEntry(entry, {
-                                                            is_favorite: !entry.is_favorite,
-                                                        })
-                                                    }
-                                                    title={
-                                                        entry.is_favorite
-                                                            ? 'Quitar favorito'
-                                                            : 'Marcar favorito'
-                                                    }
-                                                    style={{
-                                                        padding: '0.45rem 0.6rem',
-                                                        color: entry.is_favorite
-                                                            ? '#f43f5e'
-                                                            : undefined,
-                                                    }}
-                                                >
-                                                    <Heart
-                                                        size={15}
-                                                        fill={entry.is_favorite ? '#f43f5e' : 'none'}
-                                                    />
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    className="ml-btn text-danger"
-                                                    onClick={() => handleRemove(entry.id)}
-                                                    title="Quitar de Mi Lista"
-                                                    style={{ padding: '0.45rem 0.6rem' }}
-                                                >
-                                                    <Trash2 size={15} />
-                                                </button>
+                                                <div className="ml-meta">
+                                                    <span>
+                                                        Nota media de la saga:{' '}
+                                                        <strong className="text-white">
+                                                            {notaSaga !== null
+                                                                ? `${notaSaga.toFixed(1)} · ${ESCALA_NOTAS[Math.round(notaSaga)] || ''}`
+                                                                : 'Sin notas aún'}
+                                                        </strong>
+                                                    </span>
+                                                </div>
                                             </div>
-                                        </article>
-                                    )
-                                })}
-                            </div>
-                        )}
-                    </div>
-                )}
 
-                {/* Pestaña: Carpetas (agrupación de sagas ej. Tokyo Ghoul + Tokyo Ghoul:re) */}
-                {pestana === 'carpetas' && (
-                    <div className="ml-panel" role="tabpanel" key="carpetas">
-                        <PestanaCarpetas
-                            carpetas={carpetas}
-                            filas={filasAdaptadas}
-                            onCrear={handleCrearCarpeta}
-                            onRenombrar={handleRenombrarCarpeta}
-                            onEliminar={handleEliminarCarpeta}
-                            onMover={handleMoverACarpeta}
-                            onRecomendar={(carpeta) => {
-                                const filasCarpeta = filasAdaptadas.filter((f) => f.carpetaId === carpeta.id)
-                                setPaqueteRecomendar({
-                                    titulo: carpeta.nombre,
-                                    criterio: `Carpeta “${carpeta.nombre}” de tu lista de ${mediaNounPlural}`,
-                                    filas: filasCarpeta,
-                                    mediaKind: isNovel ? 'novel' : 'manga',
-                                })
-                            }}
-                            onVerDetalle={(mangaKey) => {
-                                const entry = entries.find(
-                                    (e) => (e.manga_id || e.anilist_id || 0) === mangaKey
+                                            <SelloNota nota={notaSaga} conEtiqueta={false} />
+
+                                            <Menu
+                                                etiqueta={`Acciones de carpeta ${carpeta.nombre}`}
+                                                boton={<Ellipsis size={18} />}
+                                            >
+                                                {(cerrar) => (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="ml-menu-item"
+                                                            onClick={() => {
+                                                                toggleCarpetaAbierta(carpeta.id)
+                                                                cerrar()
+                                                            }}
+                                                        >
+                                                            {abierta ? (
+                                                                <ChevronDown size={15} />
+                                                            ) : (
+                                                                <ChevronRight size={15} />
+                                                            )}{' '}
+                                                            {abierta
+                                                                ? 'Contraer saga'
+                                                                : `Ver ${isNovel ? 'novelas' : 'mangas'} de la saga`}
+                                                        </button>
+                                                        {entriesCarpeta.length > 0 && (
+                                                            <button
+                                                                type="button"
+                                                                className="ml-menu-item"
+                                                                onClick={() => {
+                                                                    setPaqueteRecomendar({
+                                                                        titulo: carpeta.nombre,
+                                                                        criterio: `Saga completa de tu lista de ${mediaNounPlural}`,
+                                                                        filas: entriesCarpeta.map(entryToFila),
+                                                                        mediaKind: isNovel ? 'novel' : 'manga',
+                                                                    })
+                                                                    cerrar()
+                                                                }}
+                                                            >
+                                                                <Send size={15} /> Recomendar saga completa
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            className="ml-menu-item"
+                                                            onClick={() => {
+                                                                setNombreEditCarpeta(carpeta.nombre)
+                                                                setRenombrandoCarpetaId(carpeta.id)
+                                                                cerrar()
+                                                            }}
+                                                        >
+                                                            <Pencil size={15} /> Renombrar carpeta
+                                                        </button>
+                                                        <div className="ml-menu-sep" />
+                                                        <button
+                                                            type="button"
+                                                            className="ml-menu-item ml-peligro"
+                                                            onClick={() => {
+                                                                handleEliminarCarpeta(carpeta.id)
+                                                                cerrar()
+                                                            }}
+                                                        >
+                                                            <Trash2 size={15} /> Eliminar carpeta
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </Menu>
+                                        </div>
+
+                                        {abierta && (
+                                            <div className="ml-carpeta-inline-hijos">
+                                                {entriesCarpeta.length === 0 ? (
+                                                    <div className="px-4 py-3 small text-secondary">
+                                                        Esta carpeta está vacía. Usa el menú «⋯» de cualquier{' '}
+                                                        {mediaNounSingular} para moverlo aquí.
+                                                    </div>
+                                                ) : (
+                                                    entriesCarpeta.map((child, childIdx) =>
+                                                        renderEntryRow(child, childIdx + 1)
+                                                    )
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
                                 )
-                                if (entry) {
-                                    onOpenMangaDetail(entry.anilist_id || entry.manga_id)
-                                }
-                            }}
-                        />
-                    </div>
-                )}
+                            })}
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* Modal para personalizar los banners laterales */}

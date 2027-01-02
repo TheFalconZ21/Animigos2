@@ -2405,6 +2405,7 @@
 }
 
 .ml-carpeta-inline {
+    grid-column: 1 / -1;
     border-bottom: 1px solid var(--ml-borde, rgba(255, 255, 255, 0.07));
     transition: background 0.16s ease;
 }
