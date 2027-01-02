@@ -296,6 +296,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
     // Toggles rápidos y Plataformas de Streaming Oficiales
     const [noSequels, setNoSequels] = useState(false)
     const [japaneseOnly, setJapaneseOnly] = useState(false)
+    const [ratedOnly, setRatedOnly] = useState(false)
     const [notInMyList, setNotInMyList] = useState(initialUrlFilters.notInMyList)
     const [selectedStreaming, setSelectedStreaming] = useState<string[]>([])
 
@@ -442,6 +443,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
             ordering: ordering || '-score',
             no_sequels: noSequels ? true : undefined,
             japanese_only: japaneseOnly ? true : undefined,
+            rated_only: ratedOnly ? true : undefined,
             not_in_my_list: isAuthenticated && notInMyList ? true : undefined,
             exclude_ids:
                 isAuthenticated && notInMyList && filas.length
@@ -462,6 +464,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         ordering,
         noSequels,
         japaneseOnly,
+        ratedOnly,
         notInMyList,
         filas.length,
         myListIds,
@@ -568,6 +571,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         setOrdering('-score')
         setNoSequels(false)
         setJapaneseOnly(false)
+        setRatedOnly(false)
         setNotInMyList(false)
         setSearchInput('')
         setSubmittedSearch('')
@@ -586,6 +590,7 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
         ordering !== '-score' ||
         noSequels ||
         japaneseOnly ||
+        ratedOnly ||
         (isAuthenticated && notInMyList) ||
         submittedSearch
     )
@@ -931,11 +936,43 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                                 className="cat-select"
                                 value={season}
                                 onChange={(e) => {
-                                    setSeason(e.target.value)
+                                    const val = e.target.value
+                                    if (val === 'actual') {
+                                        const now = new Date()
+                                        const month = now.getMonth()
+                                        const curSeason =
+                                            month <= 2
+                                                ? 'winter'
+                                                : month <= 5
+                                                  ? 'spring'
+                                                  : month <= 8
+                                                    ? 'summer'
+                                                    : 'fall'
+                                        setSeason(curSeason)
+                                        setYear(String(now.getFullYear()))
+                                    } else {
+                                        setSeason(val)
+                                    }
                                     setCurrentPage(1)
                                 }}
                             >
-                                {SEASONS_LIST.map((s) => (
+                                <option value="">Todas las Temporadas</option>
+                                <option value="actual">
+                                    {(() => {
+                                        const now = new Date()
+                                        const m = now.getMonth()
+                                        const label =
+                                            m <= 2
+                                                ? 'Invierno'
+                                                : m <= 5
+                                                  ? 'Primavera'
+                                                  : m <= 8
+                                                    ? 'Verano'
+                                                    : 'Otoño'
+                                        return `Actual (${label} ${now.getFullYear()})`
+                                    })()}
+                                </option>
+                                {SEASONS_LIST.filter((s) => s.id !== '').map((s) => (
                                     <option key={s.id} value={s.id}>
                                         {s.label}
                                     </option>
@@ -1123,6 +1160,18 @@ export const AnimeCatalog: React.FC<AnimeCatalogProps> = ({
                                 title="Excluye animes chinos, coreanos y adaptaciones de contenido no japonés"
                             >
                                 <span>Solo animes japoneses</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setRatedOnly(!ratedOnly)
+                                    setCurrentPage(1)
+                                }}
+                                className={`cat-toggle-chip ${ratedOnly ? 'active' : ''}`}
+                                title="Muestra únicamente animes que ya cuentan con calificación"
+                            >
+                                <span>Solo con nota</span>
                             </button>
 
                             {isAuthenticated && (

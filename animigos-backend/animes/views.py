@@ -141,6 +141,7 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         streaming_param = params.get('streaming') or params.get('platform') or params.get('platforms')
         no_sequels = params.get('no_sequels') or params.get('noSequels')
         japanese_only = params.get('japanese_only') or params.get('japaneseOnly')
+        rated_only = params.get('rated_only') or params.get('ratedOnly')
         not_in_my_list = params.get('not_in_my_list') or params.get('notInMyList')
         recommended_by_friends = params.get('recommended_by_friends') or params.get('recommendedByFriends')
         exclude_ids_param = params.get('exclude_ids')
@@ -289,6 +290,10 @@ class AnimeViewSet(viewsets.ReadOnlyModelViewSet):
         # 9b. Filtro Solo Animes Japoneses (excluye producciones o adaptaciones chinas/coreanas)
         if japanese_only and str(japanese_only).lower() in ('true', '1', 'yes'):
             qs = qs.filter(is_japanese_origin=True)
+
+        # 9c. Filtro Solo con Nota (excluye animes sin puntuación)
+        if rated_only and str(rated_only).lower() in ('true', '1', 'yes'):
+            qs = qs.filter(score__isnull=False, score__gt=0)
 
         # 10. Filtro No en Mi Lista
         if not_in_my_list and str(not_in_my_list).lower() in ('true', '1', 'yes'):

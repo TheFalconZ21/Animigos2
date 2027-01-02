@@ -24,6 +24,7 @@ export interface CatalogFilterParams {
     streaming?: string
     no_sequels?: boolean | string
     japanese_only?: boolean | string
+    rated_only?: boolean | string
     not_in_my_list?: boolean | string
     recommended_by_friends?: boolean | string
     exclude_ids?: string
@@ -127,6 +128,7 @@ export async function fetchCatalogAnimes(params: CatalogFilterParams = {}): Prom
     if (params.streaming) searchParams.set('streaming', params.streaming)
     if (params.no_sequels) searchParams.set('no_sequels', 'true')
     if (params.japanese_only) searchParams.set('japanese_only', 'true')
+    if (params.rated_only) searchParams.set('rated_only', 'true')
     if (params.not_in_my_list) searchParams.set('not_in_my_list', 'true')
     if (params.recommended_by_friends) searchParams.set('recommended_by_friends', 'true')
     if (params.exclude_ids) searchParams.set('exclude_ids', params.exclude_ids)
