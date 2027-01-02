@@ -41,6 +41,7 @@ import '../mi-lista/mi-lista.css'
 
 interface MiListaMangaProps {
     mode?: 'manga' | 'novel'
+    columns?: 1 | 2 | 3
     onOpenMangaDetail: (mangaId: number) => void
     onExploreCatalog: () => void
 }
@@ -116,6 +117,7 @@ function entryToFila(e: UserMangaEntryItem): FilaLista {
 
 export const MiListaManga: React.FC<MiListaMangaProps> = ({
     mode = 'manga',
+    columns = 1,
     onOpenMangaDetail,
     onExploreCatalog,
 }) => {
@@ -388,10 +390,12 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
     const mediaNounPlural = isNovel ? 'novelas ligeras' : 'mangas'
     const tabLabelObras = isNovel ? 'Novelas' : 'Mangas'
 
+    const containerWidth = columns === 3 ? '1520px' : columns === 2 ? '1240px' : '900px'
+
     return (
         <section
-            className="ml-root ml-seccion-lista flex-grow-1"
-            style={{ '--ml-acento': acento } as CSSProperties}
+            className={`ml-root ml-seccion-lista flex-grow-1 ${columns > 1 ? `ml-layout-cols-${columns}` : ''}`}
+            style={{ '--ml-acento': acento, '--ml-ancho-contenedor': containerWidth } as CSSProperties}
         >
             {/* Banners laterales con las portadas de los mangas/novelas (igual que Anime) */}
             <LateralesAnime
@@ -658,7 +662,7 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
                                 </button>
                             </div>
                         ) : (
-                            <div className="ml-lista">
+                            <div className={`ml-lista ${columns > 1 ? `ml-cols-${columns}` : ''}`}>
                                 {filtered.map((entry, idx) => {
                                     const cssKey = CSS_KEY_BY_STATUS[entry.status] || 'pendiente'
                                     const maxCaps =

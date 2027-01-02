@@ -7,6 +7,7 @@ interface MediaModeSwitchProps {
     mode: MediaMode
     onChange: (mode: MediaMode) => void
     contextLabel?: string
+    rightSlot?: React.ReactNode
     maxWidth?: string
 }
 
@@ -14,6 +15,7 @@ export const MediaModeSwitch: React.FC<MediaModeSwitchProps> = ({
     mode,
     onChange,
     contextLabel,
+    rightSlot,
     maxWidth = '1280px',
 }) => {
     const isNarrow = maxWidth !== '1280px'
@@ -94,11 +96,13 @@ export const MediaModeSwitch: React.FC<MediaModeSwitchProps> = ({
                 </button>
             </div>
 
-            {contextLabel && (
+            {rightSlot ? (
+                rightSlot
+            ) : contextLabel ? (
                 <span className="small text-secondary font-mono" style={{ fontSize: '0.72rem' }}>
                     {contextLabel}
                 </span>
-            )}
+            ) : null}
         </div>
     )
 }

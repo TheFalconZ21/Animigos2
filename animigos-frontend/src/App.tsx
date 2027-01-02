@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense, type ComponentType } from 'react'
-import { Users, Film, Sparkles } from 'lucide-react'
+import { Users, Film, Sparkles, LayoutList, Columns2, Columns3 } from 'lucide-react'
 import { Navbar } from './components/Navbar'
 import { PlatformSidebar, type PlatformView } from './components/PlatformSidebar'
 import { MediaModeSwitch, type MediaMode } from './components/MediaModeSwitch'
@@ -246,6 +246,19 @@ function App() {
   const [selectedAnimeId, setSelectedAnimeId] = useState<number | null>(initialRoute.current.selectedAnimeId)
   const [catalogPage, setCatalogPage] = useState<number>(initialRoute.current.catalogPage)
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('')
+  const [miListaColumns, setMiListaColumns] = useState<1 | 2 | 3>(() => {
+    try {
+      const saved = Number(localStorage.getItem('animigos_mi_lista_columns'))
+      if (saved === 2 || saved === 3) return saved
+    } catch {}
+    return 1
+  })
+  const handleMiListaColumnsChange = (cols: 1 | 2 | 3) => {
+    setMiListaColumns(cols)
+    try {
+      localStorage.setItem('animigos_mi_lista_columns', String(cols))
+    } catch {}
+  }
   const [catalogInitialFilters, setCatalogInitialFilters] = useState<{
     year?: number | string | null
     season?: string | null
@@ -947,26 +960,68 @@ function App() {
             )}
           </div>
         )
-      case 'mi-lista':
+      case 'mi-lista': {
+        const miListaMaxWidth =
+          miListaColumns === 3 ? '1520px' : miListaColumns === 2 ? '1240px' : '900px'
+        const activeColAccent =
+          mediaMode === 'novel' ? '#f59e0b' : mediaMode === 'manga' ? '#10b981' : acento
+        const activeColText = getContrastTextColor(activeColAccent)
         return (
           <div>
             {!visitedUsername && (
               <MediaModeSwitch
                 mode={mediaMode}
                 onChange={handleMediaModeChange}
-                maxWidth="900px"
-                contextLabel={
-                  mediaMode === 'novel'
-                    ? 'Mi Biblioteca de Novelas Ligeras'
-                    : mediaMode === 'manga'
-                      ? 'Mi Biblioteca de Manga y Manhwa'
-                      : 'Mi Lista de Anime'
+                maxWidth={miListaMaxWidth}
+                rightSlot={
+                  <div
+                    className="d-inline-flex align-items-center p-1 rounded-pill"
+                    style={{
+                      background: '#111116',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      boxShadow: '0 4px 18px rgba(0, 0, 0, 0.45)',
+                      gap: '3px',
+                    }}
+                    role="group"
+                    aria-label="Columnas de visualización en Mi Lista"
+                    title="Cambiar cantidad de columnas en Mi Lista"
+                  >
+                    {([
+                      { cols: 1 as const, label: '1 col', Icon: LayoutList, title: 'Vista clásica (1 columna)' },
+                      { cols: 2 as const, label: '2 cols', Icon: Columns2, title: 'Vista ampliada (2 columnas)' },
+                      { cols: 3 as const, label: '3 cols', Icon: Columns3, title: 'Vista compacta (3 columnas)' },
+                    ]).map(({ cols, label, Icon, title }) => {
+                      const isActive = miListaColumns === cols
+                      return (
+                        <button
+                          key={cols}
+                          type="button"
+                          onClick={() => handleMiListaColumnsChange(cols)}
+                          aria-pressed={isActive}
+                          title={title}
+                          className="d-inline-flex align-items-center gap-1.5 border-0 rounded-pill px-2.5 py-1"
+                          style={{
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            transition: 'all 0.18s ease',
+                            background: isActive ? activeColAccent : 'transparent',
+                            color: isActive ? activeColText : '#a1a1aa',
+                          }}
+                        >
+                          <Icon size={13} />
+                          <span>{label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
                 }
               />
             )}
             {(mediaMode === 'manga' || mediaMode === 'novel') && !visitedUsername ? (
               <MiListaManga
                 mode={mediaMode}
+                columns={miListaColumns}
                 onOpenMangaDetail={handleSelectManga}
                 onExploreCatalog={() => {
                   setSelectedMangaId(null)
@@ -977,11 +1032,13 @@ function App() {
             ) : (
               <MiLista
                 visitedUsername={visitedUsername}
+                columns={miListaColumns}
                 onOpenAnimeDetail={(malId) => handleSelectAnime(malId)}
               />
             )}
           </div>
         )
+      }
       case 'guias':
         return (
           <GuiasView

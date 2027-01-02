@@ -72,9 +72,11 @@ const CHIPS_ESTADO: { id: FiltroEstado; label: string }[] = [
 export function MiLista({
     visitedUsername,
     onOpenAnimeDetail,
+    columns = 1,
 }: {
     visitedUsername?: string
     onOpenAnimeDetail?: (malId: number) => void
+    columns?: 1 | 2 | 3
 } = {}) {
     const { user, isAuthenticated } = useAuth()
     // --- Capa de Lógica / Hooks Reactivos (Pilar 1.2 y 4.3 de la Directiva de Arquitectura) ---
@@ -495,8 +497,13 @@ export function MiLista({
     }
 
 
+    const containerWidth = columns === 3 ? '1520px' : columns === 2 ? '1240px' : '900px'
+
     return (
-        <section className="ml-root ml-seccion-lista flex-grow-1" style={{ '--ml-acento': acento } as CSSProperties}>
+        <section
+            className={`ml-root ml-seccion-lista flex-grow-1 ${columns > 1 ? `ml-layout-cols-${columns}` : ''}`}
+            style={{ '--ml-acento': acento, '--ml-ancho-contenedor': containerWidth } as CSSProperties}
+        >
             <LateralesAnime
                 filas={filas}
                 visibles={visibles}
@@ -815,7 +822,10 @@ export function MiLista({
                             <p className="text-secondary mb-0">Cargando colección de animes desde la base de datos...</p>
                         </div>
                     ) : itemsListaUnificada.length > 0 ? (
-                        <div className="ml-lista" style={isReadOnlyVisit ? { pointerEvents: 'auto' } : undefined}>
+                        <div
+                            className={`ml-lista ${columns > 1 ? `ml-cols-${columns}` : ''}`}
+                            style={isReadOnlyVisit ? { pointerEvents: 'auto' } : undefined}
+                        >
                             {itemsListaUnificada.map((item, idx) => {
                                 if (item.tipo === 'anime') {
                                     const fila = item.fila
