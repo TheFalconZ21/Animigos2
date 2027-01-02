@@ -497,7 +497,7 @@ export function MiLista({
     }
 
 
-    const containerWidth = columns === 3 ? '1520px' : columns === 2 ? '1240px' : '900px'
+    const containerWidth = columns === 3 ? '1340px' : columns === 2 ? '1040px' : '900px'
 
     return (
         <section

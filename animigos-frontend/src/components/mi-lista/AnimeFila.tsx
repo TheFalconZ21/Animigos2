@@ -155,8 +155,8 @@ export function AnimeFila({
 
                 <div className="ml-meta">
                     <span>{medioDe(anime)}</span>
-                    <span className="ml-meta-sep" />
-                    <span>{anime.studio}</span>
+                    <span className="ml-meta-sep ml-meta-studio" />
+                    <span className="ml-meta-studio">{anime.studio}</span>
                     <span className="ml-meta-sep" />
                     <span>{anime.year}</span>
                     <span className="ml-meta-sep" />

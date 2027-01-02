@@ -390,7 +390,7 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
     const mediaNounPlural = isNovel ? 'novelas ligeras' : 'mangas'
     const tabLabelObras = isNovel ? 'Novelas' : 'Mangas'
 
-    const containerWidth = columns === 3 ? '1520px' : columns === 2 ? '1240px' : '900px'
+    const containerWidth = columns === 3 ? '1340px' : columns === 2 ? '1040px' : '900px'
 
     return (
         <section
@@ -751,8 +751,8 @@ export const MiListaManga: React.FC<MiListaMangaProps> = ({
 
                                                 <div className="ml-meta">
                                                     <span>{entry.manga.subtype_display}</span>
-                                                    <span className="ml-meta-sep" />
-                                                    <span>{entry.manga.status_display}</span>
+                                                    <span className="ml-meta-sep ml-meta-studio" />
+                                                    <span className="ml-meta-studio">{entry.manga.status_display}</span>
                                                     {entry.manga.start_year && (
                                                         <>
                                                             <span className="ml-meta-sep" />

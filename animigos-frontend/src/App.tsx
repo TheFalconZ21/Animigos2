@@ -962,7 +962,7 @@ function App() {
         )
       case 'mi-lista': {
         const miListaMaxWidth =
-          miListaColumns === 3 ? '1520px' : miListaColumns === 2 ? '1240px' : '900px'
+          miListaColumns === 3 ? '1340px' : miListaColumns === 2 ? '1040px' : '900px'
         const activeColAccent =
           mediaMode === 'novel' ? '#f59e0b' : mediaMode === 'manga' ? '#10b981' : acento
         const activeColText = getContrastTextColor(activeColAccent)
