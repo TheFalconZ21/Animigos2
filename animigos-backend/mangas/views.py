@@ -225,6 +225,16 @@ class MangaViewSet(viewsets.GenericViewSet):
                 except Exception:
                     pass
 
+        # Para obras en publicación sin conteo de capítulos o volúmenes, sincronizar al vuelo vía MangaUpdates
+        if str(manga.status or '').upper() in ('RELEASING', 'HIATUS') and (
+            not manga.latest_chapter or not manga.volumes
+        ):
+            try:
+                from .ongoing_counts import sync_ongoing_manga_progress
+                sync_ongoing_manga_progress(manga, timeout=6.0)
+            except Exception:
+                pass
+
         serializer = MangaDetailSerializer(manga)
         return Response(serializer.data)
 

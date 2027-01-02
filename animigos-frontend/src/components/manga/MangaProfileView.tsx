@@ -427,10 +427,27 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
 
     const catalogTagsBase = isNovel ? '/novelas/1' : '/mangas/1'
 
+    const isOngoing =
+        String(manga.status || '').toUpperCase() === 'RELEASING' ||
+        String(manga.status || '').toUpperCase() === 'HIATUS'
     const totalChaptersNum =
-        typeof manga.chapters === 'number' && manga.chapters > 0 ? manga.chapters : null
+        typeof manga.chapters === 'number' && manga.chapters > 0
+            ? manga.chapters
+            : typeof manga.latest_chapter_num === 'number' && manga.latest_chapter_num > 0
+              ? Math.floor(manga.latest_chapter_num)
+              : null
     const totalVolumesNum =
         typeof manga.volumes === 'number' && manga.volumes > 0 ? manga.volumes : null
+    const chaptersDisplayLabel = totalChaptersNum
+        ? isOngoing && !manga.chapters
+            ? `${totalChaptersNum}+`
+            : String(totalChaptersNum)
+        : manga.latest_chapter || '?'
+    const volumesDisplayLabel = totalVolumesNum
+        ? isOngoing
+            ? `${totalVolumesNum}+`
+            : String(totalVolumesNum)
+        : '?'
 
     const charCounts = {
         all: characters.length,
@@ -687,7 +704,7 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                                         title="Escribe el volumen y presiona Enter"
                                                     />
                                                     <span className="anime-mylist-ep-total">
-                                                        / {totalVolumesNum || '?'}
+                                                        / {volumesDisplayLabel}
                                                     </span>
                                                 </div>
                                                 <button
@@ -751,7 +768,7 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                                     title="Escribe el capítulo y presiona Enter"
                                                 />
                                                 <span className="anime-mylist-ep-total">
-                                                    / {totalChaptersNum || manga.latest_chapter || '?'}
+                                                    / {chaptersDisplayLabel}
                                                 </span>
                                             </div>
                                             <button
@@ -894,12 +911,22 @@ export const MangaProfileView: React.FC<MangaProfileViewProps> = ({
                                 <div className="anime-profile-info-row">
                                     <span className="anime-profile-info-key">Capítulos:</span>
                                     <span className="anime-profile-info-val">
-                                        {manga.chapters || manga.latest_chapter || 'En publicación'}
+                                        {totalChaptersNum
+                                            ? isOngoing && !manga.chapters
+                                                ? `${totalChaptersNum}+ (En publicación)`
+                                                : totalChaptersNum
+                                            : manga.latest_chapter || 'En publicación'}
                                     </span>
                                 </div>
                                 <div className="anime-profile-info-row">
                                     <span className="anime-profile-info-key">Volúmenes:</span>
-                                    <span className="anime-profile-info-val">{manga.volumes || 'N/A'}</span>
+                                    <span className="anime-profile-info-val">
+                                        {totalVolumesNum
+                                            ? isOngoing
+                                                ? `${totalVolumesNum}+`
+                                                : totalVolumesNum
+                                            : 'N/A'}
+                                    </span>
                                 </div>
                                 <div className="anime-profile-info-row">
                                     <span className="anime-profile-info-key">Estado:</span>
